@@ -5,10 +5,25 @@
 ## 1. 浏览器选型验证
 
 - [ ] 1.1 建立可重复的读取夹具及指标。为同一内容生成 ZIP/Zip64、7z、RAR4、RAR5，覆盖普通单卷、7z/RAR solid、至少一种 zip.js 支持的加密 ZIP。准备本地 Blob 和能够记录 `Range` 的跨源 HTTP 夹具。记录源读取的偏移、请求数和总字节、首块耗时、索引与解码器内存、在途输出峰值。记录夹具生成命令和预期哈希。
-- [ ] 1.2 用 `@zip.js/zip.js` 验证自定义偏移 Reader、`WritableStream` 输出、STORED 成员直读、DEFLATE 分块、Zip64 和加密 ZIP。至少对一个大成员验证消费尚未完成时能收到首块。若关键接口不满足需求，按同样的输入与输出指标验证 `unzipit`，逐项记录其格式与加密支持。
+- [x] 1.2 用 `@zip.js/zip.js` 验证自定义偏移 Reader、`WritableStream` 输出、STORED 成员直读、DEFLATE 分块、Zip64 和加密 ZIP。至少对一个大成员验证消费尚未完成时能收到首块。若关键接口不满足需求，按同样的输入与输出指标验证 `unzipit`，逐项记录其格式与加密支持。
 - [ ] 1.3 用 `7z-wasm` 验证 Worker 内 `WORKERFS` 的 Blob 切片读取。对普通和 solid 夹具分别验证网络偏移桥接、成员分块输出及背压，测量 WASM 线性内存和 JS 队列峰值。若需要定制构建，记录所需读写回调、源码版本和构建命令。首选不满足时用相同指标验证 JS7z 或具备所需接口的 7-Zip 构建。
 - [ ] 1.4 用 libarchive 浏览器 WASM 分别验证 RAR4/RAR5 的 read/seek 回调、索引读取、`archive_read_data_block()` 和中后段 solid 成员。针对缺失的变体记录复现；`node-unrar-js` 只有在能证明分段输入和分块输出，并核对可分发许可后才进入备选。用同一夹具对比原始文件字节、对网络的读取范围和输出实测峰值。
 - [ ] 1.5 把各库的实测结果、没有通过的来源或变体、WASM/JS 体积、对应源码与许可证写回本任务节。按实际浏览器可用能力选择实现路径，给出索引、并发、输入、解码工作量、内存和输出预算的默认值及测试上限。
+
+### ZIP 浏览器证据（1.1 ZIP 子集、1.2）
+
+Chromium 156.0.8078.4，`@zip.js/zip.js` 2.25.0（BSD-3-Clause）。在独立工具目录运行 `npm install @zip.js/zip.js@2.25.0 @noble/hashes@2.2.0 esbuild@0.27.7 playwright@1.65.1`，安装匹配的 Chromium 或设置 `CHROMIUM_PATH`。从工具目录运行 `node <变更目录>/fixtures/run-zip.mjs`。脚本生成同一确定性内容并逐项验证 SHA-256，设置 `ARCHIVE_PROBE_FULL_TRACE=1` 可输出所有偏移。HTTP 页面和归档通过两个不同端口模拟跨源，归档端记录实际 `Range` 和 `206`。
+
+| 用例 | 建索引请求 / 字节 | Blob / HTTP 首块 ms | 共读取字节 | 已交付 / 单次写入峰值 |
+| --- | ---: | ---: | ---: | ---: |
+| 普通 ZIP STORED 48 MiB 后读 96 KiB | 2 / 65,689 | 4.2 / 14.2 | 164,066 | 98,304 / 98,304 |
+| 普通 ZIP DEFLATE 全读 | 2 / 65,689 | 7.4 / 17.2 | 37,976,502 | 75,497,472 / 65,536 |
+| DEFLATE 慢消费后取消 | 2 / 65,689 | 6.1 / 24.1 | 852,172 | 196,608 / 65,536 |
+| 强制 Zip64、AES-256 全读 | 4 / 65,726 | 128.4 / 11.8 | 592,165 | 1,048,576 / 65,536 |
+
+普通归档 113,408,520 字节，Zip64 夹具 526,654 字节。完整 DEFLATE 前 4 个偏移（偏移 / 长度）为 113,342,963 / 65,557、113,408,366 / 132、75,497,537 / 30 和 75,497,567 / 21，合计 583 次读取。慢写端每次等待 25 ms，在第 3 块取消，两侧都收到 `AbortError`，合计 16 次读取。两侧均通过缺密码和密码错误诊断。DEFLATE 同时执行写入的数量最高为 1。`performance.memory` 中完整解压时采样到的 JS 堆增长约 95 MiB（Blob）和 45 MiB（HTTP），含 GC 前分配，浏览器没有公开原生解码器独立峰值。探针未启用 zip.js Worker，未观察到独立 WASM 请求。
+
+预期 SHA-256：完整 72 MiB `698365afa3bc3586df568d4d23dfb0212d174766bfbb57e85c0c39a185a1c28e`，STORED 范围 `3f4a1e54fdd44f994edb57b837843b782cef791d6373ee51eb15ff1a5dbe96ae`，AES 1 MiB `74a2a97f4f11143682edf4fdb551a7b5cc22feeb3f6ee233323b6dfdbadf6989`。`ZipReader` 通过自定义 `Reader` 与 `WritableStream` 满足 ZIP 验证条件。发行包独立 WASM 55,126 字节、Worker 28,349 字节。探针未压缩 JS 411,267 字节，含哈希库。后续以正式产物验证内存、取消和静态分发。7z、RAR 夹具及完整预算见待验项。[zip.js 2.25.0 源码](https://github.com/gildas-lormeau/zip.js/tree/v2.25.0)
 
 ## 2. VFS 接口与格式实现
 
