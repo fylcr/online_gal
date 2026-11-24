@@ -81,6 +81,12 @@ export interface GameSourceCapabilities {
   readonly writable: boolean;
 }
 
+/** A seekable file opened against a single source version. */
+export interface GameSourceRange {
+  readonly size: number;
+  readRange(offset: number, length: number, signal?: AbortSignal): Promise<Uint8Array>;
+}
+
 /**
  * Read-only view of a game directory handed to runtimes.
  *
@@ -104,7 +110,14 @@ export interface GameSource {
     path: string,
     offset: number,
     length: number,
+    signal?: AbortSignal,
   ): Promise<Uint8Array>;
+  /** Opens a version-pinned file when the transport supports snapshots or validators. */
+  openRange?(path: string, signal?: AbortSignal): Promise<GameSourceRange>;
+  /** Streams a member without buffering its full contents, when supported. */
+  openStream?(path: string, signal?: AbortSignal): ReadableStream<Uint8Array>;
+  /** Releases resources and cancels reads when supplied by the source. */
+  close?(): Promise<void>;
   /** Returns the size in bytes, or -1 when unknown without reading. */
   size(path: string): Promise<number>;
   /** Returns true when the path exists and is a regular file. */

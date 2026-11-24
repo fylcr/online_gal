@@ -240,11 +240,15 @@ export class Session {
   async stop(): Promise<void> {
     if (this.ended) return;
     this.ended = true;
-    this.loop.dispose();
-    this.inputGate.reset();
-    this.detachInput();
-    this.runtime.dispose();
-    this.accumulatedMs += performance.now() - this.startedAt;
+    try {
+      this.loop.dispose();
+      this.inputGate.reset();
+      this.detachInput();
+      this.runtime.dispose();
+    } finally {
+      if (this.startedAt) this.accumulatedMs += performance.now() - this.startedAt;
+      await this.options.source.close?.();
+    }
   }
 
   private dispatchInput(event: InputEvent): void {
@@ -384,13 +388,24 @@ export interface LaunchOptions {
  * The selection order mirrors the probe dispatcher: an explicit per-game
  * override wins, then the detection result, then the first provider that
  * recognises the directory at launch time (which catches games imported before
- * their engine's runtime was registered).
+ * their engine's runtime was registered). The call takes ownership of the source.
  */
 export async function launchSession(options: LaunchOptions): Promise<Session> {
-  const runtimeId = await resolveRuntime(options);
-  const session = new Session({ ...options, runtimeId });
-  await session.start();
-  return session;
+  let session: Session | undefined;
+  try {
+    const runtimeId = await resolveRuntime(options);
+    session = new Session({ ...options, runtimeId });
+    await session.start();
+    return session;
+  } catch (error) {
+    try {
+      if (session) await session.stop();
+      else await options.source.close?.();
+    } catch {
+      // The launch error is the actionable failure.
+    }
+    throw error;
+  }
 }
 
 async function resolveRuntime(options: LaunchOptions): Promise<string> {

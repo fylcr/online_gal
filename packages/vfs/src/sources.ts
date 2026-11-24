@@ -1,4 +1,5 @@
-import type { GameSource, WritableStore } from '@online-gal/engine-api';
+import type { GameSource, GameSourceRange, WritableStore } from '@online-gal/engine-api';
+import { blobByteSource } from './archives/byte-source.js';
 import { dirname, joinPath, normaliseDir, normalisePath } from './path.js';
 
 /**
@@ -140,12 +141,18 @@ export class FileSystemDirectorySource implements GameSource {
     path: string,
     offset: number,
     length: number,
+    signal?: AbortSignal,
   ): Promise<Uint8Array> {
+    return (await this.openRange(path, signal)).readRange(offset, length, signal);
+  }
+
+  async openRange(path: string, signal?: AbortSignal): Promise<GameSourceRange> {
+    signal?.throwIfAborted();
     const handle = await this.resolveFile(path);
     if (!handle) throw new Error(`no such file: "${path}"`);
     const file = await handle.getFile();
-    const blob = file.slice(offset, offset + length);
-    return new Uint8Array(await blob.arrayBuffer());
+    signal?.throwIfAborted();
+    return { size: file.size, readRange: blobByteSource(file).readRange };
   }
 
   async size(path: string): Promise<number> {
@@ -264,10 +271,16 @@ export class FileListSource implements GameSource {
     path: string,
     offset: number,
     length: number,
+    signal?: AbortSignal,
   ): Promise<Uint8Array> {
+    return (await this.openRange(path, signal)).readRange(offset, length, signal);
+  }
+
+  async openRange(path: string, signal?: AbortSignal): Promise<GameSourceRange> {
+    signal?.throwIfAborted();
     const blob = this.files.get(normalisePath(path));
     if (!blob) throw new Error(`no such file: "${path}"`);
-    return new Uint8Array(await blob.slice(offset, offset + length).arrayBuffer());
+    return { size: blob.size, readRange: blobByteSource(blob).readRange };
   }
 
   async size(path: string): Promise<number> {
@@ -400,16 +413,29 @@ export class IndexedDbStore implements WritableStore {
     });
   }
 
+  private get(path: string): Promise<unknown> {
+    return this.run('readonly', (store) => store.get(this.key(path)));
+  }
+
   async read(path: string): Promise<Uint8Array | undefined> {
-    const value = await this.run<unknown>('readonly', (store) =>
-      store.get(this.key(path)),
-    );
+    const value = await this.get(path);
     if (value instanceof Uint8Array) return value;
     if (value instanceof ArrayBuffer) return new Uint8Array(value);
+    if (value instanceof Blob) return new Uint8Array(await value.arrayBuffer());
     return undefined;
   }
 
-  async write(path: string, data: Uint8Array): Promise<void> {
+  async readBlob(path: string): Promise<Blob | undefined> {
+    const value = await this.get(path);
+    if (value instanceof Blob) return value;
+    // Imported file records from older versions stored inline bytes.
+    if (value instanceof Uint8Array || value instanceof ArrayBuffer) {
+      return new Blob([value as BlobPart]);
+    }
+    return undefined;
+  }
+
+  async write(path: string, data: Uint8Array | Blob): Promise<void> {
     await this.run('readwrite', (store) => store.put(data, this.key(path)));
   }
 
@@ -438,23 +464,46 @@ export interface ArchiveReaderLike {
   list(dir?: string): readonly string[];
   has(path: string): boolean;
   isDirectory(path: string): boolean;
+  readonly streaming: boolean;
   readFile(path: string): Promise<Uint8Array>;
+  openStream(path: string, options?: { signal?: AbortSignal }): ReadableStream<Uint8Array>;
+  readRange(path: string, offset: number, length: number, options?: { signal?: AbortSignal }): Promise<Uint8Array>;
+  close(): Promise<void>;
   size(path: string): number;
   totalSize(): number;
 }
 
 /** Adapts an archive reader to the `GameSource` contract. */
 export class ArchiveGameSource implements GameSource {
-  readonly capabilities = {
-    list: true,
-    randomAccess: true,
-    writable: false,
-  } as const;
+  readonly capabilities: GameSource['capabilities'];
 
   constructor(
     readonly name: string,
     private readonly archive: ArchiveReaderLike,
-  ) {}
+  ) {
+    this.capabilities = { list: true, randomAccess: archive.streaming, writable: false };
+  }
+
+  readRange(path: string, offset: number, length: number, signal?: AbortSignal): Promise<Uint8Array> {
+    return this.archive.readRange(path, offset, length, { signal });
+  }
+
+  async openRange(path: string, signal?: AbortSignal): Promise<GameSourceRange> {
+    signal?.throwIfAborted();
+    const size = this.archive.size(path);
+    if (!this.archive.streaming || size < 0 || this.archive.isDirectory(path)) {
+      throw new Error(`archive member does not support opening a range: ${path}`);
+    }
+    return { size, readRange: (offset, length, readSignal) => this.readRange(path, offset, length, readSignal) };
+  }
+
+  openStream(path: string, signal?: AbortSignal): ReadableStream<Uint8Array> {
+    return this.archive.openStream(path, { signal });
+  }
+
+  close(): Promise<void> {
+    return this.archive.close();
+  }
 
   async list(dir = ''): Promise<readonly string[]> {
     return this.archive.list(dir);

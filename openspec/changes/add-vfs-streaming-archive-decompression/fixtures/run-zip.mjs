@@ -10,10 +10,13 @@ const require = createRequire(resolve(tools, 'package.json'));
 const { build } = require('esbuild');
 const { chromium } = require('playwright');
 const { Uint8ArrayReader, Uint8ArrayWriter, ZipWriter } = await import(pathToFileURL(require.resolve('@zip.js/zip.js')));
+const vfsMode = process.argv.includes('--vfs');
 const bundle = await build({
-  entryPoints: [fileURLToPath(new URL('./zip-browser.mjs', import.meta.url))],
-  nodePaths: [resolve(tools, 'node_modules')], bundle: true, format: 'iife', write: false,
+  entryPoints: { probe: fileURLToPath(new URL(vfsMode ? './zip-vfs-browser.mjs' : './zip-browser.mjs', import.meta.url)) },
+  nodePaths: [resolve(tools, 'node_modules')], bundle: true, format: 'esm', splitting: true,
+  outdir: 'browser-output', write: false,
 });
+const scripts = new Map(bundle.outputFiles.map((file) => [`/${file.path.split(/[\\/]/).at(-1)}`, file]));
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 const MiB = 1024 ** 2;
 const data = new Uint8Array(72 * MiB);
@@ -40,15 +43,17 @@ await zip64.add('aes.bin', new Uint8ArrayReader(secret), {
 const encrypted = await zip64.close();
 const plainEntries = {
   stored: { name: 'stored.bin', size: data.length, rangeHash: sha256(data.subarray(48 * MiB + 53, 48 * MiB + 53 + 96 * 1024)) },
-  deflate: { name: 'deflated.bin', size: data.length, hash },
+  deflate: { name: 'deflated.bin', size: data.length, hash, rangeHash: sha256(data.subarray(MiB + 53, MiB + 53 + 96 * 1024)) },
 };
 const aesEntry = { name: 'aes.bin', size: secret.length, hash: sha256(secret), password };
 const logs = [];
 const remote = createServer((req, res) => {
   const bytes = req.url === '/aes.zip' ? encrypted : plain;
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Expose-Headers', 'Content-Range, ETag');
-  res.setHeader('ETag', '"zip-probe-v1"');
+  if (req.url !== '/cors.zip') res.setHeader('Access-Control-Allow-Origin', '*');
+  if (req.url !== '/unexposed.zip') res.setHeader('Access-Control-Expose-Headers', 'Content-Range, ETag');
+  const version = req.url === '/version.zip' && req.headers.range !== 'bytes=0-0' ? 'v2' : 'v1';
+  res.setHeader('ETag', `"zip-probe-${version}"`);
+  if (req.url === '/ignored.zip') { res.end('range ignored'); return; }
   const match = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range ?? '');
   if (!match) { res.end(bytes); return; }
   const start = Number(match[1]);
@@ -61,7 +66,11 @@ const remote = createServer((req, res) => {
   res.end(bytes.subarray(start, end + 1));
 });
 const origin = createServer((req, res) => {
-  if (req.url === '/plain.zip' || req.url === '/aes.zip') {
+  const script = scripts.get(req.url);
+  if (script) {
+    res.setHeader('Content-Type', 'text/javascript');
+    res.end(script.text);
+  } else if (req.url === '/plain.zip' || req.url === '/aes.zip') {
     const bytes = req.url === '/plain.zip' ? plain : encrypted;
     res.setHeader('Content-Type', 'application/zip');
     res.end(bytes);
@@ -79,13 +88,17 @@ let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ['--enable-precise-memory-info'] });
   const page = await browser.newPage();
+  const requested = [];
+  page.on('request', (request) => requested.push(new URL(request.url()).pathname));
   await page.goto(pageOrigin);
-  await page.addScriptTag({ content: bundle.outputFiles[0].text });
-  console.log(JSON.stringify({ chromium: browser.version(), bundleBytes: bundle.outputFiles[0].contents.length,
+  await page.evaluate(() => import('/probe.js').then(() => undefined));
+  if (vfsMode) assert.equal(requested.some((path) => /zip-.*\.js$/.test(path)), false, 'eager ZIP decoder request');
+  console.log(JSON.stringify({ chromium: browser.version(), bundles: Object.fromEntries([...scripts].map(([key, file]) => [key, file.contents.length])),
     plainArchiveBytes: plain.length, zip64ArchiveBytes: encrypted.length, hashes: { hash, range: plainEntries.stored.rangeHash, aes: aesEntry.hash } }));
   for (const mode of ['blob', 'http']) {
     for (const [file, cases, bytes] of [
-      ['plain.zip', [['stored', plainEntries.stored], ['full', plainEntries.deflate], ['cancel', plainEntries.deflate]], plain],
+      ['plain.zip', [['stored', plainEntries.stored], ['full', plainEntries.deflate], ['cancel', plainEntries.deflate],
+        ...(vfsMode ? [['partial', plainEntries.deflate]] : [])], plain],
       ['aes.zip', [['full', aesEntry], ['missing-password', aesEntry], ['wrong-password', aesEntry]], encrypted],
     ]) {
       if (mode === 'blob') await page.evaluate(async (url) => { window.localArchive = await (await fetch(url)).blob(); }, `/${file}`);
@@ -95,7 +108,7 @@ try {
         const result = await page.evaluate(({ address, size, expected, mode, action }) => window.probeZip(address, size, expected, mode, action),
           { address, size: bytes.length, expected, mode, action });
         const { reads, ...summary } = result;
-        if (mode === 'http' && !['cancel', 'wrong-password'].includes(action)) {
+        if (mode === 'http' && !['cancel', 'partial', 'wrong-password'].includes(action)) {
           assert.deepEqual(logs, reads.map(({ offset, length }) => ({ offset, length })));
         } else if (mode === 'http') {
           const completed = reads.filter(({ received }) => received > 0).map(({ offset, length }) => ({ offset, length }));
@@ -106,6 +119,13 @@ try {
         console.log(JSON.stringify({ ...summary, ranges: fullLog ? reads : [...reads.slice(0, 4), ...(reads.length > 4 ? [reads.at(-1)] : [])] }));
       }
     }
+  }
+  if (vfsMode) {
+    assert.ok(requested.some((path) => /zip-.*\.js$/.test(path)), 'ZIP decoder chunk never requested');
+    const errors = await page.evaluate((url) => window.probeZipErrors(url), remoteOrigin);
+    await page.evaluate(async () => { window.localArchive = await (await fetch('/plain.zip')).blob(); });
+    const library = await page.evaluate((hash) => window.probeLibrary(hash), plainEntries.stored.rangeHash);
+    console.log(JSON.stringify({ errors, library, browserRequests: [...new Set(requested)] }));
   }
 } finally {
   await browser?.close();

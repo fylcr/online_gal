@@ -21,6 +21,7 @@
     }
   },
   "dependencies": {
-    "@online-gal/engine-api": "workspace:*"
+    "@online-gal/engine-api": "workspace:*",
+    "@zip.js/zip.js": "2.25.0"
   }
 }

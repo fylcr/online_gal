@@ -1,291 +1,224 @@
-import type { GameSource } from '@online-gal/engine-api';
+import type { FileEntry, ZipReader } from '@zip.js/zip.js';
+import type { RangeZipReader } from './zip-codec.js';
+import { dirname, normalisePath } from '../path.js';
+import { checkRange, checkedByteSource, type ByteSource } from './byte-source.js';
 import {
-  matchesAscii,
-  u16le,
-  u32le,
-  u64leToNumber,
-  u64le,
-} from '../bytes.js';
-import {
-  BaseArchiveReader,
-  inflateRaw,
-  type ArchiveEntry,
+  BaseArchiveReader, readStreamRange, type ArchiveEntry, type ArchiveReadOptions,
 } from './reader.js';
 
-const SIG_EOCD = 'PK\u0005\u0006';
-const SIG_EOCD64 = 'PK\u0006\u0006';
-const SIG_EOCD64_LOCATOR = 'PK\u0006\u0007';
-const SIG_CENTRAL = 'PK\u0001\u0002';
-const SIG_LOCAL = 'PK\u0003\u0004';
+const CHUNK_BYTES = 64 * 1024;
+const ENTRY_LIMIT = 32_768;
+const DECODE_BYTES = 512 * 1024 * 1024;
 
-const FLAG_ENCRYPTED = 0x0001;
-const FLAG_UTF8 = 0x0800;
-
-const METHOD_STORE = 0;
-const METHOD_DEFLATE = 8;
-
-interface ZipEntryRecord extends ArchiveEntry {
-  readonly method: number;
-  readonly flags: number;
-  readonly localHeaderOffset: number;
-  readonly compressedSize: number;
+export interface ZipOpenOptions extends ArchiveReadOptions {
+  readonly password?: string;
 }
 
-/** Minimal read-side access to the archive bytes. */
-export interface ByteSource {
-  size(): Promise<number>;
-  readRange(offset: number, length: number): Promise<Uint8Array>;
-}
 
-/** Adapts a `GameSource` file into a `ByteSource`. */
-export function gameSourceByteSource(
-  source: GameSource,
-  path: string,
-): ByteSource {
-  return {
-    async size() {
-      const declared = await source.size(path);
-      if (declared >= 0) return declared;
-      return (await source.readFile(path)).byteLength;
-    },
-    async readRange(offset, length) {
-      if (source.readRange) return source.readRange(path, offset, length);
-      const whole = await source.readFile(path);
-      return whole.subarray(offset, offset + length);
-    },
-  };
-}
-
-/** Adapts a `Blob`. */
-export function blobByteSource(blob: Blob): ByteSource {
-  return {
-    async size() {
-      return blob.size;
-    },
-    async readRange(offset, length) {
-      return new Uint8Array(
-        await blob.slice(offset, offset + length).arrayBuffer(),
-      );
-    },
-  };
-}
-
-/**
- * Decodes a ZIP entry name.
- *
- * When the UTF-8 flag is absent the bytes are officially CP437; in practice
- * Japanese Windows-authored archives are Shift_JIS. UTF-8 is tried strictly
- * first and Shift_JIS is the fallback, which resolves the overwhelming
- * majority of real archives without shipping a CP437 table.
- */
-function decodeZipName(bytes: Uint8Array, flags: number): string {
-  if (flags & FLAG_UTF8) {
-    return new TextDecoder('utf-8').decode(bytes);
+function checkedPath(filename: string): string {
+  const path = filename.replace(/\\/g, '/');
+  if (/^(?:\/|[a-z]:)/i.test(path) || path.includes('\0') || path.split('/').includes('..')) {
+    throw new Error(`unsafe ZIP member path: ${filename}`);
   }
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  } catch {
-    try {
-      return new TextDecoder('shift_jis').decode(bytes);
-    } catch {
-      return new TextDecoder('utf-8').decode(bytes);
-    }
-  }
+  const normalized = normalisePath(path).normalize('NFC');
+  if (!normalized) throw new Error('empty ZIP member path');
+  return normalized;
 }
 
-/**
- * ZIP reader (also covers the `data.zip`/`*.zip` packages some engines ship).
- *
- * ZIP64 is supported for archives over 4 GB, which matters because visual
- * novel packages regularly exceed that.
- */
+function decodeFilename(bytes: Uint8Array, encoding: string, type: string): string | undefined {
+  if (type !== 'filename' || encoding.toLowerCase() === 'utf-8') return undefined;
+  // Keep support for older Japanese Windows-authored game archives.
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+  catch { return new TextDecoder('shift_jis').decode(bytes); }
+}
+
+
 export class ZipArchiveReader extends BaseArchiveReader {
   readonly format = 'zip';
+  override readonly streaming = true;
+  private readonly active = new Set<Promise<unknown>>();
 
   private constructor(
     name: string,
     entries: readonly ArchiveEntry[],
     private readonly source: ByteSource,
-    private readonly records: ReadonlyMap<string, ZipEntryRecord>,
+    private readonly input: RangeZipReader,
+    private readonly zip: ZipReader<ByteSource>,
+    private readonly records: ReadonlyMap<string, FileEntry>,
+    private readonly readError: (path: string, error: unknown) => unknown,
+    private password?: string,
   ) {
     super(name, entries);
   }
 
-  static async open(
-    name: string,
-    source: ByteSource,
-  ): Promise<ZipArchiveReader> {
-    const total = await source.size();
-    const parsed = await parseCentralDirectory(source, total);
+  static async open(name: string, source: ByteSource, options: ZipOpenOptions = {}): Promise<ZipArchiveReader> {
+    const { signal, password } = options;
+    const checked = await checkedByteSource(source, signal);
+    const size = await checked.size();
+    const { RangeZipReader, ZipReader, zipReadError } = await import('./zip-codec.js');
+    signal?.throwIfAborted();
+    const input = new RangeZipReader(checked, size, signal);
+    const zip = new ZipReader(input, { useWebWorkers: false, useCompressionStream: true });
     const entries: ArchiveEntry[] = [];
-    const records = new Map<string, ZipEntryRecord>();
-    for (const record of parsed) {
-      const isDirectory = record.path.endsWith('/');
-      entries.push({
-        path: record.path,
-        size: record.size,
-        isDirectory,
-      });
-      if (!isDirectory) records.set(record.path, record);
+    const records = new Map<string, FileEntry>();
+    const paths = new Map<string, { path: string; directory: boolean; explicit: boolean }>();
+    try {
+      for await (const entry of zip.getEntriesGenerator({ decodeText: decodeFilename })) {
+        signal?.throwIfAborted();
+        if (entries.length >= ENTRY_LIMIT) throw new Error('ZIP entry count budget exceeded');
+        const path = checkedPath(entry.filename);
+        // Unicode extra fields can override the original path. Both names must be safe.
+        checkedPath(decodeFilename(entry.rawFilename, entry.filenameUTF8 ? 'utf-8' : 'cp437', 'filename') ??
+          new TextDecoder().decode(entry.rawFilename));
+        if (entry.symlink || (entry.unixMode != null && ![0, 0o040000, 0o100000].includes(entry.unixMode & 0o170000))) {
+          throw new Error(`unsupported ZIP link or special file: ${path}`);
+        }
+        if (!Number.isSafeInteger(entry.uncompressedSize) || entry.uncompressedSize < 0 ||
+            !Number.isSafeInteger(entry.compressedSize) || entry.compressedSize < 0 ||
+            !Number.isSafeInteger(entry.offset) || entry.offset < 0 || entry.offset >= size) {
+          throw new Error(`invalid ZIP member size or offset: ${path}`);
+        }
+        const key = path.toLowerCase();
+        const existing = paths.get(key);
+        if (existing && (existing.explicit || existing.path !== path || !entry.directory)) {
+          throw new Error(`conflicting ZIP member path: ${path}`);
+        }
+        paths.set(key, { path, directory: entry.directory, explicit: true });
+        let parent = dirname(path);
+        while (parent) {
+          const lowered = parent.toLowerCase();
+          const prior = paths.get(lowered);
+          if (prior) {
+            if (prior.path !== parent || !prior.directory) throw new Error(`conflicting ZIP directory: ${parent}`);
+            break;
+          }
+          if (paths.size >= ENTRY_LIMIT * 2) throw new Error('ZIP path count budget exceeded');
+          paths.set(lowered, { path: parent, directory: true, explicit: false });
+          parent = dirname(parent);
+        }
+        entries.push({ path, size: entry.uncompressedSize, isDirectory: entry.directory });
+        if (!entry.directory) records.set(path, entry);
+      }
+      signal?.throwIfAborted();
+      input.finishIndex();
+      return new ZipArchiveReader(name, entries, checked, input, zip, records, zipReadError, password);
+    } catch (error) {
+      await zip.close();
+      throw error;
     }
-    return new ZipArchiveReader(name, entries, source, records);
   }
 
-  /** Cheap magic-number check so the importer can pick a reader. */
   static async probe(source: ByteSource): Promise<boolean> {
-    try {
-      if ((await source.size()) < 4) return false;
-      const head = await source.readRange(0, 4);
-      return (
-        matchesAscii(head, SIG_LOCAL) ||
-        matchesAscii(head, 'PK\u0005\u0006') ||
-        matchesAscii(head, 'PK\u0007\u0008')
-      );
-    } catch {
-      return false;
+    const magic = await source.readRange(0, 4);
+    return magic.length === 4 && magic[0] === 0x50 && magic[1] === 0x4b &&
+      ((magic[2] === 3 && magic[3] === 4) || (magic[2] === 5 && magic[3] === 6));
+  }
+
+  override async readFile(path: string, options: ArchiveReadOptions = {}): Promise<Uint8Array> {
+    const { size } = this.requireEntry(path);
+    this.checkBufferLength(size);
+    return readStreamRange(this.openStream(path, options), 0, size, true);
+  }
+
+  override openStream(path: string, options: ArchiveReadOptions = {}): ReadableStream<Uint8Array> {
+    const entry = this.record(path);
+    if (entry.uncompressedSize > DECODE_BYTES) throw new Error('ZIP decode work budget exceeded');
+    return this.decode(entry, options);
+  }
+
+  override async readRange(path: string, offset: number, length: number, options: ArchiveReadOptions = {}): Promise<Uint8Array> {
+    checkRange(offset, length);
+    const signal = this.readSignal(options);
+    signal.throwIfAborted();
+    const entry = this.record(path);
+    const count = Math.min(length, Math.max(0, entry.uncompressedSize - offset));
+    this.checkBufferLength(count);
+    const complete = offset === 0 && count === entry.uncompressedSize;
+    if (complete) return this.readFile(path, options);
+    if (!count) return new Uint8Array();
+    if (entry.compressionMethod === 0 && !entry.encrypted) {
+      if (entry.compressedSize !== entry.uncompressedSize) throw new Error('invalid ZIP STORED member size');
+      return this.track(this.input.run(signal, async () => {
+        await entry.getData(new WritableStream(), { checkOverlappingEntryOnly: true, checkLocalDirectory: true, signal });
+        const start = entry.localDirectory!.dataOffset + offset;
+        const result = new Uint8Array(count);
+        for (let done = 0; done < count; done += CHUNK_BYTES) {
+          result.set(await this.source.readRange(start + done, Math.min(CHUNK_BYTES, count - done), signal), done);
+        }
+        return result;
+      }));
     }
+    if (offset + count > DECODE_BYTES) throw new Error('ZIP decode work budget exceeded');
+    return readStreamRange(this.decode(entry, options), offset, count, false);
+  }
+
+  override async close(): Promise<void> {
+    await super.close();
+    this.password = undefined;
+    await Promise.allSettled(this.active);
+    await this.zip.close();
   }
 
   protected async extract(entry: ArchiveEntry): Promise<Uint8Array> {
-    const record = this.records.get(entry.path);
-    if (!record) throw new Error(`zip entry missing: "${entry.path}"`);
-    if (record.flags & FLAG_ENCRYPTED) {
-      throw new Error(
-        `"${entry.path}" is encrypted; password-protected ZIP archives are not supported`,
-      );
-    }
-
-    const header = await this.source.readRange(record.localHeaderOffset, 30);
-    if (!matchesAscii(header, SIG_LOCAL)) {
-      throw new Error(`corrupt local header for "${entry.path}"`);
-    }
-    const nameLength = u16le(new DataView(header.buffer, header.byteOffset, 30), 26);
-    const extraLength = u16le(new DataView(header.buffer, header.byteOffset, 30), 28);
-    const dataOffset = record.localHeaderOffset + 30 + nameLength + extraLength;
-
-    const compressed = await this.source.readRange(
-      dataOffset,
-      record.compressedSize,
-    );
-
-    if (record.method === METHOD_STORE) return compressed;
-    if (record.method === METHOD_DEFLATE) return inflateRaw(compressed);
-    throw new Error(
-      `"${entry.path}" uses unsupported ZIP compression method ${record.method}`,
-    );
-  }
-}
-
-async function parseCentralDirectory(
-  source: ByteSource,
-  total: number,
-): Promise<readonly ZipEntryRecord[]> {
-  if (total < 22) throw new Error('file is too small to be a ZIP archive');
-
-  // The EOCD sits at the end but may be followed by a comment of up to 64 KiB.
-  const tailLength = Math.min(total, 22 + 0xffff);
-  const tail = await source.readRange(total - tailLength, tailLength);
-  const view = new DataView(tail.buffer, tail.byteOffset, tail.byteLength);
-
-  let eocd = -1;
-  for (let i = tail.byteLength - 22; i >= 0; i -= 1) {
-    if (matchesAscii(tail, SIG_EOCD, i)) {
-      eocd = i;
-      break;
-    }
-  }
-  if (eocd === -1) throw new Error('not a ZIP archive (no end-of-central-directory record)');
-
-  let entryCount = u16le(view, eocd + 10);
-  let centralSize = u32le(view, eocd + 12);
-  let centralOffset = u32le(view, eocd + 16);
-
-  // ZIP64: the 32-bit fields are saturated and the real values live in the
-  // ZIP64 EOCD record, located through the locator that precedes the EOCD.
-  const needsZip64 =
-    entryCount === 0xffff || centralSize === 0xffffffff || centralOffset === 0xffffffff;
-  if (needsZip64 && eocd >= 20 && matchesAscii(tail, SIG_EOCD64_LOCATOR, eocd - 20)) {
-    const locator = new DataView(tail.buffer, tail.byteOffset + eocd - 20, 20);
-    const eocd64Offset = u64leToNumber(locator, 8);
-    const header = await source.readRange(eocd64Offset, 56);
-    if (!matchesAscii(header, SIG_EOCD64)) {
-      throw new Error('corrupt ZIP64 end-of-central-directory record');
-    }
-    const z64 = new DataView(header.buffer, header.byteOffset, 56);
-    entryCount = u64leToNumber(z64, 32);
-    centralSize = u64leToNumber(z64, 40);
-    centralOffset = u64leToNumber(z64, 48);
+    return this.readFile(entry.path);
   }
 
-  const central = await source.readRange(centralOffset, centralSize);
-  const centralView = new DataView(
-    central.buffer,
-    central.byteOffset,
-    central.byteLength,
-  );
-
-  const records: ZipEntryRecord[] = [];
-  let cursor = 0;
-  for (let i = 0; i < entryCount; i += 1) {
-    if (cursor + 46 > central.byteLength) break;
-    if (!matchesAscii(central, SIG_CENTRAL, cursor)) break;
-
-    const flags = u16le(centralView, cursor + 8);
-    const method = u16le(centralView, cursor + 10);
-    let compressedSize = u32le(centralView, cursor + 20);
-    let size = u32le(centralView, cursor + 24);
-    const nameLength = u16le(centralView, cursor + 28);
-    const extraLength = u16le(centralView, cursor + 30);
-    const commentLength = u16le(centralView, cursor + 32);
-    let localHeaderOffset = u32le(centralView, cursor + 42);
-
-    const nameBytes = central.subarray(cursor + 46, cursor + 46 + nameLength);
-    const name = decodeZipName(nameBytes, flags);
-
-    // Walk the extra field for the ZIP64 record (id 0x0001).
-    let extraCursor = cursor + 46 + nameLength;
-    const extraEnd = extraCursor + extraLength;
-    while (extraCursor + 4 <= extraEnd) {
-      const fieldId = u16le(centralView, extraCursor);
-      const fieldSize = u16le(centralView, extraCursor + 2);
-      if (fieldId === 0x0001) {
-        let field = extraCursor + 4;
-        const fieldEnd = field + fieldSize;
-        if (size === 0xffffffff && field + 8 <= fieldEnd) {
-          size = u64leToNumber(centralView, field);
-          field += 8;
-        }
-        if (compressedSize === 0xffffffff && field + 8 <= fieldEnd) {
-          compressedSize = u64leToNumber(centralView, field);
-          field += 8;
-        }
-        if (localHeaderOffset === 0xffffffff && field + 8 <= fieldEnd) {
-          localHeaderOffset = u64leToNumber(centralView, field);
-        }
-        break;
-      }
-      extraCursor += 4 + fieldSize;
-    }
-
-    records.push({
-      path: name,
-      size,
-      isDirectory: name.endsWith('/'),
-      method,
-      flags,
-      localHeaderOffset,
-      compressedSize,
-    });
-
-    cursor += 46 + nameLength + extraLength + commentLength;
+  private record(path: string): FileEntry {
+    return this.records.get(this.requireEntry(path).path)!;
   }
 
-  return records;
-}
+  private track<T>(promise: Promise<T>): Promise<T> {
+    this.active.add(promise);
+    return promise.finally(() => this.active.delete(promise));
+  }
 
-/** Reports whether a ZIP64 EOCD marker exists, for diagnostics. */
-export function hasZip64Marker(bytes: Uint8Array): boolean {
-  if (bytes.byteLength < 20) return false;
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  return u64le(view, 0) > 0n;
+  private decode(entry: FileEntry, options: ArchiveReadOptions): ReadableStream<Uint8Array> {
+    const cancel = new AbortController();
+    const signal = AbortSignal.any([this.readSignal(options), cancel.signal]);
+    let work: Promise<void> | undefined;
+    let demand = false;
+    let wake: (() => void) | undefined;
+    let decoded = 0;
+    const unblock = () => { wake?.(); wake = undefined; };
+    return new ReadableStream<Uint8Array>({
+      pull: (controller) => {
+        demand = true;
+        unblock();
+        if (work) return;
+        const abort = () => {
+          unblock();
+          controller.error(signal.reason);
+        };
+        signal.addEventListener('abort', abort, { once: true });
+        const output = new WritableStream<Uint8Array>({
+          async write(chunk) {
+            decoded += chunk.byteLength;
+            if (decoded > DECODE_BYTES || decoded > entry.uncompressedSize) {
+              throw new Error('ZIP decode work budget or member size exceeded');
+            }
+            signal.throwIfAborted();
+            if (!demand) await new Promise<void>((resolve) => { wake = resolve; });
+            signal.throwIfAborted();
+            demand = false;
+            controller.enqueue(chunk);
+          },
+        }, { highWaterMark: 1 });
+        work = this.track(this.input.run(signal, async () => {
+          await entry.getData(output, {
+            password: this.password, signal, checkCrc32: true, checkAuthenticationCode: true,
+            checkLocalDirectory: true,
+          });
+        })).then(() => {
+          if (!signal.aborted) controller.close();
+        }, (error: unknown) => {
+          if (!signal.aborted) controller.error(this.readError(entry.filename, error));
+          else controller.error(signal.reason);
+        }).finally(() => signal.removeEventListener('abort', abort));
+      },
+      async cancel(reason) {
+        cancel.abort(reason);
+        await work;
+      },
+    }, { highWaterMark: 0 });
+  }
 }

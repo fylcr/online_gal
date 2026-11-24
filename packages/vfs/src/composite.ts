@@ -1,4 +1,4 @@
-import type { GameSource } from '@online-gal/engine-api';
+import type { GameSource, GameSourceRange } from '@online-gal/engine-api';
 import { dirname, normalisePath } from './path.js';
 
 /**
@@ -68,12 +68,28 @@ export class CompositeGameSource implements GameSource {
     path: string,
     offset: number,
     length: number,
+    signal?: AbortSignal,
   ): Promise<Uint8Array> {
+    signal?.throwIfAborted();
     const layer = await this.find(path);
+    signal?.throwIfAborted();
     if (!layer) throw new Error(`no such file in any layer: "${path}"`);
-    if (layer.readRange) return layer.readRange(path, offset, length);
+    if (layer.readRange) return layer.readRange(path, offset, length, signal);
     const whole = await layer.readFile(path);
+    signal?.throwIfAborted();
     return whole.subarray(offset, offset + length);
+  }
+
+  async openRange(path: string, signal?: AbortSignal): Promise<GameSourceRange> {
+    signal?.throwIfAborted();
+    const layer = await this.find(path);
+    signal?.throwIfAborted();
+    if (!layer?.openRange) throw new Error(`file does not support opening a version-pinned range: ${path}`);
+    return layer.openRange(path, signal);
+  }
+
+  async close(): Promise<void> {
+    await Promise.all(this.layers.map((layer) => layer.close?.()));
   }
 
   async size(path: string): Promise<number> {

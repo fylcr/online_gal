@@ -16,7 +16,6 @@ import {
 import {
   ARCHIVE_EXTENSIONS,
   archiveToGameSource,
-  openBlobArchive,
   openGameSourceArchive,
 } from '@online-gal/vfs/archives';
 import { Database, request } from './db.js';
@@ -138,7 +137,7 @@ export class GameLibrary {
     const id = createId();
     const { source, descriptor } = await this.materialise(id, request_);
 
-    const detection = await this.detect(source);
+    const detection = await this.detect(source).finally(() => source.close?.());
 
     // De-duplicate against an existing entry with the same engine and name so
     // re-importing a folder updates rather than duplicates.
@@ -191,14 +190,15 @@ export class GameLibrary {
         const handle = request_.source.handle;
         if (!handle) throw new Error('a directory import needs a directory handle');
         const source = new FileSystemDirectorySource(handle.name, handle);
-        return { source, descriptor: { kind: 'directory', handle } };
+        return { source: await this.withArchives(source, request_.name), descriptor: { kind: 'directory', handle } };
       }
       case 'files': {
         const files = request_.files ?? [];
         if (files.length === 0) throw new Error('a file import needs at least one file');
+        await this.db.open();
         await this.storeFiles(id, files);
         const store = this.fileStore();
-        const source = await this.openStoredSource(id, store, request_.name, files.length);
+        const source = await this.openStoredSource(id, store, request_.name);
         return {
           source,
           descriptor: { kind: 'files', fileCount: files.length },
@@ -250,8 +250,7 @@ export class GameLibrary {
     const store = this.fileStore();
     await Promise.all(
       files.map(async (entry) => {
-        const bytes = await blobToBytes(entry.file);
-        await store.write(`${id}/${entry.path}`, bytes);
+        await store.write(`${id}/${entry.path}`, entry.file);
       }),
     );
   }
@@ -259,7 +258,7 @@ export class GameLibrary {
   private async moveStoredFiles(fromId: string, toId: string): Promise<void> {
     const store = this.fileStore();
     for (const path of await store.list(fromId)) {
-      const data = await store.read(`${fromId}/${path}`);
+      const data = await store.readBlob(`${fromId}/${path}`);
       if (!data) continue;
       await store.write(`${toId}/${path}`, data);
       await store.remove(`${fromId}/${path}`);
@@ -277,29 +276,22 @@ export class GameLibrary {
     id: string,
     store: IndexedDbStore,
     name: string,
-    fileCount: number,
   ): Promise<GameSource> {
+    const prefix = `${id}/`;
     const paths = await store.list(id);
-    const loose = paths.map((path) => path.slice(id.length + 1));
-    const memory = new MemoryGameSource(name);
-    const archives: string[] = [];
-
-    for (const path of loose) {
-      if (isArchivePath(path)) {
-        archives.push(path);
-        continue;
-      }
-      const data = await store.read(`${id}/${path}`);
-      if (data) memory.addFile(path, data);
-      void fileCount;
+    const looseFiles: ImportedFile[] = [];
+    const archiveFiles: ImportedFile[] = [];
+    for (const fullPath of paths) {
+      if (!fullPath.startsWith(prefix)) continue;
+      const path = fullPath.slice(prefix.length);
+      const file = await store.readBlob(fullPath);
+      if (file) (isArchivePath(path) ? archiveFiles : looseFiles).push({ path, file });
     }
 
-    return this.combine(memory, name, archives, async (archivePath) => {
-      const data = await store.read(`${id}/${archivePath}`);
-      if (!data) return null;
-      const blob = new Blob([data as BlobPart]);
-      return blob;
-    });
+    const loose = new FileListSource(name, looseFiles);
+    if (!archiveFiles.length) return loose;
+    const packages = new FileListSource(name, archiveFiles);
+    return this.combine(loose, name, archiveFiles.map(({ path }) => path), packages);
   }
 
   /**
@@ -322,17 +314,13 @@ export class GameLibrary {
     loose: GameSource,
     name: string,
     archives: readonly string[],
-    readArchive: (path: string) => Promise<Blob | null>,
+    packages = loose,
   ): Promise<GameSource> {
     if (archives.length === 0) return loose;
     const layers: GameSource[] = [loose];
-    const archiveFiles: ImportedFile[] = [];
     for (const archivePath of archives) {
       try {
-        const blob = await readArchive(archivePath);
-        if (!blob) continue;
-        archiveFiles.push({ path: archivePath, file: blob });
-        const reader = await openBlobArchive(blob, archivePath);
+        const reader = await openGameSourceArchive(packages, archivePath);
         layers.push(archiveToGameSource(reader));
       } catch (error) {
         // An encrypted or unsupported package must not block the import; the
@@ -340,17 +328,14 @@ export class GameLibrary {
         void error;
       }
     }
-    if (archiveFiles.length > 0) layers.push(new FileListSource(name, archiveFiles));
+    if (packages !== loose) layers.push(packages);
     return layers.length === 1 ? loose : new CompositeGameSource(name, layers);
   }
 
   private async withArchives(source: GameSource, name: string): Promise<GameSource> {
     const entries = await source.list('');
     const archives = entries.filter((entry) => isArchivePath(entry));
-    return this.combine(source, name, archives, async (path) => {
-      const bytes = await source.readFile(path);
-      return new Blob([bytes as BlobPart]);
-    });
+    return this.combine(source, name, archives);
   }
 
   /* ---------------------------------------------------------------- */
@@ -382,12 +367,7 @@ export class GameLibrary {
           );
         }
         const directory = new FileSystemDirectorySource(record.name, source.handle);
-        const entries = await directory.list('');
-        const archives = entries.filter((entry) => isArchivePath(entry));
-        return this.combine(directory, record.name, archives, async (path) => {
-          const bytes = await directory.readFile(path);
-          return new Blob([bytes as BlobPart]);
-        });
+        return this.withArchives(directory, record.name);
       }
       case 'files': {
         const store = this.fileStore();
@@ -398,7 +378,6 @@ export class GameLibrary {
           record.id,
           store,
           record.name,
-          source.fileCount ?? 0,
         );
       }
       case 'local':
@@ -444,7 +423,7 @@ export class GameLibrary {
     const record = await this.get(id);
     if (!record) return null;
     const source = await this.openSource(record);
-    const detection = await this.detect(source);
+    const detection = await this.detect(source).finally(() => source.close?.());
     return this.patch(id, { detection });
   }
 
@@ -452,10 +431,6 @@ export class GameLibrary {
   async probeWith(runtimeId: string, source: GameSource) {
     return this.options.registry.probeRuntime(runtimeId, source);
   }
-}
-
-async function blobToBytes(blob: Blob): Promise<Uint8Array> {
-  return new Uint8Array(await blob.arrayBuffer());
 }
 
 /** Permission mode accepted by the File System Access API. */

@@ -1,20 +1,18 @@
 import { basename, extname } from '../path.js';
 import { ArchiveGameSource } from '../sources.js';
-import { inflateRaw, inflateZlib, type ArchiveReader } from './reader.js';
+import type { ArchiveReader } from './reader.js';
 import { AsarArchiveReader } from './asar.js';
 import { NsaArchiveReader } from './nsa.js';
 import { Xp3ArchiveReader } from './xp3.js';
-import {
-  blobByteSource,
-  gameSourceByteSource,
-  ZipArchiveReader,
-  type ByteSource,
-} from './zip.js';
+import { ZipArchiveReader } from './zip.js';
+import { blobByteSource, checkedByteSource, gameSourceByteSource, type ByteSource } from './byte-source.js';
 
-export type { ArchiveReader, ArchiveEntry } from './reader.js';
+export type { ArchiveReader, ArchiveEntry, ArchiveReadOptions } from './reader.js';
 export { ArchiveIndex, BaseArchiveReader, inflateRaw, inflateZlib } from './reader.js';
-export { ZipArchiveReader, blobByteSource, gameSourceByteSource } from './zip.js';
-export type { ByteSource } from './zip.js';
+export { blobByteSource, gameSourceByteSource, openHttpByteSource } from './byte-source.js';
+export type { ByteSource } from './byte-source.js';
+export { ZipArchiveReader } from './zip.js';
+export type { ZipOpenOptions } from './zip.js';
 export { Xp3ArchiveReader } from './xp3.js';
 export type { Xp3OpenOptions } from './xp3.js';
 export { NsaArchiveReader } from './nsa.js';
@@ -33,6 +31,8 @@ export const ARCHIVE_EXTENSIONS = [
 export interface OpenArchiveOptions {
   /** XP3 decryption key, when the game's `startup.tjs` exposed one. */
   readonly xp3Key?: bigint;
+  readonly password?: string;
+  readonly signal?: AbortSignal;
 }
 
 /** Opens an archive by sniffing its magic number, then falling back to its extension. */
@@ -43,28 +43,34 @@ export async function openArchive(
 ): Promise<ArchiveReader> {
   const extension = extname(name);
 
-  // Magic numbers first: extensions lie, especially in this ecosystem.
-  if (await Xp3ArchiveReader.probe(source)) {
-    return Xp3ArchiveReader.open(name, source, { key: options.xp3Key });
-  }
-  if (await ZipArchiveReader.probe(source)) {
-    return ZipArchiveReader.open(name, source);
-  }
-
-  if (extension === '.asar') {
-    return AsarArchiveReader.open(name, source);
-  }
-  if (extension === '.nsa' || extension === '.ns2' || extension === '.sar') {
-    return NsaArchiveReader.open(
-      name,
-      source,
-      extension.slice(1) as 'nsa' | 'ns2' | 'sar',
+  const input = await checkedByteSource(source, options.signal);
+  let openSignal = options.signal;
+  const scoped: ByteSource = {
+    size: input.size,
+    readRange: (offset, length, signal) => input.readRange(offset, length, signal ?? openSignal),
+  };
+  try {
+    // Sniff before importing the ZIP decoder.
+    const magic = await scoped.readRange(0, 11);
+    if (magic[0] === 0x50 && magic[1] === 0x4b &&
+        ((magic[2] === 3 && magic[3] === 4) || (magic[2] === 5 && magic[3] === 6))) {
+      return await ZipArchiveReader.open(name, scoped, options);
+    }
+    if (await Xp3ArchiveReader.probe(scoped)) {
+      return await Xp3ArchiveReader.open(name, scoped, { key: options.xp3Key });
+    }
+    if (extension === '.asar') {
+      return await AsarArchiveReader.open(name, scoped);
+    }
+    if (extension === '.nsa' || extension === '.ns2' || extension === '.sar') {
+      return await NsaArchiveReader.open(name, scoped, extension.slice(1) as 'nsa' | 'ns2' | 'sar');
+    }
+    throw new Error(
+      `unsupported archive format for "${basename(name)}" (${extension || 'no extension'})`,
     );
+  } finally {
+    openSignal = undefined;
   }
-
-  throw new Error(
-    `unsupported archive format for "${basename(name)}" (${extension || 'no extension'})`,
-  );
 }
 
 /** Convenience wrapper for a `Blob`/`File`. */

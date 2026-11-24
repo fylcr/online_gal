@@ -1,6 +1,6 @@
 import { u32le } from '../bytes.js';
 import { BaseArchiveReader, type ArchiveEntry } from './reader.js';
-import type { ByteSource } from './zip.js';
+import type { ByteSource } from './byte-source.js';
 
 interface AsarNode {
   readonly files?: Record<string, AsarNode>;

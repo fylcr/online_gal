@@ -1,7 +1,7 @@
 import type { GameSource, GameSourceCapabilities } from '@online-gal/engine-api';
 
 import { normaliseDir, normalisePath } from './path.js';
-import type { ByteSource } from './archives/zip.js';
+import type { ByteSource } from './archives/byte-source.js';
 import type { ArchiveReader } from './archives/reader.js';
 
 /**

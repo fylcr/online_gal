@@ -1,6 +1,44 @@
 import type { GameSource } from '@online-gal/engine-api';
 import { ArchiveGameSource } from '../sources.js';
 import { dirname, normaliseDir, normalisePath } from '../path.js';
+import { checkRange } from './byte-source.js';
+
+export const ARCHIVE_BUFFER_LIMIT = 64 * 1024 * 1024;
+
+export interface ArchiveReadOptions {
+  readonly signal?: AbortSignal;
+}
+
+/** Collects a bounded range and cancels the producer once that range is available. */
+export async function readStreamRange(
+  stream: ReadableStream<Uint8Array>,
+  offset: number,
+  length: number,
+  complete: boolean,
+): Promise<Uint8Array> {
+  const reader = stream.getReader();
+  const result = new Uint8Array(length);
+  let position = 0;
+  let written = 0;
+  try {
+    while (complete || written < length) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const start = Math.max(0, offset - position);
+      const data = value.subarray(start, start + length - written);
+      result.set(data, written);
+      written += data.byteLength;
+      position += value.byteLength;
+    }
+    if (written !== length || (complete && position !== length)) {
+      throw new Error('archive member did not match its declared length');
+    }
+    return result;
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+}
 
 /** One entry inside an archive. */
 export interface ArchiveEntry {
@@ -25,7 +63,11 @@ export interface ArchiveReader {
   list(dir?: string): readonly string[];
   has(path: string): boolean;
   isDirectory(path: string): boolean;
-  readFile(path: string): Promise<Uint8Array>;
+  readonly streaming: boolean;
+  readFile(path: string, options?: ArchiveReadOptions): Promise<Uint8Array>;
+  openStream(path: string, options?: ArchiveReadOptions): ReadableStream<Uint8Array>;
+  readRange(path: string, offset: number, length: number, options?: ArchiveReadOptions): Promise<Uint8Array>;
+  close(): Promise<void>;
   size(path: string): number;
   /** Sum of all uncompressed entry sizes. */
   totalSize(): number;
@@ -145,6 +187,8 @@ export class ArchiveIndex {
 export abstract class BaseArchiveReader implements ArchiveReader {
   protected readonly index: ArchiveIndex;
   abstract readonly format: string;
+  readonly streaming: boolean = false;
+  protected readonly lifetime = new AbortController();
   private readonly cache = new Map<string, Uint8Array>();
   private cacheBytes = 0;
 
@@ -184,12 +228,16 @@ export abstract class BaseArchiveReader implements ArchiveReader {
     return this.index.paths();
   }
 
-  async readFile(path: string): Promise<Uint8Array> {
-    const entry = this.index.resolve(path);
-    if (!entry) throw new Error(`no such entry in ${this.format}: "${path}"`);
+  async readFile(path: string, options: ArchiveReadOptions = {}): Promise<Uint8Array> {
+    const signal = this.readSignal(options);
+    signal.throwIfAborted();
+    const entry = this.requireEntry(path);
+    this.checkBufferLength(entry.size);
     const cached = this.cache.get(entry.path);
     if (cached) return cached;
     const data = await this.extract(entry);
+    signal.throwIfAborted();
+    this.checkBufferLength(data.byteLength);
     if (data.byteLength <= this.cacheLimitBytes) {
       if (this.cacheBytes + data.byteLength > this.cacheLimitBytes) {
         // Simple eviction: drop everything rather than track LRU order.
@@ -202,7 +250,58 @@ export abstract class BaseArchiveReader implements ArchiveReader {
     return data;
   }
 
-  /** Decompresses a single entry. Implemented per format. */
+  openStream(path: string, options: ArchiveReadOptions = {}): ReadableStream<Uint8Array> {
+    const signal = this.readSignal(options);
+    let data: Uint8Array | undefined;
+    let offset = 0;
+    return new ReadableStream<Uint8Array>({
+      pull: async (controller) => {
+        signal.throwIfAborted();
+        data ??= await this.readFile(path, options);
+        signal.throwIfAborted();
+        if (offset < data.byteLength) {
+          const end = Math.min(data.byteLength, offset + 64 * 1024);
+          controller.enqueue(data.subarray(offset, end));
+          offset = end;
+        }
+        if (offset === data.byteLength) {
+          data = undefined;
+          controller.close();
+        }
+      },
+      cancel() { data = undefined; },
+    }, { highWaterMark: 0 });
+  }
+
+  async readRange(path: string, offset: number, length: number, options: ArchiveReadOptions = {}): Promise<Uint8Array> {
+    checkRange(offset, length);
+    const bytes = await this.readFile(path, options);
+    return bytes.subarray(offset, offset + length);
+  }
+
+  async close(): Promise<void> {
+    this.lifetime.abort(new DOMException('archive closed', 'AbortError'));
+    this.cache.clear();
+    this.cacheBytes = 0;
+  }
+
+  protected readSignal(options: ArchiveReadOptions): AbortSignal {
+    return options.signal ? AbortSignal.any([options.signal, this.lifetime.signal]) : this.lifetime.signal;
+  }
+
+  protected requireEntry(path: string): ArchiveEntry {
+    const entry = this.resolveEntry(path);
+    if (!entry) throw new Error(`no such entry in ${this.format}: "${path}"`);
+    return entry;
+  }
+
+  protected checkBufferLength(length: number): void {
+    if (!Number.isSafeInteger(length) || length < 0 || length > ARCHIVE_BUFFER_LIMIT) {
+      throw new Error(`archive member buffer budget exceeded (${ARCHIVE_BUFFER_LIMIT} bytes)`);
+    }
+  }
+
+  /** Decompresses a single entry in a legacy format. */
   protected abstract extract(entry: ArchiveEntry): Promise<Uint8Array>;
 
   /** Exposes the resolved (real, case-correct) path of an entry. */
