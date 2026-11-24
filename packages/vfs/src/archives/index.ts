@@ -22,6 +22,8 @@ export { AsarArchiveReader } from './asar.js';
 export const ARCHIVE_EXTENSIONS = [
   '.xp3',
   '.zip',
+  '.7z',
+  '.rar',
   '.nsa',
   '.ns2',
   '.sar',
@@ -50,11 +52,20 @@ export async function openArchive(
     readRange: (offset, length, signal) => input.readRange(offset, length, signal ?? openSignal),
   };
   try {
-    // Sniff before importing the ZIP decoder.
+    // Sniff before loading format-specific decoders.
     const magic = await scoped.readRange(0, 11);
     if (magic[0] === 0x50 && magic[1] === 0x4b &&
         ((magic[2] === 3 && magic[3] === 4) || (magic[2] === 5 && magic[3] === 6))) {
       return await ZipArchiveReader.open(name, scoped, options);
+    }
+    if ([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c].every((byte, i) => magic[i] === byte)) {
+      const { LibarchiveReader } = await import('./libarchive.js');
+      return await LibarchiveReader.open(name, scoped, '7z', options);
+    }
+    if ([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07].every((byte, i) => magic[i] === byte) &&
+        (magic[6] === 0 || (magic[6] === 1 && magic[7] === 0))) {
+      const { LibarchiveReader } = await import('./libarchive.js');
+      return await LibarchiveReader.open(name, scoped, magic[6] === 0 ? 'rar4' : 'rar5', options);
     }
     if (await Xp3ArchiveReader.probe(scoped)) {
       return await Xp3ArchiveReader.open(name, scoped, { key: options.xp3Key });

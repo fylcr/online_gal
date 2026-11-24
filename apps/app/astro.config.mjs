@@ -6,6 +6,7 @@ import { defineConfig } from 'astro/config';
 import svelte from '@astrojs/svelte';
 import tailwindcss from '@tailwindcss/vite';
 
+import { archiveNoticesIntegration } from './scripts/archive-notices.mjs';
 import {
   artemisAssetPlugin,
   artemisAssetsIntegration,
@@ -154,7 +155,7 @@ export default defineConfig({
   output: 'static',
   // The engine page was folded into settings; keep old links working.
   redirects: { '/engines': '/settings/engines' },
-  integrations: [svelte(), artemisAssetsIntegration(ARTEMIS)],
+  integrations: [svelte(), artemisAssetsIntegration(ARTEMIS), archiveNoticesIntegration()],
   server: {
     host: '127.0.0.1',
     port: 4321,

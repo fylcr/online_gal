@@ -50,8 +50,12 @@ const OFFICIAL = [
     // The manager is also served as plain static pages from the site root (see copyManagerToRoot),
     // and the worker installs after `load`, so install is off the first-paint path. The worker
     // therefore downloads the pages and assets (reloads and offline use are answered locally);
-    // only the engine (wasm, glue, worker, source archive) and source maps wait for their first request.
-    lazy: ['engines/**', '_astro/cf/**', '**/*.map'],
+    // Engine and archive decoder assets wait for their first request, as do source maps.
+    lazy: [
+      'engines/**', '_astro/cf/**', '**/*.map', 'archive-licenses/**',
+      '_astro/zip-codec.*.js', '_astro/libarchive.*.js', '_astro/libarchive-worker-*.js',
+      '_astro/rar-*.js', '_astro/rar-*.wasm', '_astro/sevenzip-*.js', '_astro/sevenzip-*.wasm',
+    ],
     root: true,
   },
 ];
