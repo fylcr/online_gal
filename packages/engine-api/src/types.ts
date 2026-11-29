@@ -177,6 +177,19 @@ export interface MenuItem {
 
 export type AudioChannel = 'bgm' | 'se' | 'voice' | 'system';
 
+export type DiagnosticCode =
+  | 'engine-started'
+  | 'engine-start-failed'
+  | 'engine-runtime-failed'
+  | 'engine-stopped';
+
+/** Structured lifecycle input accepted by the host diagnostics collector. */
+export interface DiagnosticInput {
+  readonly code: DiagnosticCode;
+  readonly count?: number;
+  readonly durationMs?: number;
+}
+
 /** Options the host passes when constructing a runtime. */
 export interface RuntimeOptions {
   readonly runtimeId: RuntimeId;
@@ -184,6 +197,11 @@ export interface RuntimeOptions {
   readonly surface: { width: number; height: number };
   /** Per-game overrides coming from the library entry. */
   readonly gameConfig?: Readonly<Record<string, unknown>>;
+  /**
+   * Receives lifecycle events from this runtime instance. The composition root
+   * supplies a session-scoped callback and revokes it when the session stops.
+   */
+  readonly onDiagnostic?: (input: DiagnosticInput) => void;
   /** Whether this is a cold start or a resume from a save slot. */
   readonly mode: 'new' | 'continue';
 }

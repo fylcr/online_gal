@@ -21,6 +21,7 @@ import type {
   SaveState,
 } from '@online-gal/engine-api';
 import { startOnsHost } from './wasm/host.mjs';
+import { createOnsDiagnostics, type OnsDiagnostics } from './diagnostics.js';
 
 /**
  * The engine's own screen resolution.
@@ -64,16 +65,27 @@ export class OnsWasmRuntime implements RuntimeInstance {
   private started = false;
   private disposed = false;
   private readonly notes: string[] = [];
+  /** Bound from `options.onDiagnostic`; revoked by `dispose()` or by `stopped()`. */
+  private readonly diagnostics: OnsDiagnostics;
+  /** Milliseconds the engine has been up, for `engine-stopped`. Zero before `load()`. */
+  private startedAt = 0;
 
   constructor(
     private readonly runtimeHost: RuntimeHost,
     private readonly options: OnsWasmCreateOptions,
-  ) {}
+  ) {
+    this.diagnostics = createOnsDiagnostics(options.onDiagnostic);
+  }
 
   async load(): Promise<void> {
     if (this.started) return;
+    const loadStartedAt = Date.now();
+
     const canvas = this.runtimeHost.canvas as HTMLCanvasElement | undefined;
     if (!canvas) {
+      // The reason is that the host handed over no canvas, or no index to read. Both paths
+      // throw the same error they always did, after the sink has been told.
+      this.noteStartFailure(loadStartedAt);
       throw new Error('the ONScripter WASM runtime needs a canvas from the host');
     }
 
@@ -98,24 +110,50 @@ export class OnsWasmRuntime implements RuntimeInstance {
     const indexUrl =
       (this.fromGameConfig('indexUrl') as string | undefined) ?? this.options.indexUrl ?? DEFAULT_INDEX;
     if (!indexUrl) {
+      this.noteStartFailure(loadStartedAt);
       throw new Error('the ONScripter WASM runtime needs `indexUrl` for the game files');
     }
 
-    this.host = startOnsHost({
-      canvas,
-      indexUrl,
-      wasmJsUrl: new URL('onsyuri.js', engineBase).href,
-      engineBase,
-      onLog: (text) => this.absorb(text),
-      onError: (text) => {
-        this.notes.push(text);
-        this.absorb(text);
-      },
-      onWarn: (text) => this.absorb(text),
-    });
+    try {
+      this.host = startOnsHost({
+        canvas,
+        indexUrl,
+        wasmJsUrl: new URL('onsyuri.js', engineBase).href,
+        engineBase,
+        onLog: (text) => this.absorb(text),
+        onError: (text) => {
+          // After the session is up, an engine error is a runtime failure rather than a start
+          // failure; before that it is part of the start attempt `waitForEngine` reports.
+          if (this.started) this.diagnostics.runtimeFailed();
+          this.notes.push(text);
+          this.absorb(text);
+        },
+        onWarn: (text) => this.absorb(text),
+      });
 
-    await this.waitForEngine();
+      await this.waitForEngine();
+    } catch (error) {
+      this.noteStartFailure(loadStartedAt);
+      throw error;
+    }
+
     this.started = true;
+    this.startedAt = Date.now();
+    // `waitForEngine` returning is the first proof the engine is up and drawing, so this is
+    // reported after the wait rather than when the worker was created.
+    this.diagnostics.started(this.startedAt - loadStartedAt);
+  }
+
+  /**
+   * Tells the sink that this start attempt failed.
+   *
+   * Called from every path that leaves `load()` without an engine — a missing canvas, a
+   * missing index, a worker that never reported its resolution, or a host that threw while
+   * starting. The error itself is still thrown unchanged, so callers see exactly what they
+   * saw before diagnostics existed.
+   */
+  private noteStartFailure(loadStartedAt: number): void {
+    this.diagnostics.startFailed(Date.now() - loadStartedAt);
   }
 
   /**
@@ -251,6 +289,10 @@ export class OnsWasmRuntime implements RuntimeInstance {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    // A session that started reports its length; one that never started (a failed load, or a
+    // replacement before the first frame) reports nothing here — its failure was already sent.
+    if (this.started) this.diagnostics.stopped(Date.now() - this.startedAt);
+    this.diagnostics.revoke();
     this.host?.terminate?.();
     this.host = null;
   }
