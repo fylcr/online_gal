@@ -31,9 +31,17 @@
       </div>
     {/if}
   </figure>
-  <div class="px-3 pt-2">
-    <h2 class="line-clamp-2 h-10 text-sm leading-5 font-medium">{name}</h2>
-    <p class="text-xs text-base-content/65">{relativeTime(game.lastPlayedAt)}</p>
+  <!--
+    Text box: fixed 5:3 so its height H is definite (H = 0.6 W). Unit u = H/12 (cqh of this box).
+    Padding: top/bottom = u, left/right = W/12, so the first and last lines sit u from the box edges
+    and u from the sides is W/12. Line heights are counted in u: title <= 2 lines x 2.5u, time 2u,
+    in total <= 7u, never above 10u.
+  -->
+  <div class="aspect-[5/3] [container-type:size]">
+    <div class="flex size-full flex-col justify-between" style="--u: calc(100cqh / 12); padding: var(--u) calc(100cqw / 12);">
+      <h2 class="line-clamp-2 font-medium" style="font-size: calc(var(--u) * 1.5); line-height: calc(var(--u) * 2.5);">{name}</h2>
+      <p class="text-base-content/65" style="font-size: calc(var(--u) * 1.2); line-height: calc(var(--u) * 2);">{relativeTime(game.lastPlayedAt)}</p>
+    </div>
   </div>
 {/snippet}
 
