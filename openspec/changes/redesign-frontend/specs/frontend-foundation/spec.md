@@ -15,7 +15,7 @@
 - **AND** `astro build` 的输出是静态文件
 
 ### Requirement: Single design token source
-颜色、圆角、阴影、字体等设计令牌 MUST 定义在 `src/styles/global.css` 中：颜色、圆角、边框与深度放 daisyUI 自定义主题 `swiss`（`@plugin "daisyui/theme"`），字体等其余令牌放 Tailwind `@theme`。组件 SHALL 只用 Tailwind 类表达样式；组件内 `<style>` 只允许用于 Tailwind 无法表达的情况，且 MUST 附注释说明原因。
+Alpha 的颜色、圆角、边框与深度 MUST 使用 daisyUI 内置 `light` / `dark` 的语义令牌，不重复定义自有配色。项目字体等其余令牌 MUST 集中放在 `src/styles/global.css` 的 Tailwind `@theme`。组件 SHALL 优先使用 daisyUI 与 Tailwind 类；确有必要的组件内 `<style>` MUST 附注释说明原因。
 
 #### Scenario: No stray component styles
 - **WHEN** 在 `apps/app/src` 中搜索 `<style`
@@ -53,8 +53,18 @@
 - **AND** swup 切页后不会保留过期菜单或重复绑定交互
 
 #### Scenario: Use the search control
-- **WHEN** 用户在普通页面激活「搜索游戏」
-- **THEN** 已在游戏库时聚焦搜索框；不在游戏库时进入游戏库并在搜索框可用后聚焦
+- **WHEN** 用户在普通页面激活「搜索游戏」或按 Ctrl/⌘+K
+- **THEN** 当前页面打开本地搜索弹窗并聚焦输入；可用键盘操作结果，Escape 或点击遮罩可关闭，关闭后恢复合理焦点
+- **AND** 只在用户主动选择结果后导航，查询不进入网络或 URL
+
+### Requirement: Appearance and action surfaces in Alpha
+
+普通页面 MUST 可通过菜单选择亮色、暗色及跟随系统，并使用共享主题令牌渲染导航和卡片浮层。MUST 保留游戏库的圆形添加按钮和已存在的导航与删除入口。
+
+#### Scenario: Change theme and revisit the library
+- **WHEN** 用户切换亮色、暗色或跟随系统，再切页、刷新或更改系统外观
+- **THEN** 显式偏好跨切页与刷新保留，跟随系统时响应系统变化
+- **AND** 导航及卡片右键菜单仍可操作、可退出，游戏库仍可从右下角直接打开导入
 
 ### Requirement: Platform access through the composition root
 组件 MUST 只通过 `src/lib/platform.ts`（或其导出的 `.svelte.ts` 状态模块）访问 `@online-gal/core` 与引擎包。本重构 MUST NOT 修改 `packages/` 下任何包的行为、IndexedDB schema 或 `astro.config.mjs` 中的隔离头与引擎挂载逻辑。

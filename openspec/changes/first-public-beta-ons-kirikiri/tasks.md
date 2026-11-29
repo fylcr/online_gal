@@ -1,5 +1,7 @@
 # Tasks
 
+> 当前交付按 `prepare-internal-alpha` 执行：按正式流程发布 Alpha，只带 ONScripter Yuri WASM 与 KRKRSDL3 WASM。以下 Beta 任务本轮不执行，不创建 Beta 版本、标签或部署；待 Alpha 稳定后再更新其发布范围和门禁。
+>
 > 全部任务保持未勾选。规划完成不等于实施完成；apply 需要用户另行授权，且 `proposal.md`“待用户决定” (a)–(f) 必须先有答案。
 > 标 **【用户】** 的任务只能由用户本人执行，代理只准备材料、不代跑、不代判。
 

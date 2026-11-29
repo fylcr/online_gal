@@ -16,12 +16,12 @@
 
 ### Requirement: Search the local game library from the navbar
 
-游戏库 MUST 提供可通过导航栏到达的搜索输入框，按名称、标题和标签筛选已有本地记录。查询 MUST 在浏览器中执行，搜索词 MUST NOT 发送到网络或进入 URL。
+普通页面 MUST 从导航栏打开当前页的游戏库搜索弹窗。搜索 MUST 能按名称、标题、标签及已有的开发商字段筛选本地记录。查询 MUST 在浏览器中执行，搜索词 MUST NOT 发送到网络或进入 URL。
 
 #### Scenario: Filter and clear a local query
-- **WHEN** 用户从导航栏进入游戏库搜索，并输入只匹配部分游戏的词
-- **THEN** 列表只展示匹配记录，清空搜索词后恢复完整列表
-- **AND** 有记录但无匹配时显示「搜索无结果」，空库仍显示添加游戏入口
+- **WHEN** 用户在当前普通页打开搜索弹窗并输入只匹配部分游戏的词
+- **THEN** 弹窗只展示匹配记录，清空查询不会改变游戏库列表或存储
+- **AND** 有记录但无匹配时显示「搜索无结果」，空库仍有独立提示和原有导入路径
 
 ### Requirement: Delete games from the card context menu
 

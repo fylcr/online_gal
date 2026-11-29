@@ -3,7 +3,7 @@
 ## Context
 
 - `apps/app` 现状：Astro 7.3、`@astrojs/svelte` 9、Svelte 5.43，静态输出，部署在 Cloudflare Pages（`https://onlinegal.de5.net/`，2026-11-23 起为官方地址，旧地址 `onlinegal.cc.cd` 301 跳转；默认地址 `onlinegal.pages.dev`）。
-- 重构基线为 `Library.svelte`、`Player.svelte`、`Settings.svelte` 与 `Engines.svelte`。当前 `src/pages/index.astro` 已换成 `GameCard.astro` 与 `mock-games.ts` 的静态网格，`src/pages/play.astro` 目前只有返回游戏库的外壳。
+- 重构基线为 `Library.svelte`、`Player.svelte`、`Settings.svelte` 与 `Engines.svelte`。早期原型使用占位数据与播放外壳；正式基线已接入真实游戏库、本地目录及播放，见 Decision 17 和 `tasks.md` 4.5–4.9。
 - `src/lib/platform.ts` 是唯一组合根：`getPlatform()`、`browserSupport()`、`defaultSettings`、`formatPlayTime/formatDate/relativeTime`，并按编译期常量配置 KiriKiri 与 Artemis 引擎。
 - 组件实际调用的 API：`platform.importDirectory/importFileList/importDataTransfer`、`library.list/get/patch/remove/redetect/openSource`、`saves.list/get/put/remove/exportAll/importAll/fileStore`、`settings.save/patch`、`loadSettings`、`registry.list`、`probeFailures`；`Session` 的 `start/stop/pause/resume/isPaused/save/restore/captureThumbnail/applySettings`；`@online-gal/core` 的 `runtimeLabel`、`unsupportedReason`、`isPlayable`。
 - 设置字段：`mute`、`volumes`、`textSpeed`、`surface`、`showDiagnostics`。播放器已有全屏（`requestFullscreen`）、键盘处理、存档导入/导出、缩略图。
@@ -28,7 +28,7 @@
 3. **Astro 与 Svelte 分工**：布局、导航、页脚、引擎/限制说明、空状态等静态内容用 `.astro`。交互岛：游戏库（导入、列表、详情）、播放器、设置表单。每个岛拆成多个小组件，放 `src/components/<area>/`，单文件建议不超过约 300 行。
 4. **状态与数据流**：仍经 `src/lib/platform.ts`；组件间共享状态用 Svelte 5 runes 的 `.svelte.ts` 模块（如 `src/lib/library.svelte.ts`），不用外部状态库。
 5. **可运行状态来自 platform**：卡片的“开始/不支持/未识别”只由 `isPlayable`、`unsupportedReason`、`registry.list()` 的可用性决定，界面不维护引擎名单。beta 裁剪后的原因文本由 platform 提供，界面原样显示。
-6. **daisyUI 5 作为唯一组件库**（用户批准）：`global.css` 中 `@plugin "daisyui" { themes: false; }` 关闭内置主题，只用自定义主题 `swiss`（`@plugin "daisyui/theme"`）。组件优先用 daisyUI 类，不够时补 Tailwind 工具类；语义色用 daisyUI 色名（`base-*`、`primary` 等），不写 `dark:`。
+6. **daisyUI 5 作为唯一组件库**（用户批准）：`global.css` 中 `@plugin "daisyui" { themes: false; }` 关闭内置主题，初始基线使用自定义主题 `swiss`（`@plugin "daisyui/theme"`）。Alpha 候选的内置亮暗主题和相应令牌调整见 Decision 19。组件优先用 daisyUI 类，不够时补 Tailwind 工具类；语义色用 daisyUI 色名（`base-*`、`primary` 等），不写 `dark:`。
 7. **视觉方向：瑞士主义 / 国际主义平面设计风格**（回答 (a)）：白底黑字、单一信号红 `#e30613` 作为 `primary`；圆角 0、无阴影（`--depth: 0`）、1px 细线分隔；无衬线字体（Helvetica Neue/Helvetica/Arial，中文回落 Noto Sans SC/微软雅黑）；靠网格、对齐、字号对比和留白建立层级，不用装饰性渐变、插画或卡片阴影；文字左对齐、不两端对齐。
 8. **迁移方式**：按页面逐个重写，每完成一页即可构建、可用；旧组件在对应新页面完成后删除，避免两套并存过久。
    - 2026-10-30 用户改为整体重写：旧 `components/`、`layouts/`、`pages/` 与旧 CSS 变量已一次删除，保留 `src/lib/platform.ts`、`astro.config.mjs`。
@@ -56,8 +56,16 @@
 
     - `apps/app/src/layouts/Layout.astro` 的非 `bare` 布局把顶部导航栏固定到视口上沿、页脚固定到下沿。游戏库、设置和设置子页等普通页面都适用；`/play` 保持 `bare` 和现有整页进入/退出行为。保留 logo、页面标题、页脚内容与现有主题，滚动时两栏可读且不透出下方内容。
     - 内容上下空间和焦点滚动位置随两栏的实际高度和 safe-area 一起计算。面包屑在导航栏下方，不要求固定。保留现有横屏侧边、竖屏底部 dock；竖屏 dock 和游戏库右下角的「添加游戏」按钮相对页脚上沿留出空间。使用同一套偏移，避免各处写独立的固定高度。最后一行内容、可聚焦项以及窄屏的标题和操作都须完整可达。
-    - 右侧按钮组依次为放大镜「搜索游戏」和三横线「打开导航菜单」。搜索入口指向游戏库的搜索区。在游戏库内直接定位并聚焦输入框，从其他普通页进入游戏库后再定位并聚焦（含 Astro 岛延迟挂载的情况）。搜索只过滤本地库记录，不把搜词放入 URL 或发往网络。本节的基础筛选独立验收；增强检索由 `add-orama-search-plugin` 复用这一入口，插件未就绪时仍使用基础筛选。
+    - 右侧按钮组依次为放大镜「搜索游戏」和三横线「打开导航菜单」。搜索在当前普通页打开并聚焦本地游戏搜索弹窗，详见 Decision 19。搜索只过滤本地库记录，不把搜词放入 URL 或发往网络。本节的基础筛选独立验收；增强检索由 `add-orama-search-plugin` 复用这一入口，插件未就绪时仍使用基础筛选。
     - 汉堡菜单复用 dock 的现有链接「游戏库」「设置」，保留 dock。标明当前栏目（含设置子页），选择链接后关闭；Escape 或点击菜单外可关闭，键盘关闭时焦点回到菜单按钮。优先使用原生 HTML 控件，保留静态外壳；如需用脚本衔接焦点、菜单关闭与现有 swup 生命周期，只使用轻量原生脚本，不新增 Svelte 外壳岛或依赖。切页多次后不得重复注册监听或留下打开的菜单。
+
+19. **Alpha 前端收敛（`prepare-internal-alpha`）**
+
+    - 来源：`task/frontend-shell-358` 已推送的 `83e6f5905719d8468d7c5428fa421ef05b5f2e06`，以及原工作区后续候选。前者包括固定导航、页脚、dock/内容对齐、菜单和卡片；后续有亮色/暗色/跟随系统、当前页搜索弹窗与浮层样式统一。两部分均需从当前主线收敛、单独提交并重验；这些是设计与候选记录，不是已上线证据。
+    - Alpha 使用 daisyUI 内置 `light` / `dark` 语义色与组件样式替代早期自定义 `swiss` 主题。保留原字号层级、网格、对齐与安全区。菜单主题项支持亮色、暗色、跟随系统；明确选择须在切页与刷新后保持，跟随系统时响应系统变化。未实现的语言项不得误显示可执行。
+    - 搜索采用当前普通页打开的 daisyUI modal；按钮及 Ctrl/⌘+K 聚焦输入，在设置页也不跳转。按名称、标题、标签与已有的开发商字段做本地匹配，分清空库与无匹配，方向键、Enter、Escape、触控及焦点恢复可用。搜索词不进入 URL 或网络，基础筛选不依赖 Orama。普通弹窗与搜索内容样式独立，复用 daisyUI 结构，不引入新 UI 库。
+    - 导航和卡片右键浮层沿用同一语义令牌；多次切页后仍能关闭并恢复焦点。卡片可展示游玩时长、最近游玩、可用的开发商元数据及真实可运行状态，不新增必填字段，也不以 UI 名单判定可玩。
+    - 候选把「添加游戏」移进汉堡菜单、移除了已上线圆形按钮，不能原样合入。保留 Decision 17 的库右下角圆形按钮和导入流程；菜单项仅作补充。保留站点导航、右键与详情确认删除、权限恢复和播放器独立外壳。涉及初始化页的候选样式交 `admin-system`，不混入前端验收。
 
 ## Risks / Trade-offs
 

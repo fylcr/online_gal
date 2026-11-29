@@ -52,6 +52,7 @@ context: |
   - admin-system：cf-account-admin 与 site-setup。plugin-system：plugin-system。
   - file-system：负责 integrate-webdav-source 的 VFS 网络挂载、WebDAV 适配器和浏览器联调，以及 add-vfs-streaming-archive-decompression 的选型、实现和验收。
   - krkr-engine：KRKR 引擎专用会话，负责 Kirikiroid2 Web、KAG3 解释器、`ports/krkr/` 的构建维护，以及 XP3 挂载、Range 流播和浏览器测试。按 `first-public-beta-ons-kirikiri` 推进 KRKR 相关任务，跨 VFS 的通用改动与 file-system 协作。源码、构建和制品入口见 `ports/krkr/README.md`。
+  - prepare-internal-alpha：当前按正式链路交付 Alpha。frontend 收敛界面，krkr-engine 负责 KRKRSDL3，plugin-system 负责官方日志插件与装配，small-task-operator 核对 ONS 产物及发布操作，admin-system 核对 Pages。真实游戏由用户验收；Beta 稳定后另启。
   - small-task-operator：杂活与一次性操作（Cloudflare / GitHub 操作、部署、核对、跑命令），由 leader 派单。
   - redesign-frontend、establish-architecture-and-release-baseline 及 first-public-beta-ons-kirikiri 的其余部分暂无专人，需要时由 leader 派给现有成员。
   - 实现者只勾选、备注自己 change 的 tasks.md；proposal/design/specs 的改动和新任务发给 leader 写。
