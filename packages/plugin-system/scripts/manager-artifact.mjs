@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 
 import { BUNDLE_FILE, MANIFEST_FILE, PACKAGE_FILE, PACKAGE_LIMITS, parseEnvelope, parsePackage, safeRelativePath } from '../dist/index.js';
 import { fileListHash, packDirectory } from './pack-plugin.mjs';
+import { ALPHA_DISPLAY, ALPHA_VERSION, alphaInputs, assertAlphaFiles } from '../../../ports/lib/alpha-build.mjs';
 
 export const ARTIFACT_FORMAT = 1;
 export const DEFAULT_LAZY = ['engines/**', '_astro/cf/**', '**/*.map'];
@@ -154,6 +155,9 @@ export async function buildManagerArtifact({ appDist, manifestPath, packageJsonP
   const probe = await packDirectory({ dir: appDist, manifest: { ...base, version }, lazy: DEFAULT_LAZY });
   const manifest = { ...base, version: `${version}+${fileListHash(probe.files).slice(0, 12)}` };
   const packed = await packDirectory({ dir: appDist, manifest, lazy: DEFAULT_LAZY });
+  const alpha = releaseTag.startsWith('manager-v0.0.1-alpha-');
+  const engines = alpha ? await alphaInputs(repoRoot) : undefined;
+  if (engines) assertAlphaFiles(packed.files, engines);
   const entries = new Map([[PACKAGE_FILE, packed.envelope], [MANIFEST_FILE, packed.bytes]]);
   for (const file of packed.files) entries.set(file.path, await readFile(file.abs));
   const archive = createArchive(entries);
@@ -172,6 +176,7 @@ export async function buildManagerArtifact({ appDist, manifestPath, packageJsonP
     lazyFiles: packed.files.filter((file) => file.lazy).map((file) => file.path),
     engineFiles: packed.files.filter((file) => file.path.startsWith('engines/')).map(({ path, sha256 }) => ({ path, sha256 })),
     inputs: await engineInputs(repoRoot),
+    ...(engines ? { siteDisplay: ALPHA_DISPLAY, siteVersion: ALPHA_VERSION, engines } : {}),
   };
   await mkdir(out, { recursive: true });
   await writeFile(join(out, asset), archive);

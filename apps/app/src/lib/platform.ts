@@ -11,7 +11,7 @@ import { DEFAULT_SETTINGS, DirectoryPermissionError, launchSession, unsupportedR
 import type { AppSettings, GameRecord, SaveSlotRecord } from '@online-gal/core';
 import { configureKirikiriWasm } from '@online-gal/engine-core-kirikiroid2-web';
 import { configureArtemisCompat } from '@online-gal/engine-core-artemis-compat';
-import { emitManagerDiagnostic } from './manager-diagnostics';
+import { beginEngineDiagnostics, recordManagerReady } from './diagnostics';
 
 export type { AppSettings, GameRecord, SaveSlotRecord, BrowserSupport, Session };
 export { DirectoryPermissionError };
@@ -56,7 +56,12 @@ if (__ARTEMIS_ASSETS_AVAILABLE__) {
   });
 }
 
-if (import.meta.env.DEV) {
+declare const __ALPHA_ENGINE_IDS__: readonly string[] | null;
+const alphaEngines = __ALPHA_ENGINE_IDS__;
+const engineMount = (id: string) => '/engines/' + id + '/';
+if (alphaEngines?.includes('krkr2-wasm')) {
+  configureKirikiriWasm({ pageUrl: engineMount('krkr2-wasm') + 'index.html' });
+} else if (import.meta.env.DEV) {
   configureKirikiriWasm({ pageUrl: KIRIKIRI_PAGE_URL });
 }
 
@@ -66,7 +71,7 @@ let platform: Platform | null = null;
 export function getPlatform(): Platform {
   if (!platform) {
     platform = new Platform();
-    emitManagerDiagnostic({ code: 'manager-ready' });
+    recordManagerReady();
   }
   return platform;
 }
@@ -92,18 +97,29 @@ export function playBlockReason(record: GameRecord): string | null {
   const provider = getPlatform().registry.get(runtimeId);
   if (!provider || provider.availability === 'unavailable' ||
       (!record.config.forcedRuntimeId && record.detection.availability === 'unavailable')) {
-    return '本测试版不支持';
+    return alphaEngines && !alphaEngines.includes(runtimeId) ? '此引擎未包含在 Alpha 中' : '本测试版不支持';
   }
   return unsupportedReason(runtimeId);
 }
 
 export async function startGame(record: GameRecord, canvas: HTMLCanvasElement): Promise<Session> {
+  const runtimeId = record.config.forcedRuntimeId ?? record.detection.runtimeId;
+  if (alphaEngines && runtimeId && !alphaEngines.includes(runtimeId)) throw new Error('此引擎未包含在 Alpha 中');
   const platform = getPlatform();
   const [source, settings] = await Promise.all([
     platform.library.openSource(record),
     platform.loadSettings(),
   ]);
-  return launchSession({ registry: platform.registry, record, canvas, source, settings, store: platform.saves.fileStore(record.id) });
+  return launchSession({
+    registry: platform.registry, record, canvas, source, settings, store: platform.saves.fileStore(record.id),
+    runtimeSetup(id) {
+      if (id !== 'onscripter-wasm' && id !== 'krkr2-wasm') return {};
+      return {
+        diagnostics: beginEngineDiagnostics(id),
+        ...(alphaEngines?.includes(id) && id === 'onscripter-wasm' ? { engineBase: new URL(engineMount(id), location.origin).href } : {}),
+      };
+    },
+  });
 }
 
 /** Formats milliseconds as a compact play-time string. */

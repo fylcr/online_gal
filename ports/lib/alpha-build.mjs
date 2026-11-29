@@ -1,0 +1,56 @@
+import { createHash } from 'node:crypto';
+import { readFile, readdir, lstat } from 'node:fs/promises';
+import { join } from 'node:path';
+
+export const ALPHA_DISPLAY = 'v0.0.1alpha';
+export const ALPHA_VERSION = '0.0.1-alpha';
+export const ALPHA_MANIFEST = 'ports/lib/engine-artifacts.json';
+export const ALPHA_ENGINES = Object.freeze({
+  'onscripter-wasm': { key: 'ons', upstream: 'YuriSizuku/OnscripterYuri', files: ['onsyuri.js', 'onsyuri.wasm', 'onsyuri.html'] },
+  'krkr2-wasm': { key: 'krkr', upstream: 'krkrsdl3/krkrsdl3_build', files: ['index.html', 'index.js', 'index.wasm', 'index.data', 'onlinegal-storage.js', 'LICENSE'] },
+});
+
+export async function alphaInputs(root) {
+  const read = async (path) => JSON.parse(await readFile(join(root, path), 'utf8'));
+  const manifest = await read(ALPHA_MANIFEST);
+  const pins = (await read('.github/upstream-pins.json')).engines;
+  return Object.entries(ALPHA_ENGINES).map(([id, { key, upstream, files }]) => {
+    const entry = manifest[key];
+    const pin = pins[key];
+    const source = 'https://github.com/' + upstream;
+    if (!entry || pin?.repository !== source + '.git' || !/^[a-f0-9]{40}$/.test(pin.commit) ||
+        entry.upstream !== source + ' @ ' + pin.commit || entry.repository !== 'https://github.com/fylcr/online_gal' ||
+        typeof entry.releaseTag !== 'string' || !entry.releaseTag.startsWith('engine-' + key + '-') ||
+        Object.hasOwn(entry, 'baseUrl') || !Array.isArray(entry.files) || entry.files.length !== files.length ||
+        files.some((name) => !entry.files.some((file) => file?.name === name && /^[a-f0-9]{64}$/.test(file.sha256) &&
+          Number.isSafeInteger(file.size) && file.size > 0 && !Object.hasOwn(file, 'url')))) {
+      throw new Error('Alpha requires the pinned ' + upstream + ' release and exact runtime files for ' + id);
+    }
+    return { ...entry, id, key };
+  });
+}
+
+export function assertAlphaFiles(files, inputs, { allowEnginesRedirect = true } = {}) {
+  const expected = new Map(inputs.flatMap(({ id, files }) => files.map((file) => ['engines/' + id + '/' + file.name, file])));
+  for (const { path, size, sha256 } of files) {
+    if (allowEnginesRedirect && path === 'engines/index.html') continue;
+    if (!/^(engines|krkr2-web)\//i.test(path) && !/\.(wasm|data)$/i.test(path)) continue;
+    const wanted = expected.get(path);
+    if (!wanted || size !== wanted.size || sha256 !== wanted.sha256) throw new Error('unexpected Alpha runtime file: ' + path);
+    expected.delete(path);
+  }
+  if (expected.size) throw new Error('missing Alpha runtime files: ' + [...expected.keys()].join(', '));
+}
+
+export async function assertAlphaStaging(dir, inputs) {
+  const files = [];
+  for (const name of await readdir(dir, { recursive: true })) {
+    const abs = join(dir, name);
+    const stat = await lstat(abs);
+    if (stat.isDirectory()) continue;
+    if (!stat.isFile()) throw new Error('Alpha staging contains a non-regular file');
+    files.push({ path: 'engines/' + name.replaceAll('\\', '/'), size: stat.size,
+      sha256: createHash('sha256').update(await readFile(abs)).digest('hex') });
+  }
+  assertAlphaFiles(files, inputs, { allowEnginesRedirect: false });
+}

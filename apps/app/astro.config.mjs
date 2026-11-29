@@ -1,4 +1,6 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
+import { cp } from 'node:fs/promises';
+import { ALPHA_DISPLAY, ALPHA_ENGINES, alphaInputs, assertAlphaStaging } from '../../ports/lib/alpha-build.mjs';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -142,7 +144,18 @@ function kirikiriBuild() {
 // copy below — three readers of one fact, so a build cannot advertise an engine it did not ship, or
 // ship bytes it withdrew. A withdrawn engine is a log line, not a failed build: the other engines
 // are unaffected, and a stub would turn "not built here" into a hang in the browser.
-const ARTEMIS = inspectArtemisAssets();
+const alpha = process.env.ONLINE_GAL_BUILD_PROFILE === 'alpha';
+const stagedEngines = resolve(REPO_ROOT, 'dist/alpha-engines');
+const alphaAssets = {
+  name: 'online-gal:alpha-engines',
+  hooks: {
+    async 'astro:build:done'({ dir }) {
+      await assertAlphaStaging(stagedEngines, await alphaInputs(REPO_ROOT));
+      await cp(stagedEngines, fileURLToPath(new URL('engines/', dir)), { recursive: true });
+    },
+  },
+};
+const ARTEMIS = alpha ? { available: false, reason: 'Alpha build' } : inspectArtemisAssets();
 if (!ARTEMIS.available) {
   console.warn(`[artemis] withdrawn, the rest of the app builds unchanged: ${ARTEMIS.reason}`);
 } else {
@@ -154,7 +167,7 @@ export default defineConfig({
   output: 'static',
   // The engine page was folded into settings; keep old links working.
   redirects: { '/engines': '/settings/engines' },
-  integrations: [svelte(), artemisAssetsIntegration(ARTEMIS)],
+  integrations: [svelte(), alpha ? alphaAssets : artemisAssetsIntegration(ARTEMIS)],
   server: {
     host: '127.0.0.1',
     port: 4321,
@@ -162,7 +175,11 @@ export default defineConfig({
   },
   vite: {
     // A compile-time boolean: the page either publishes a working engine URL or never mentions one.
-    define: { __ARTEMIS_ASSETS_AVAILABLE__: JSON.stringify(ARTEMIS.available) },
+    define: {
+      __ARTEMIS_ASSETS_AVAILABLE__: JSON.stringify(ARTEMIS.available),
+      __ALPHA_ENGINE_IDS__: JSON.stringify(alpha ? Object.keys(ALPHA_ENGINES) : null),
+      'import.meta.env.ONLINE_GAL_ALPHA_DISPLAY': JSON.stringify(alpha ? ALPHA_DISPLAY : ''),
+    },
     build: {
       target: 'es2022',
       // No sourcemaps in production output: the cf command groups alone made ~27 MiB of maps.
@@ -191,6 +208,6 @@ export default defineConfig({
         },
       },
     },
-    plugins: [tailwindcss(), kirikiriBuild(), artemisAssetPlugin(ARTEMIS)],
+    plugins: [tailwindcss(), ...(alpha ? [] : [kirikiriBuild(), artemisAssetPlugin(ARTEMIS)])],
   },
 });

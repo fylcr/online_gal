@@ -6,6 +6,7 @@ import {
   type RuntimeHost,
   type RuntimeHostEvent,
   type RuntimeInstance,
+  type RuntimeOptions,
   type WritableStore,
 } from '@online-gal/engine-api';
 import {
@@ -16,6 +17,11 @@ import {
   Presenter,
 } from '@online-gal/player-host';
 import type { AppSettings, GameRecord, SaveSlotRecord } from './types.js';
+
+export interface SessionDiagnostics {
+  onDiagnostic: NonNullable<RuntimeOptions['onDiagnostic']>;
+  end(): void;
+}
 
 export interface SessionOptions {
   readonly registry: RuntimeRegistry;
@@ -29,6 +35,8 @@ export interface SessionOptions {
   readonly onLog?: (record: LogRecord) => void;
   readonly onEvent?: (event: RuntimeHostEvent) => void;
   readonly onEnded?: (reason: string) => void;
+  readonly diagnostics?: SessionDiagnostics;
+  readonly engineBase?: string;
 }
 
 /**
@@ -108,6 +116,8 @@ export class Session {
       surface: options.record.config.surface ?? options.settings.surface,
       gameConfig: options.record.config as unknown as Record<string, unknown>,
       mode: 'new',
+      ...(options.diagnostics ? { onDiagnostic: options.diagnostics.onDiagnostic } : {}),
+      ...(options.engineBase ? { engineBase: options.engineBase } : {}),
     });
 
     this.detachInput = attachInput(options.canvas, (event) => this.dispatchInput(event));
@@ -243,7 +253,8 @@ export class Session {
     this.loop.dispose();
     this.inputGate.reset();
     this.detachInput();
-    this.runtime.dispose();
+    try { this.runtime.dispose(); }
+    finally { this.options.diagnostics?.end(); }
     this.accumulatedMs += performance.now() - this.startedAt;
   }
 
@@ -376,6 +387,7 @@ export interface LaunchOptions {
   readonly source: GameSource;
   readonly store: WritableStore;
   readonly settings: AppSettings;
+  readonly runtimeSetup?: (runtimeId: string) => Pick<SessionOptions, 'diagnostics' | 'engineBase'>;
 }
 
 /**
@@ -388,12 +400,15 @@ export interface LaunchOptions {
  */
 export async function launchSession(options: LaunchOptions): Promise<Session> {
   const runtimeId = await resolveRuntime(options);
-  const session = new Session({ ...options, runtimeId });
+  const setup = options.runtimeSetup?.(runtimeId);
+  let session: Session | undefined;
   try {
+    session = new Session({ ...options, ...setup, runtimeId });
     await session.start();
     return session;
   } catch (error) {
-    await session.stop().catch(console.error);
+    if (session) await session.stop().catch(console.error);
+    setup?.diagnostics?.end();
     throw error;
   }
 }

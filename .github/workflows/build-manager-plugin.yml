@@ -2,6 +2,8 @@ name: Build official manager plugin
 
 on:
   push:
+    branches:
+      - 'task/alpha-plugin-*'
     tags:
       - 'manager-v*'
 
@@ -12,7 +14,27 @@ concurrency:
   group: manager-release-${{ github.ref }}
 
 jobs:
+  preflight:
+    if: github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.2
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: npm run check
+      - run: pnpm exec tsc -b tsconfig.packages.json
+      - run: >-
+          node --test test/plugin-system-diagnostics.test.mjs
+          test/plugin-system-manager-artifact.test.mjs test/plugin-system-microca.test.mjs
+          test/ons-diagnostics.test.mjs test/alpha-engines.test.mjs test/build-pages.test.mjs
   publish:
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -31,10 +53,16 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Build app and its pinned inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
-          npm run build
-      - name: Package and verify the manager
+          if [[ "$RELEASE_TAG" == manager-v0.0.1-alpha-* ]]; then
+            npm run build:alpha
+          else
+            npm run build
+          fi
+      - name: Package and verify official plugins
         run: |
           node packages/plugin-system/scripts/manager-artifact.mjs \
             --app-dist apps/app/dist \
@@ -43,9 +71,13 @@ jobs:
             --out dist/manager-release \
             --source-sha "$SOURCE_SHA" \
             --release-tag "$RELEASE_TAG"
-          archives=(dist/manager-release/*.tar.gz)
-          test "${#archives[@]}" -eq 1
-          node packages/plugin-system/scripts/manager-artifact.mjs --verify "${archives[0]}"
+          managers=(dist/manager-release/online-gal.manager-*.tar.gz)
+          test "${#managers[@]}" -eq 1
+          node packages/plugin-system/scripts/manager-artifact.mjs --verify "${managers[0]}"
+          if [[ "$RELEASE_TAG" == manager-v0.0.1-alpha-* ]]; then
+            node packages/plugin-system/scripts/diagnostics-artifact.mjs dist/manager-release "$SOURCE_SHA" "$RELEASE_TAG"
+            node --test test/plugin-system-diagnostics.test.mjs test/plugin-system-manager-artifact.test.mjs test/ons-diagnostics.test.mjs test/alpha-engines.test.mjs
+          fi
       - name: Publish and verify the exact release bytes
         env:
           GH_TOKEN: ${{ github.token }}
@@ -54,19 +86,37 @@ jobs:
         run: |
           set -euo pipefail
           archives=(dist/manager-release/*.tar.gz)
-          test "${#archives[@]}" -eq 1
-          archive="${archives[0]}"
-          metadata="$archive.json"
-          asset="$(basename "$archive")"
-          jq -e --arg tag "$RELEASE_TAG" --arg source "$SOURCE_SHA" --arg asset "$asset" \
-            '.releaseTag == $tag and .sourceSha == $source and .asset == $asset' "$metadata" >/dev/null
-          test "$(sha256sum "$archive" | cut -d ' ' -f1)" = "$(jq -r .archiveSha256 "$metadata")"
-          if ! gh release view -- "$RELEASE_TAG" >/dev/null; then
-            gh release create --verify-tag --latest=false --title "online-gal.manager $RELEASE_TAG" \
-              --notes "Official manager plugin built from $SOURCE_SHA." -- "$RELEASE_TAG" "$archive" "$metadata"
+          flags=()
+          expected=1
+          if [[ "$RELEASE_TAG" == manager-v0.0.1-alpha-* ]]; then
+            flags+=(--prerelease)
+            expected=2
           fi
+          test "${#archives[@]}" -eq "$expected"
+          assets=()
+          patterns=()
           readback="$(mktemp -d)"
-          gh release download --dir "$readback" --pattern "$asset" --pattern "$asset.json" -- "$RELEASE_TAG"
-          cmp "$archive" "$readback/$asset"
-          cmp "$metadata" "$readback/$asset.json"
-          jq '{releaseTag, asset, sourceSha, archiveSha256, manifestSha256, version, fileCount}' "$metadata" >> "$GITHUB_STEP_SUMMARY"
+          trap 'rm -rf "$readback"' EXIT
+          for archive in "${archives[@]}"; do
+            metadata="$archive.json"
+            asset="$(basename "$archive")"
+            jq -e --arg tag "$RELEASE_TAG" --arg source "$SOURCE_SHA" --arg asset "$asset" \
+              '.releaseTag == $tag and .sourceSha == $source and .asset == $asset' "$metadata" >/dev/null
+            test "$(sha256sum "$archive" | cut -d ' ' -f1)" = "$(jq -r .archiveSha256 "$metadata")"
+            assets+=("$archive" "$metadata")
+            patterns+=(--pattern "$asset" --pattern "$asset.json")
+          done
+          if ! gh release view -- "$RELEASE_TAG" >/dev/null; then
+            gh release create --verify-tag --latest=false "${flags[@]}" --title "Official plugins $RELEASE_TAG" \
+              --notes "Official plugins built from $SOURCE_SHA." -- "$RELEASE_TAG" "${assets[@]}"
+          fi
+          if [[ "$expected" -eq 2 ]]; then
+            gh release view --json isPrerelease --jq .isPrerelease -- "$RELEASE_TAG" | grep -qx true
+          fi
+          gh release download --dir "$readback" "${patterns[@]}" -- "$RELEASE_TAG"
+          for item in "${assets[@]}"; do
+            cmp "$item" "$readback/$(basename "$item")"
+          done
+          for archive in "${archives[@]}"; do
+            jq '{releaseTag, asset, sourceSha, archiveSha256, manifestSha256, version, siteDisplay, siteVersion, engines}' "$archive.json" >> "$GITHUB_STEP_SUMMARY"
+          done

@@ -20,7 +20,13 @@ import { DEFAULT_SETTINGS, type AppSettings, type GameRecord } from './types.js'
  * broadest set of directories — so a generic `index.html` rule can never
  * outrank a specific engine marker.
  */
-export const BUILTIN_PROVIDERS: readonly RuntimeProvider[] = [
+declare const __ALPHA_ENGINE_IDS__: readonly string[] | null;
+const alphaEngines = typeof __ALPHA_ENGINE_IDS__ === 'undefined' ? null : __ALPHA_ENGINE_IDS__;
+
+export const BUILTIN_PROVIDERS: readonly RuntimeProvider[] = alphaEngines ? [
+  kirikiriWasmProvider,
+  onscripterWasmProvider,
+].filter(({ runtimeId }) => alphaEngines.includes(runtimeId)) : [
   kirikiriWasmProvider,
   // The real engine sits ahead of the interpreter because both recognise the same
   // games and a real build cannot drift the way a reimplementation can.
@@ -62,7 +68,7 @@ export class Platform {
         this.probeErrors.push({ runtimeId, error });
       },
     });
-    this.registry.registerAll(options.providers ?? []);
+    this.registry.registerAll((options.providers ?? []).filter(({ runtimeId }) => !alphaEngines || alphaEngines.includes(runtimeId)));
     this.registry.registerAll(BUILTIN_PROVIDERS);
 
     this.library = new GameLibrary({

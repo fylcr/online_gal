@@ -1,7 +1,6 @@
 import { DiagnosticRing, SourceRate, recordOf, validatedEvent } from './protocol.js';
 
 // This dedicated worker only receives events through its single private port.
-// Deny secondary network requests even if a browser ignores the entry's CSP.
 const worker = globalThis as unknown as { onmessage: ((event: MessageEvent) => void) | null };
 worker.onmessage = ({ data, ports }) => {
   const connection = recordOf(data);

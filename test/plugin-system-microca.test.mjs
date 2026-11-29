@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { onRequest } from '../functions/__ca/issue.ts';
 import { microCaCommitment, microCaFingerprint, parseBundle, verifyBundle } from '../packages/plugin-system/dist/index.js';
+import { buildDiagnosticsArtifact } from '../packages/plugin-system/scripts/diagnostics-artifact.mjs';
 import { buildManagerArtifact } from '../packages/plugin-system/scripts/manager-artifact.mjs';
 import { signPlugin } from '../packages/plugin-system/scripts/sign-plugin.mjs';
 
@@ -183,9 +184,13 @@ test('Pages production deploys unsigned once, then requires a freshly signed imm
     releaseTag: 'manager-v0.1.0-fixture',
     repoRoot: fileURLToPath(new URL('..', import.meta.url)),
   });
+  const diagnostics = await buildDiagnosticsArtifact();
+  const diagnosticsArchive = join(root, 'diagnostics.tar.gz');
+  await writeFile(diagnosticsArchive, diagnostics.archive);
   const build = (extra) => run([script, '--manager-artifact', '--manager-archive', join(root, published.asset),
-    '--manager-sha256', published.archiveSha256, '--out', out], extra);
-  const readEntry = async () => JSON.parse(await readFile(join(out, 'registry/index.json'), 'utf8')).plugins['online-gal.manager'];
+    '--manager-sha256', published.archiveSha256, '--diagnostics-archive', diagnosticsArchive,
+    '--diagnostics-sha256', diagnostics.archiveSha256, '--out', out], extra);
+  const readEntry = async (id = 'online-gal.manager') => JSON.parse(await readFile(join(out, 'registry/index.json'), 'utf8')).plugins[id];
   const get = (entry, file) => readFile(join(out, 'registry', entry.path, file));
 
   const boot = build({ ONLINE_GAL_CA_BOOTSTRAP: '1', TEST_SIGNING_MODE: 'reject' });
@@ -230,8 +235,12 @@ test('Pages production deploys unsigned once, then requires a freshly signed imm
   const online = () => run([check, trust.host, trust.salt, trust.hash]);
   const verified = online();
   assert.equal(verified.status, 0, verified.stderr);
-  assert.equal(JSON.parse(verified.stdout).packages[0].path, rebuilt.path);
-  await writeFile(join(out, 'registry', rebuilt.path, 'plugin.bundle.json'), bundle);
+  const packages = JSON.parse(verified.stdout).packages;
+  assert.equal(packages.find(({ id }) => id === 'online-gal.manager').path, rebuilt.path);
+  const signedDiagnostics = await readEntry('online-gal.diagnostics');
+  assert.equal(packages.find(({ id }) => id === 'online-gal.diagnostics').digest, diagnostics.digest);
+  assert.deepEqual(await get(signedDiagnostics, 'mf-manifest.json'), diagnostics.bytes);
+  await writeFile(join(out, 'registry', signedDiagnostics.path, 'plugin.bundle.json'), bundle);
   const stale = online();
   assert.equal(stale.status, 1, stale.stderr);
   assert.match(stale.stderr, /do not match its immutable directory/);

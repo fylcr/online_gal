@@ -91,18 +91,26 @@ export function eventFrom(source: DiagnosticSource, input: unknown, at: number):
 }
 
 export function validatedEvent(value: unknown): DiagnosticEvent | undefined {
-  const event = recordOf(value);
-  if (!event || typeof event.source !== 'string' || !Object.hasOwn(sourceCodes, event.source)) return;
-  const expected = eventFrom(event.source as DiagnosticSource, {
-    code: event.code,
-    ...(Object.hasOwn(event, 'count') ? { count: event.count } : {}),
-    ...(Object.hasOwn(event, 'durationMs') ? { durationMs: event.durationMs } : {}),
-  }, Number.isSafeInteger(event.at) ? Number(event.at) : -1);
-  if (!expected || Reflect.ownKeys(expected).length !== Reflect.ownKeys(event).length) return;
-  for (const [key, field] of Object.entries(expected)) {
-    if (!Object.hasOwn(event, key) || event[key] !== field) return;
+  try {
+    const event = recordOf(value);
+    if (!event) return;
+    const fields = Object.getOwnPropertyDescriptors(event);
+    const source: unknown = fields.source?.value;
+    if (typeof source !== 'string' || !Object.hasOwn(sourceCodes, source)) return;
+    const expected = eventFrom(source as DiagnosticSource, {
+      code: fields.code?.value,
+      ...(fields.count ? { count: fields.count.value } : {}),
+      ...(fields.durationMs ? { durationMs: fields.durationMs.value } : {}),
+    }, typeof fields.at?.value === 'number' ? fields.at.value : -1);
+    if (!expected || Reflect.ownKeys(expected).length !== Reflect.ownKeys(fields).length) return;
+    for (const [key, field] of Object.entries(expected)) {
+      const descriptor = fields[key];
+      if (!descriptor || !('value' in descriptor) || descriptor.value !== field) return;
+    }
+    return expected;
+  } catch {
+    return;
   }
-  return expected;
 }
 
 export function addDropped(previous: number, amount = 1): number {

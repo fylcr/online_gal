@@ -36,6 +36,7 @@ import { DEFAULT_LAZY, fetchManagerArtifact, inspectManagerArtifact } from './ma
 import { fileListHash, packDirectory } from './pack-plugin.mjs';
 import { signPlugin } from './sign-plugin.mjs';
 import { siteSigning } from './site-signing.mjs';
+import { alphaInputs, assertAlphaFiles } from '../../../ports/lib/alpha-build.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pkgRoot = resolve(here, '..');
@@ -68,7 +69,7 @@ function parseArgs(argv) {
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const readJson = async (path) => JSON.parse(await readFile(path, 'utf8'));
 
-async function bundleKernel(version, githubRaw) {
+async function bundleKernel(version, githubRaw, signing) {
   const result = await build({
     entryPoints: [join(pkgRoot, 'src/sw.ts')],
     bundle: true,
@@ -87,6 +88,7 @@ async function bundleKernel(version, githubRaw) {
       __GITHUB_RAW__: JSON.stringify(githubRaw),
       // Compared instead of localhost by the site-admin check (openspec cf-account-admin design.md A6).
       __SITE_HOST__: JSON.stringify(process.env.SITE_HOST || 'onlinegal.de5.net'),
+      __ATTESTATION_HOST__: JSON.stringify(signing.trust?.host ?? null),
     },
     logLevel: 'warning',
   });
@@ -248,7 +250,7 @@ async function copyManagerToRoot(dir, out) {
     const src = join(entry.parentPath ?? entry.path, entry.name);
     const dest = join(out, relative(dir, src));
     await mkdir(dirname(dest), { recursive: true });
-    if (!entry.name.endsWith('.html')) {
+    if (!entry.name.endsWith('.html') || relative(dir, src).replaceAll('\\', '/').startsWith('engines/')) {
       await copyFile(src, dest);
       continue;
     }
@@ -302,9 +304,9 @@ async function buildSite(args, out, dir, packed, signing, diagnostics) {
   const { version } = await readJson(join(pkgRoot, 'package.json'));
   const githubRaw = args['github-raw'] ?? 'https://raw.githubusercontent.com/';
   if (!/^https?:\/\/[^/]+\/(?:.*\/)?$/.test(githubRaw)) throw new Error('--github-raw must be an http(s) URL ending in /');
-  const provisional = await bundleKernel(version, githubRaw);
+  const provisional = await bundleKernel(version, githubRaw, signing);
   const kernelVersion = `${version}+${sha256(provisional.js).slice(0, 12)}`;
-  const kernel = await bundleKernel(kernelVersion, githubRaw);
+  const kernel = await bundleKernel(kernelVersion, githubRaw, signing);
   await writeFile(join(out, 'sw.js'), kernel.js);
   console.log(`  kernel ${kernelVersion}: sw.js ${(kernel.js.byteLength / 1024).toFixed(1)} KiB`);
 
@@ -351,8 +353,9 @@ async function main() {
         });
         diagnostics = await stageDiagnosticsArtifact(companion, join(staging, 'diagnostics'), bundle);
       }
-      if (lock?.releaseTag?.startsWith('manager-v0.0.1-alpha-') && !diagnostics) {
-        throw new Error('Alpha artifact mode requires the locked diagnostics companion');
+      if (lock?.releaseTag?.startsWith('manager-v0.0.1-alpha-') || process.env.ONLINE_GAL_BUILD_PROFILE === 'alpha') {
+        if (!diagnostics) throw new Error('Alpha artifact mode requires the locked diagnostics companion');
+        assertAlphaFiles(packed.files, await alphaInputs(repoRoot));
       }
     } else {
       if (diagnosticsPath !== undefined) throw new Error('a local diagnostics archive requires manager artifact mode');

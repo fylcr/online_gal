@@ -29,10 +29,7 @@ function isDisabled(): boolean {
   try { return disabled || localStorage.getItem(disabledKey) === '1'; } catch { return disabled; }
 }
 
-function drop(): void {
-  if (send) send({ type: 'drop', count: 1 });
-  else dropped = addDropped(dropped);
-}
+function drop(): void { dropped = addDropped(dropped); }
 
 function record(component: DiagnosticSource, input: unknown): void {
   if (!collecting || isDisabled()) return;
@@ -85,11 +82,14 @@ export function setDiagnosticsEnabled(enabled: boolean): void {
 function discard(): void {
   buffers.clear();
   dropped = 0;
+  // Adapters without a producer epoch may still hold an in-flight event.
+  engine = undefined;
 }
 
 export function stopDiagnostics(): void {
   collecting = false;
   discard();
+  rate = new SourceRate();
   controller?.abort();
   active?.close();
 }
@@ -140,7 +140,9 @@ export async function openDiagnostics(options: { signal?: AbortSignal; install?:
   const timeout = setTimeout(abort, 8000);
   let cleanup: () => void = () => {};
   try {
+    const hadControl = Boolean(navigator.serviceWorker?.controller);
     const controlling = await controlled(signal);
+    if (!hadControl) record('kernel', { code: 'worker-ready' });
     const changed = () => abort();
     navigator.serviceWorker.addEventListener('controllerchange', changed);
     const removed = ({ source: sender, data }: MessageEvent) => {
@@ -161,9 +163,13 @@ export async function openDiagnostics(options: { signal?: AbortSignal; install?:
     };
 
     const state = await kernelRequest('GET', 'state', signal);
+    // Activation follows the default manager install attempt. Use the existing
+    // public state instead of forwarding the install error or adding a notice.
+    if (state.activeManager === null) record('kernel', { code: 'manager-install-failed' });
     const find = (value: unknown) => {
       const installed = recordOf(value);
-      return installed?.id === DIAGNOSTICS_ID && installed.source === source && installed.attestation !== 'revoked';
+      return installed?.id === DIAGNOSTICS_ID && installed.source === source &&
+        installed.attestation !== 'revoked' && installed.attestation !== 'unverified';
     };
     if (!Array.isArray(state.plugins) || !state.plugins.some(find)) {
       // Explicit user installation is the only path back after uninstall.
@@ -236,6 +242,10 @@ export async function openDiagnostics(options: { signal?: AbortSignal; install?:
     send = post;
     const request = (type: 'snapshot' | 'clear') => new Promise<DiagnosticsSnapshot>((resolve, reject) => {
       if (signal.aborted) { reject(expired); return; }
+      if (type === 'snapshot' && dropped) {
+        post({ type: 'drop', count: dropped });
+        dropped = 0;
+      }
       const id = ++token;
       pending.set(id, { resolve, reject });
       post({ type, id });

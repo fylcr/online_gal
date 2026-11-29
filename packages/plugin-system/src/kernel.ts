@@ -1170,6 +1170,9 @@ export class Kernel {
     headers.set('content-type', stored.headers.get('content-type') ?? contentTypeOf(path));
     for (const [name, value] of ISOLATION_HEADERS) headers.set(name, value);
     headers.set('accept-ranges', 'bytes');
+    if (new URL(request.url).pathname === '/__plugins/online-gal.diagnostics/diagnostics-worker.js') {
+      headers.set('content-security-policy', "default-src 'none'");
+    }
 
     const head = request.method === 'HEAD';
     const range = status === 200 ? request.headers.get('range') : null;

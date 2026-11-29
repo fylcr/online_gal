@@ -8,6 +8,7 @@
 import { IndexedDbVaultStore } from './account/vault.js';
 import { Kernel, type KernelNotice } from './kernel.js';
 import { VERIFY_RELEASE_MESSAGE, checkReleaseFromWorker } from './release-check.js';
+import { fetchTrustRecord } from './trust-dns.js';
 
 declare const __KERNEL_VERSION__: string;
 declare const __DEFAULT_MANAGER__: string;
@@ -15,6 +16,7 @@ declare const __DEFAULT_MANAGER__: string;
 declare const __GITHUB_RAW__: string;
 /** The site's public host (cf-account-admin design.md A6); `SITE_HOST` at build time. */
 declare const __SITE_HOST__: string;
+declare const __ATTESTATION_HOST__: string | null;
 
 // The package compiles against the DOM lib; these are the few worker-only
 // shapes this file needs.
@@ -68,6 +70,9 @@ const kernel = new Kernel({
   vault: new IndexedDbVaultStore(self.indexedDB),
   clientUrl: async (id) => (await self.clients.get(id))?.url,
   siteHost: __SITE_HOST__,
+  ...(__ATTESTATION_HOST__ ? {
+    fetchTrustRecord: () => fetchTrustRecord(__ATTESTATION_HOST__, { fetch: (url, init) => self.fetch(url, init) }),
+  } : {}),
   pagesOpen: async () => (await self.clients.matchAll({ type: 'window' })).length > 0,
   notify: (notice: KernelNotice) => {
     void self.clients.matchAll({ type: 'window' }).then((clients) => {
