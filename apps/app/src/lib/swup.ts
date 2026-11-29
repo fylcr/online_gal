@@ -76,9 +76,8 @@ function holdUnchangedHeading(pathname: string): void {
 
 /**
  * Header buttons (`[data-open-modal="<id>"]`) open the matching daisyUI
- * `<dialog>` in the persistent shell. These are placeholder modals; the search
- * and menu are redesigned later. Registered once at startup because the shell
- * (header + dialogs) is never swapped by swup.
+ * `<dialog>` in the persistent shell. The search dialog is a placeholder.
+ * The header and its dialog are never swapped by swup.
  */
 function wireShellModals(): void {
   for (const trigger of document.querySelectorAll<HTMLElement>('[data-open-modal]')) {
@@ -89,41 +88,59 @@ function wireShellModals(): void {
   }
 }
 
-/**
- * The navbar menu is a native `<details>` dropdown (daisyUI). Browsers only close it
- * when the summary is clicked, so also close it on an outside pointer press, on
- * Escape (returning focus to the toggle) and when one of its links is followed.
- */
-function wireNavDropdown(): void {
-  const dropdown = document.querySelector<HTMLDetailsElement>('[data-site-header] details.dropdown');
-  if (!dropdown) return;
-  const close = (): void => {
-    dropdown.open = false;
+/** Enhance daisyUI's focus dropdown with keyboard dismissal and visit cleanup. */
+function wireNavDropdown(): (() => void) | undefined {
+  const dropdown = document.querySelector<HTMLElement>('[data-site-nav-dropdown]');
+  const toggle = dropdown?.querySelector<HTMLElement>('[data-site-nav-toggle]');
+  if (!dropdown || !toggle) return;
+
+  const syncExpanded = (): void => {
+    const expanded = dropdown.matches(':focus-within') && !dropdown.classList.contains('dropdown-close');
+    toggle.setAttribute('aria-expanded', String(expanded));
   };
-  document.addEventListener(
-    'pointerdown',
-    (event) => {
-      if (!dropdown.open || (event.target instanceof Node && dropdown.contains(event.target))) return;
-      close();
-    },
-    true,
-  );
-  document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || !dropdown.open) return;
+  const activate = (): void => {
+    dropdown.classList.remove('dropdown-close');
+    toggle.focus({ preventScroll: true });
+    syncExpanded();
+  };
+  const dismiss = (): void => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && dropdown.contains(active)) active.blur();
+  };
+
+  syncExpanded();
+  dropdown.addEventListener('focusin', syncExpanded);
+  dropdown.addEventListener('focusout', (event) => {
+    if (event.relatedTarget instanceof Node && dropdown.contains(event.relatedTarget)) return;
+    dropdown.classList.remove('dropdown-close');
+    toggle.setAttribute('aria-expanded', 'false');
+  });
+  toggle.addEventListener('click', activate);
+  toggle.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
-    close();
-    dropdown.querySelector('summary')?.focus();
+    activate();
+  });
+  dropdown.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || dropdown.classList.contains('dropdown-close')) return;
+    event.preventDefault();
+    // Restoring focus to the trigger would reopen a focus dropdown. Suppress it
+    // until the trigger is activated again or focus leaves the dropdown.
+    dropdown.classList.add('dropdown-close');
+    toggle.focus({ preventScroll: true });
+    syncExpanded();
   });
   dropdown.addEventListener('click', (event) => {
-    if (event.target instanceof Element && event.target.closest('a')) close();
+    if (event.target instanceof Element && event.target.closest('a[href]')) dismiss();
   });
+  return dismiss;
 }
 
 export function startSwup(): void {
-  wireShellModals();
-  wireNavDropdown();
-  // The player page has no `#swup`; a re-run of this script must not create a second instance.
+  // The player page has no `#swup`; a re-run must not duplicate shell listeners.
   if (window.__swup || !document.getElementById('swup')) return;
+  wireShellModals();
+  const dismissNavDropdown = wireNavDropdown();
 
   const swup = new Swup({
     // The header heading and the breadcrumbs sit outside `#swup` and are swapped alongside it.
@@ -141,12 +158,7 @@ export function startSwup(): void {
   });
 
   swup.hooks.on('visit:start', (visit) => {
-    // The navbar menu is a `<details>` dropdown; it must not survive a visit. Also drop
-    // focus so a keyboard-opened panel does not reappear on the next page.
-    const openMenu = document.querySelector<HTMLDetailsElement>('[data-site-header] details.dropdown');
-    if (openMenu) openMenu.open = false;
-    const active = document.activeElement;
-    if (active instanceof HTMLElement && active.closest('[data-site-header] details.dropdown')) active.blur();
+    dismissNavDropdown?.();
     const pathname = new URL(visit.to.url, location.href).pathname;
     holdUnchangedHeading(pathname);
     // Move the highlight as soon as the visit starts, so it slides while the content fades.

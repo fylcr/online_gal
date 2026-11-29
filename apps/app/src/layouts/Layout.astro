@@ -72,19 +72,19 @@ const pathname = Astro.url.pathname;
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                   </svg>
                 </button>
-                {/* daisyUI details dropdown: the panel is a `menu` that keeps the shell's padding/radius. */}
-                <details class="dropdown dropdown-end">
-                  <summary class="btn btn-ghost btn-circle" aria-label="打开导航菜单" title="打开导航菜单">
+                {/* daisyUI's navbar dropdown uses CSS focus and a focusable div trigger. */}
+                <div data-site-nav-dropdown class="dropdown dropdown-end">
+                  <div tabindex="0" role="button" data-site-nav-toggle class="btn btn-ghost btn-circle" aria-label="打开导航菜单" aria-controls="site-nav-menu" title="打开导航菜单">
                     <svg xmlns="http://www.w3.org/2000/svg" class="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
                     </svg>
-                  </summary>
-                  <ul tabindex="-1" data-site-menu aria-label="导航菜单" class="dropdown-content menu z-40 mt-3 w-52 bg-base-100 rounded-t-none p-2 text-sm shadow">
+                  </div>
+                  <ul id="site-nav-menu" tabindex="-1" data-site-menu aria-label="导航菜单" class="menu dropdown-content bg-base-100 rounded-box rounded-t-none z-1 mt-4 w-52 p-2 shadow-sm">
                     {SECTION_NAV.map(({ href, label }) => (
                       <li><a href={href} data-nav aria-current={matchesSection(href, pathname) ? 'page' : undefined}>{label}</a></li>
                     ))}
                   </ul>
-                </details>
+                </div>
               </div>
             </div>
           </header>

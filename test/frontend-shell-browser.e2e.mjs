@@ -62,9 +62,8 @@ async function assertEmptyCentered(target) {
   assert(Math.abs(box.y + box.height / 2 - height / 2) <= 1, `vertical centre ${box.y + box.height / 2} vs ${height / 2}`);
 }
 
-// Search is a placeholder daisyUI dialog opened by the
-// navbar buttons. Their content is redesigned later; here we only check that
-// each opens and closes.
+// The navbar search is a placeholder daisyUI dialog. Check keyboard opening
+// separately from the CSS-focus navigation dropdown.
 async function openDialog(name) {
   const trigger = page.getByRole('button', { name });
   await trigger.focus();
@@ -115,28 +114,39 @@ try {
   await page.keyboard.press('Escape');
   await search.dialog.waitFor({ state: 'hidden' });
 
-  // The hamburger is a native `<details>` dropdown holding the section menu, not a dialog.
+  // Use the daisyUI navbar's CSS-focus dropdown, not a modal or a details element.
   assert.equal(await page.getByRole('dialog', { name: '打开导航菜单' }).count(), 0);
+  const toggle = page.getByRole('button', { name: '打开导航菜单' });
   const dropdown = page.locator('[data-site-menu]');
-  await page.getByRole('button', { name: '打开导航菜单' }).click();
+  await dropdown.waitFor({ state: 'hidden' });
+  await toggle.click();
   await dropdown.waitFor();
-  assert.equal(await dropdown.getByRole('link', { name: '设置', exact: true }).count(), 1);
-  assert.equal(await dropdown.getByRole('link', { name: '游戏库', exact: true }).count(), 1);
-  const toggleBox = await page.getByRole('button', { name: '打开导航菜单' }).boundingBox();
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+  const libraryLink = dropdown.getByRole('link', { name: '游戏库', exact: true });
+  const settingsLink = dropdown.getByRole('link', { name: '设置', exact: true });
+  assert.equal(await settingsLink.count(), 1);
+  assert.equal(await libraryLink.getAttribute('aria-current'), 'page');
+  const toggleBox = await toggle.boundingBox();
   const dropdownBox = await dropdown.boundingBox();
   assert(toggleBox && dropdownBox && dropdownBox.y >= toggleBox.y + toggleBox.height);
+  await page.keyboard.press('Tab');
+  assert.equal(await libraryLink.evaluate((el) => el === document.activeElement), true);
   await page.keyboard.press('Escape');
   await dropdown.waitFor({ state: 'hidden' });
-  await page.getByRole('button', { name: '打开导航菜单' }).click();
+  assert.equal(await toggle.evaluate((el) => el === document.activeElement), true);
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+  await page.keyboard.press('Enter');
   await dropdown.waitFor();
   await page.locator('#swup').click({ position: { x: 8, y: 8 } });
   await dropdown.waitFor({ state: 'hidden' });
-  await page.getByRole('button', { name: '打开导航菜单' }).click();
+  await toggle.click();
   await dropdown.waitFor();
-  await page.getByRole('link', { name: '设置', exact: true }).first().click();
+  await settingsLink.click();
   await page.waitForURL(/\/settings\/?$/);
   await dropdown.waitFor({ state: 'hidden' });
-  await page.getByRole('link', { name: '游戏库', exact: true }).first().click();
+  await toggle.click();
+  assert.equal(await settingsLink.getAttribute('aria-current'), 'page');
+  await libraryLink.click();
   await page.waitForURL((url) => url.pathname === '/');
 
   for (let index = 0; index < 3; index += 1) {
@@ -193,7 +203,7 @@ try {
   await mobile.goto(`${origin}/play`);
   assert.equal(await mobile.locator('[data-site-header]').count(), 0);
   assert.equal(await mobile.locator('[data-site-footer]').count(), 0);
-  console.log('shell: fixed header/footer, frameless empty state, no page buttons, placeholder search dialog, placeholder menu dropdown, viewport-centred empty state, safe-area portrait layout, repeated Swup visits, bare player passed');
+  console.log('shell: fixed header/footer, frameless empty state, no page buttons, placeholder search dialog, daisyUI navigation dropdown, viewport-centred empty state, safe-area portrait layout, repeated Swup visits, bare player passed');
 } finally {
   await context.close();
   await browser.close();

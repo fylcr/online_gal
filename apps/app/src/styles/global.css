@@ -130,19 +130,12 @@
   margin-right: max(0px, calc(var(--logo-left) - var(--btn-pad)));
 }
 
-/* The menu hangs off the hamburger ICON's right edge, not the button's: with
-   `dropdown-end` the content's end edge sits on the container's, so pull it in by the
-   icon inset (marker margin on an end-anchored absolute box shifts it towards the start). */
-.site-actions .dropdown-content {
+/* Align the panel to the icon and switch visibility immediately. The daisyUI
+   fade can stall in background tabs and leave the panel invisible or clickable. */
+.site-actions [data-site-menu] {
   margin-inline-end: var(--btn-pad);
-}
-
-/* daisyUI only fades the panel out (`opacity: 0`) while the `<details>` is closed, so the
-   closed menu would stay in the a11y tree, keep its 208x76 hit area above the page (z-40)
-   and still be considered visible. Make the closed state genuinely inert. */
-details.dropdown:not([open]) > .dropdown-content {
-  visibility: hidden;
-  pointer-events: none;
+  transition: none;
+  animation: none;
 }
 
 /* Current section inside the hamburger menu (swup rewrites `aria-current` on visit). */
