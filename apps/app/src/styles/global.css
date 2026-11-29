@@ -137,6 +137,19 @@
   margin-inline-end: var(--btn-pad);
 }
 
+/* daisyUI only fades the panel out (`opacity: 0`) while the `<details>` is closed, so the
+   closed menu would stay in the a11y tree, keep its 208x76 hit area above the page (z-40)
+   and still be considered visible. Make the closed state genuinely inert. */
+details.dropdown:not([open]) > .dropdown-content {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Current section inside the hamburger menu (swup rewrites `aria-current` on visit). */
+[data-site-menu] a[aria-current='page'] {
+  font-weight: 600;
+}
+
 .site-title {
   margin-left: var(--title-gap);
 }

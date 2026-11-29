@@ -115,15 +115,20 @@ try {
   await page.keyboard.press('Escape');
   await search.dialog.waitFor({ state: 'hidden' });
 
-  // The hamburger is a daisyUI dropdown with a placeholder panel, not a dialog.
+  // The hamburger is a native `<details>` dropdown holding the section menu, not a dialog.
   assert.equal(await page.getByRole('dialog', { name: '打开导航菜单' }).count(), 0);
   const dropdown = page.locator('[data-site-menu]');
-  await page.getByRole('button', { name: '打开导航菜单' }).focus();
+  await page.getByRole('button', { name: '打开导航菜单' }).click();
   await dropdown.waitFor();
-  assert.match(await dropdown.textContent(), /菜单待重新设计/);
+  assert.equal(await dropdown.getByRole('link', { name: '设置', exact: true }).count(), 1);
+  assert.equal(await dropdown.getByRole('link', { name: '游戏库', exact: true }).count(), 1);
   const toggleBox = await page.getByRole('button', { name: '打开导航菜单' }).boundingBox();
   const dropdownBox = await dropdown.boundingBox();
   assert(toggleBox && dropdownBox && dropdownBox.y >= toggleBox.y + toggleBox.height);
+  await page.keyboard.press('Escape');
+  await dropdown.waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: '打开导航菜单' }).click();
+  await dropdown.waitFor();
   await page.locator('#swup').click({ position: { x: 8, y: 8 } });
   await dropdown.waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: '打开导航菜单' }).click();

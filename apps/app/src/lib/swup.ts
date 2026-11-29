@@ -89,8 +89,39 @@ function wireShellModals(): void {
   }
 }
 
+/**
+ * The navbar menu is a native `<details>` dropdown (daisyUI). Browsers only close it
+ * when the summary is clicked, so also close it on an outside pointer press, on
+ * Escape (returning focus to the toggle) and when one of its links is followed.
+ */
+function wireNavDropdown(): void {
+  const dropdown = document.querySelector<HTMLDetailsElement>('[data-site-header] details.dropdown');
+  if (!dropdown) return;
+  const close = (): void => {
+    dropdown.open = false;
+  };
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (!dropdown.open || (event.target instanceof Node && dropdown.contains(event.target))) return;
+      close();
+    },
+    true,
+  );
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !dropdown.open) return;
+    event.preventDefault();
+    close();
+    dropdown.querySelector('summary')?.focus();
+  });
+  dropdown.addEventListener('click', (event) => {
+    if (event.target instanceof Element && event.target.closest('a')) close();
+  });
+}
+
 export function startSwup(): void {
   wireShellModals();
+  wireNavDropdown();
   // The player page has no `#swup`; a re-run of this script must not create a second instance.
   if (window.__swup || !document.getElementById('swup')) return;
 
@@ -110,9 +141,12 @@ export function startSwup(): void {
   });
 
   swup.hooks.on('visit:start', (visit) => {
-    // The navbar dropdown is focus-driven (daisyUI); drop focus so it does not stay open across visits.
+    // The navbar menu is a `<details>` dropdown; it must not survive a visit. Also drop
+    // focus so a keyboard-opened panel does not reappear on the next page.
+    const openMenu = document.querySelector<HTMLDetailsElement>('[data-site-header] details.dropdown');
+    if (openMenu) openMenu.open = false;
     const active = document.activeElement;
-    if (active instanceof HTMLElement && active.closest('[data-site-header] .dropdown')) active.blur();
+    if (active instanceof HTMLElement && active.closest('[data-site-header] details.dropdown')) active.blur();
     const pathname = new URL(visit.to.url, location.href).pathname;
     holdUnchangedHeading(pathname);
     // Move the highlight as soon as the visit starts, so it slides while the content fades.

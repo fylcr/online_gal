@@ -6,6 +6,7 @@
  */
 import '../styles/global.css';
 import Dock from '../components/Dock.astro';
+import { SECTION_NAV, matchesSection } from '../lib/section-nav';
 
 interface Crumb {
   label: string;
@@ -29,6 +30,7 @@ interface Props {
 
 const { title, bare = false, breadcrumbs } = Astro.props;
 const heading = Astro.props.heading ?? title;
+const pathname = Astro.url.pathname;
 ---
 
 <!doctype html>
@@ -70,17 +72,19 @@ const heading = Astro.props.heading ?? title;
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                   </svg>
                 </button>
-                <div class="dropdown dropdown-end">
-                  <div tabindex="0" role="button" aria-label="打开导航菜单" class="btn btn-ghost btn-circle" title="打开导航菜单">
+                {/* daisyUI details dropdown: the panel is a `menu` that keeps the shell's padding/radius. */}
+                <details class="dropdown dropdown-end">
+                  <summary class="btn btn-ghost btn-circle" aria-label="打开导航菜单" title="打开导航菜单">
                     <svg xmlns="http://www.w3.org/2000/svg" class="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
                     </svg>
-                  </div>
-                  {/* Placeholder: the menu content is redesigned later. */}
-                  <div tabindex="-1" data-site-menu aria-label="导航菜单" class="dropdown-content z-40 mt-3 w-52 bg-base-100 rounded-t-none p-2 text-sm text-base-content/70 shadow">
-                    菜单待重新设计
-                  </div>
-                </div>
+                  </summary>
+                  <ul tabindex="-1" data-site-menu aria-label="导航菜单" class="dropdown-content menu z-40 mt-3 w-52 bg-base-100 rounded-t-none p-2 text-sm shadow">
+                    {SECTION_NAV.map(({ href, label }) => (
+                      <li><a href={href} data-nav aria-current={matchesSection(href, pathname) ? 'page' : undefined}>{label}</a></li>
+                    ))}
+                  </ul>
+                </details>
               </div>
             </div>
           </header>

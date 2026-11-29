@@ -252,6 +252,30 @@ dock 左缘改为 `left: var(--logo-left)`，与导航栏 logo 的左缘取同�
 
 **注意：** 主题已在 `apps/app/src/styles/global.css:38-40` 把 `--radius-selector`、`--radius-field`、`--radius-box` 全设为 `0rem`，所以所有元素本来就是直角，`rounded-t-none` 目前没有可见效果，只是显式声明。
 
+### 汉堡菜单改为 daisyUI `details` 下拉（最终结构）
+
+用户贴出 daisyUI navbar 示例，要求照它做 navbar 的下拉菜单。
+
+**变更前：** 面板是 `div[tabindex=0][role=button]` + 常驻的 `div[data-site-menu]` 占位块（内容为 `菜单待重新设计`），靠 daisyUI 的 `:focus` / `:focus-within` 打开；键盘 Tab 到汉堡就会弹出，跨页时还要额外 `blur` 收尾。
+
+**变更后：** 结构照示例换成原生 `<details class="dropdown dropdown-end">` + `<summary class="btn btn-ghost btn-circle" aria-label="打开导航菜单">`（外观仍是 40×40 `btn-circle`，右侧图标对齐规则不受影响）+ `<ul tabindex="-1" data-site-menu class="dropdown-content menu z-40 mt-3 w-52 bg-base-100 rounded-t-none p-2 text-sm shadow">`。条目来自 `SECTION_NAV`（游戏库 `/`、设置 `/settings`），每项带 `data-nav`，并在 SSR 期用 `matchesSection(href, pathname)` 写 `aria-current="page"`，当前栏目在菜单里加粗（`.site-actions` 内的 `[data-site-menu] a[aria-current='page']`）。`Layout.astro` 因此新增 `pathname` 常量并改为导入 `{ SECTION_NAV, matchesSection }`。
+
+**关闭行为：** `apps/app/src/lib/swup.ts` 新增 `wireNavDropdown()`：面板打开时，文档捕获阶段的 `pointerdown` 若落在面板外则关闭；`Escape` 关闭并把焦点还给 `summary`；点面板内链接立即关闭。`visit:start` 钩子额外把 `details.open` 复位为 `false`（原来只 `blur`），避免菜单跨页残留。
+
+**daisyUI 关闭态缺陷（已修）：** 面板关闭时 daisyUI 只设 `opacity: 0`，实测仍是 `display: flex`、`visibility: visible`、保留 198×76 的 z-40 热区，并且仍留在无障碍树里（关闭状态下 `listitem` 仍可被读屏与键盘访问，面板下方点击也可能被拦截）。`global.css` 补一条规则：`details.dropdown:not([open]) > .dropdown-content { visibility: hidden; pointer-events: none; }`。
+
+**实测（Chromium 156 / bsk，W=489）：**
+- 关闭态：`visibility: hidden`、`pointer-events: none`、`opacity: 0`，`elementFromPoint` 命中面板下方元素（点击穿透为真）。
+- 打开态：198×76，背景 `rgb(255,255,255)`，内边距 8px，四个圆角 0px，`pointer-events: auto`，条目「游戏库→/」「设置→/settings」，当前项 `aria-current="page"` 为「游戏库」，右缘未越出视口。
+- `Escape`：`open=false`、`visibility: hidden`、焦点回到 `summary`。
+- 面板外 `pointerdown`：关闭。
+- 点菜单内「设置」：经 swup 进入 `/settings`，菜单 `open=false` 且 `visibility: hidden`，`aria-current` 随之移到「设置」。
+- 无障碍树中 `summary` 的计算角色是 `button "打开导航菜单"`，所以 `test/frontend-shell-browser.e2e.mjs` 里的 `getByRole('button', { name: '打开导航菜单' })` 继续有效。
+
+**测试同步：** `test/frontend-shell-browser.e2e.mjs` 不再用 `.focus()` 打开（`:focus` 已是历史行为），改为 `.click()`；删掉「菜单待重新设计」断言，改为断言菜单内「游戏库」「设置」各一条；并新增 `Escape` 关闭断言，原有的点击外部关闭、点击菜单项跳转后关闭断言保留。`astro check` 0 错误 0 警告 0 提示，`astro build` 14 个页面通过。
+
+**工具备注：** 本机 `%LOCALAPPDATA%\ms-playwright` 只有 `ffmpeg`/`winldd`，没有 `chromium_headless_shell`，`node test/frontend-shell-browser.e2e.mjs` 会在 `browserType.launch` 处报 `Executable doesn't exist at …\chromium_headless_shell-1255\chrome-headless-shell.exe`，需先 `npx playwright install chromium` 才能本地跑；上述浏览器证据改用 bsk 驱动本机 Chrome 取得。
+
 ## 4. 游戏库
 
 - [ ] 4.1 拆分 `Library.svelte` 为 `src/components/library/` 下的小组件（导入区、工具栏、卡片、详情、提示）。验证：单文件约 300 行以内；`astro check` 0 error。
