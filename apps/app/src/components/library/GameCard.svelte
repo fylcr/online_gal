@@ -7,6 +7,20 @@
     onMenu: (event: MouseEvent) => void;
   } = $props();
   const name = $derived(game.title || game.name);
+
+  // The top gap depends on how many lines the title actually takes, which CSS cannot
+  // measure. The title is auto-height (20px per line) and line-clamped to two, so the
+  // rendered height divided by the line height is the line count.
+  let titleEl = $state<HTMLElement>();
+  let oneLineTitle = $state(true);
+  $effect(() => {
+    const el = titleEl;
+    void name;
+    if (!el) return;
+    const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 20;
+    oneLineTitle = Math.round(el.clientHeight / lineHeight) <= 1;
+  });
+  const titleGap = $derived(oneLineTitle ? 'calc(100cqh / 6)' : 'calc(100cqh / 12)');
 </script>
 
 {#snippet cover()}
@@ -32,13 +46,14 @@
     {/if}
   </figure>
   <!--
-    Text box: only the 1/12 spacing. Content is 2.5rem title + 1rem time = 3.5rem, so with top/bottom
-    padding of H/12 the box height is H = 3.5rem * 12/10 = 4.2rem (a definite height is needed for cqh).
-    Padding: top/bottom = H/12, left/right = W/12. Font sizes and line heights are unchanged.
+    Text box: fixed H = 4.2rem, so cqh is definite and every card has the same total height.
+    A 2-line title already fills the box exactly: H/12 + 40 + 16 + H/12 = H (2.5rem + 1rem = 3.5rem
+    content, H = 3.5rem * 12/10). A 1-line title would leave a void under it, so its top gap is H/6
+    instead. Bottom gap stays H/12, left/right stay W/12. Font sizes and line heights are unchanged.
   -->
   <div class="h-[4.2rem] [container-type:size]">
-    <div class="size-full" style="padding: calc(100cqh / 12) calc(100cqw / 12);">
-      <h2 class="line-clamp-2 h-10 text-sm leading-5 font-medium">{name}</h2>
+    <div class="flex size-full flex-col justify-between" style={`padding: ${titleGap} calc(100cqw / 12) calc(100cqh / 12);`}>
+      <h2 bind:this={titleEl} class="line-clamp-2 text-sm leading-5 font-medium">{name}</h2>
       <p class="text-xs text-base-content/65">{relativeTime(game.lastPlayedAt)}</p>
     </div>
   </div>
