@@ -129,7 +129,7 @@ dock 左缘改为 `left: var(--logo-left)`，与导航栏 logo 的左缘取同�
 
 **水平对齐规则（`--logo-left` / `--title-gap`）：**
 
-| 视口宽 W | logo 左缘 | 标题与 logo 间距 | 标题/内容左缘 |
+| 视口宽 W | logo 左缘 | 标题与 logo 间距 | 标题左缘 |
 |---|---|---|---|
 | ≤480px | F（logo 左缘贴 F） | 2.5rem×2/3≈26.67px | F+66.67px |
 | 481–639px | F−w/2（logo 中心在 F） | ≈26.67px | F+46.67px |
@@ -137,7 +137,7 @@ dock 左缘改为 `left: var(--logo-left)`，与导航栏 logo 的左缘取同�
 | 1153–1344px | F−w（logo 右缘贴 F） | 32px | F+32px |
 | ≥1345px | (F−w)/2 | (F−w)/2 | F（与页脚文字左缘对齐） |
 
-以上均再加 `--site-safe-left`。`.site-content` 的 `padding-left = logo-left + w + title-gap`，所以标题、面包屑、主内容共用同一条左边线；右内边距为 `max(1.5rem, --site-safe-right)`。汉堡**图标**右缘到页面右缘等于 `--logo-left`，搜索图标与汉堡图标保持按钮紧邻，图标间距为 1.25rem（2 × `--btn-pad`），不随 `--logo-left` 变化（见下文「导航栏右侧图标定位」与「搜索图标间距回退」）。
+以上均再加 `--site-safe-left`。`.site-content` 的内边距为 `padding-inline: calc(100% / 12) var(--logo-left)`（见下文「页面内容左右对齐与演示卡片」）：面包屑与主内容的左缘在所有档位都落在页脚文字左缘 F，不再跟着标题走；右缘距页面右缘等于 `--logo-left`，即汉堡图标右缘。旧规则为 `padding-left = logo-left + w + title-gap`、右内边距 `max(1.5rem, --site-safe-right)`，已被取代。汉堡**图标**右缘到页面右缘等于 `--logo-left`，搜索图标与汉堡图标保持按钮紧邻，图标间距为 1.25rem（2 × `--btn-pad`），不随 `--logo-left` 变化（见下文「导航栏右侧图标定位」与「搜索图标间距回退」）。
 
 **竖直安排：** 页头高 `--site-header-height = 行高 + safe-top + 1px`；页脚高 `--site-footer-height = 3rem + safe-bottom`；`--site-content-end`：横屏为页脚高 + 1rem，竖屏为页脚高 + `--site-dock-gap`(0.5rem) + `--site-dock-size`(3rem) + 0.75rem。
 
@@ -145,7 +145,33 @@ dock 左缘改为 `left: var(--logo-left)`，与导航栏 logo 的左缘取同�
 
 **空库提示：** `[data-empty-library]` 为 `fixed inset-0 grid place-items-center`，居中文字，无边框、无按钮。
 
-**实测（Chromium 156，W=1679、H=775，横屏，F=139.92px）：** `--logo-left = (F−3rem)/2`，logo 左缘 45.97px；标题左缘 139.94px（与 F 差 0.02px）；logo 与标题间距 45.97px；汉堡按钮右缘距页面右缘 45.64px（与 logo 左距的 0.33px 差来自 1679.33px 的小数视口宽）；dock 左缘 45.97px，与 logo 左缘差 0；dock 48×92px；`#swup` 左内边距 139.938px、右 24px、上 24px、下 64px；页头高 80.67px，页脚高 48px；`docH = clientH = 775`，横向溢出 0。
+**实测（Chromium 156，W=1679、H=775，横屏，F=139.92px）：** `--logo-left = (F−3rem)/2`，logo 左缘 45.97px；标题左缘 139.94px（与 F 差 0.02px）；logo 与标题间距 45.97px；汉堡按钮右缘距页面右缘 45.64px（与 logo 左距的 0.33px 差来自 1679.33px 的小数视口宽）；dock 左缘 45.97px，与 logo 左缘差 0；dock 48×92px；`#swup` 左内边距 139.938px、上 24px、下 64px（当时右内边距为旧规则的 24px，现为 `--logo-left`，见「页面内容左右对齐与演示卡片」）；页头高 80.67px，页脚高 48px；`docH = clientH = 775`，横向溢出 0。
+
+### 页面内容左右对齐与演示卡片
+
+按要求把游戏库内容区的左缘对齐页脚文字、右缘对齐汉堡图标，并填入多张演示卡片检查滚动。
+
+**变更前：** `.site-content`（`#breadcrumbs` 与 `#swup` 共用）为 `padding-inline: calc(--logo-left + --logo-w + --title-gap) max(1.5rem, --site-safe-right)`。内容左缘跟着标题走（只有 W≥1345px 时恰好落在 F，其余档位在 F 右侧 32–66.67px），右缘固定内缩 1.5rem，与汉堡图标不齐。
+
+**变更后：** `.site-content { padding-inline: calc(100% / 12) var(--logo-left); }`。左缘为页面宽的 1/12，与 `.site-footer-text` 同一基准（两者都不含 `--site-safe-left`），横竖屏、各档位一致；右缘距页面右缘 `--logo-left`，与汉堡图标右缘一致。标题位置不受影响，仍由 `--logo-left` 与 `--title-gap` 决定。
+
+**演示卡片：** 为看滚动效果，用临时脚本 `.seed.js`（`getPlatform().importFileList` 导入，再用 `library.patch` 补标题、标签、封面、播放时长和最近运行时间）向测试用 Chrome 的 IndexedDB 写入 30 张卡片。全部带 `demo` 标签，标题长短不一、中英文混合，封面为渐变 SVG（有 4 张无封面），每 4 张有 1 张没有最近运行时间。数据只存在该浏览器配置里，脚本不提交，之后可按 `demo` 标签清理。
+
+**实测（Chromium，30 张卡片，横向溢出均为 0；请求的视口会被浏览器窗口边框缩小，下表是实际 `clientWidth`×`innerHeight`）：**
+
+| 视口 | 朝向 | 列数 | 首卡左缘（= 页脚文字左缘） | 首行末卡右缘（= 汉堡图标右缘） | 滚到底：末卡底边 / 其下遮挡物顶边 |
+|---|---|---|---|---|---|
+| 1664×719 | 横 | 7 | 138.67px | 1618.68px | 655.02 / 页脚 671.33 |
+| 1071×551 | 横 | 5 | 89.22px | 1005.45px | 487.63 / 页脚 503.33 |
+| 791×451 | 横 | 4 | 65.89px | 748.78px | 387 / 页脚 403.33 |
+| 739×869 | 竖 | 3 | 61.55px | 701.11px | 753.6 / dock 765.33 |
+| 486×695 | 竖 | 2 | 40.5px | 465.51px | 579.05 / dock 591.33 |
+
+每一行的首卡左缘与页脚文字左缘、首行末卡右缘与汉堡图标右缘都精确相等。1664×719 下 `scrollHeight` 为 1945px，滚到底时 `scrollY` 为 1226px，末卡底边与页脚顶边相距 16.31px。竖屏下末卡底边与 dock 顶边相距 11.73px（739 宽）和 12.28px（486 宽），没有被 dock 压住。
+
+**已知问题（未修，待用户决定）：** 横屏下 dock 左缘与 logo 左缘重合，右缘为 `--logo-left` + 3rem。内容左缘现为 F 后，W≤1152px 时 dock 右缘超出 F，盖住第一列卡片左侧。实测 1071×551：dock 65.22–113.22px，卡片左缘 89.22px，重叠 24px；791×451：dock 41.89–89.89px，卡片左缘 65.89px，重叠 24px。按公式推算，481–639px 的横屏约重叠 28px，≤480px 的横屏约重叠 48px（推算值，未实测）。W≥1153px 的横屏不重叠，1153–1344px 时 dock 右缘正好贴在 F 上。原因是「dock 左缘与 logo 左缘对齐」与「内容左缘等于 F」两条规则在窄横屏档位相互冲突。
+
+**未验证：** W≤480px（实测最窄为 486px，手机 390px 宽没有真正测到）、`safe-area-inset` 非零的设备；这次只量了几何数据，没有截图目视。
 
 ### 导航栏右侧图标定位（按 svg 图标而非按钮）
 
