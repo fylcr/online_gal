@@ -74,9 +74,9 @@ function octalField(bytes, offset, length) {
   if (!/^[0-7]*$/.test(value)) fail(`invalid octal field ${JSON.stringify(value)}`);
   return value ? Number.parseInt(value, 8) : 0;
 }
-export function readArchive(input) {
+export function readArchive(input, maxOutputLength = ARCHIVE_LIMIT) {
   let bytes;
-  try { bytes = gunzipSync(asBuffer(input), { maxOutputLength: ARCHIVE_LIMIT }); } catch { fail('archive is not valid gzip or exceeds the size limit'); }
+  try { bytes = gunzipSync(asBuffer(input), { maxOutputLength }); } catch { fail('archive is not valid gzip or exceeds the size limit'); }
   const entries = new Map();
   for (let offset = 0; offset + 512 <= bytes.length;) {
     const header = bytes.subarray(offset, offset + 512);
@@ -178,7 +178,7 @@ export async function buildManagerArtifact({ appDist, manifestPath, packageJsonP
   await writeFile(join(out, `${asset}.json`), `${JSON.stringify(record, null, 2)}\n`);
   return { ...record, archive, inspected };
 }
-export async function fetchManagerArtifact({ archivePath, archiveSha256, lockPath, token, fetcher = globalThis.fetch }) {
+export async function fetchManagerArtifact({ archivePath, archiveSha256, lockPath, token, companion, fetcher = globalThis.fetch }) {
   if (archivePath !== undefined) {
     if (!/^[a-f0-9]{64}$/.test(archiveSha256 ?? '')) throw new Error('local manager archive requires an explicit SHA-256');
     const archive = await readFile(resolve(archivePath));
@@ -186,11 +186,19 @@ export async function fetchManagerArtifact({ archivePath, archiveSha256, lockPat
     return archive;
   }
 
-  const lock = JSON.parse(await readFile(lockPath, 'utf8'));
-  if (!lock || lock.format !== ARTIFACT_FORMAT || !/^[\w.-]+\/[\w.-]+$/.test(lock.repository ?? '') ||
-      !/^manager-v[\w.-]+$/.test(lock.releaseTag ?? '') || !/^online-gal\.manager-[\w.-]+\.tar\.gz$/.test(lock.asset ?? '') ||
-      !/^[a-f0-9]{64}$/.test(lock.archiveSha256 ?? '') || !/^[a-f0-9]{40}$/.test(lock.sourceSha ?? '')) {
+  const manager = JSON.parse(await readFile(lockPath, 'utf8'));
+  if (!manager || manager.format !== ARTIFACT_FORMAT || !/^[\w.-]+\/[\w.-]+$/.test(manager.repository ?? '') ||
+      !/^manager-v[\w.-]+$/.test(manager.releaseTag ?? '') || !/^online-gal\.manager-[\w.-]+\.tar\.gz$/.test(manager.asset ?? '') ||
+      !/^[a-f0-9]{64}$/.test(manager.archiveSha256 ?? '') || !/^[a-f0-9]{40}$/.test(manager.sourceSha ?? '')) {
     throw new Error(`manager artifact lock is invalid: ${lockPath}`);
+  }
+  const lock = { ...manager };
+  if (companion === 'diagnostics') {
+    const entry = manager.diagnostics;
+    if (!/^online-gal\.diagnostics-[\w.-]+\.tar\.gz$/.test(entry?.asset ?? '') ||
+        !/^[a-f0-9]{64}$/.test(entry?.archiveSha256 ?? '')) throw new Error('diagnostics artifact lock is missing or invalid');
+    lock.asset = entry.asset;
+    lock.archiveSha256 = entry.archiveSha256;
   }
   const api = `https://api.github.com/repos/${lock.repository}`;
   const headers = {

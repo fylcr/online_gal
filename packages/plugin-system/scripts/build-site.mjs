@@ -31,6 +31,7 @@ import { build } from 'esbuild';
 
 import { BUNDLE_FILE, PACKAGE_FILE, microCaCommitment, microCaFingerprint, parseBundle, verifyBundle } from '../dist/index.js';
 import { officialPackagePath } from '../dist/release-metadata.js';
+import { buildDiagnosticsArtifact, stageDiagnosticsArtifact } from './diagnostics-artifact.mjs';
 import { DEFAULT_LAZY, fetchManagerArtifact, inspectManagerArtifact } from './manager-artifact.mjs';
 import { fileListHash, packDirectory } from './pack-plugin.mjs';
 import { signPlugin } from './sign-plugin.mjs';
@@ -122,9 +123,8 @@ async function stageManager(archive, dir, bundle) {
   return { pkg: artifact.package, files, bytes: artifact.manifestBytes, digest: artifact.manifestSha256, envelope };
 }
 
-async function publishManager(packed, out, signing) {
+async function publishOfficialPlugin(packed, out, signing) {
   const { manifest } = packed.pkg;
-  if (manifest.id !== DEFAULT_MANAGER) throw new Error(`the site root must serve ${DEFAULT_MANAGER}`);
   const { token, host, trust } = signing;
   const { bytes, envelope, digest, files } = packed;
   const bundle = token ? await signPlugin(bytes, { token, siteHost: host }) : null;
@@ -278,7 +278,8 @@ const HEADERS = `/*
   Access-Control-Allow-Origin: *
 `;
 
-async function buildSite(args, out, dir, packed, signing) {
+async function buildSite(args, out, dir, packed, signing, diagnostics) {
+  if (packed.pkg.manifest.id !== DEFAULT_MANAGER) throw new Error(`the site root must serve ${DEFAULT_MANAGER}`);
   await rm(out, { recursive: true, force: true });
   await mkdir(join(out, 'registry'), { recursive: true });
   console.log(`building ${out}`);
@@ -290,7 +291,11 @@ async function buildSite(args, out, dir, packed, signing) {
     unsigned: '未启用 ONLINE_GAL_CA_BUILD_TOKEN 签名，官方包未签名',
   };
   console.log(`[plugin-system] ${log[signing.mode]}`);
-  const plugins = Object.fromEntries([await publishManager(packed, out, signing)]);
+  const plugins = Object.fromEntries([await publishOfficialPlugin(packed, out, signing)]);
+  if (diagnostics) {
+    const [id, entry] = await publishOfficialPlugin(diagnostics, out, signing);
+    plugins[id] = entry;
+  }
   await writeFile(join(out, 'registry/index.json'), `${JSON.stringify({ format: 1, plugins }, null, 1)}\n`);
 
   // The version is stamped into the bundle, so hash a provisional build first.
@@ -316,26 +321,48 @@ async function main() {
   const bundle = signing.token ? BUNDLE_FILE : undefined;
   const archivePath = args['manager-archive'] ?? process.env.ONLINE_GAL_MANAGER_ARCHIVE;
   const lockPath = args['manager-lock'] ?? process.env.ONLINE_GAL_MANAGER_LOCK;
-  if (!args['manager-artifact'] && archivePath === undefined && lockPath === undefined) {
-    const dir = MANAGER.dir(args);
-    await buildSite(args, out, dir, await packLocalManager(dir, bundle), signing);
-    return;
-  }
-  if (args['app-dist'] !== undefined) throw new Error('--app-dist cannot be used in artifact mode');
-  const archive = await fetchManagerArtifact({
-    archivePath,
-    archiveSha256: args['manager-sha256'] ?? process.env.ONLINE_GAL_MANAGER_SHA256,
-    lockPath: lockPath ?? join(pkgRoot, 'manager-artifact.lock.json'),
-    token: process.env.ONLINE_GAL_MANAGER_GITHUB_TOKEN,
-  });
+  const diagnosticsPath = args['diagnostics-archive'] ?? process.env.ONLINE_GAL_DIAGNOSTICS_ARCHIVE;
+  const diagnosticsSha256 = args['diagnostics-sha256'] ?? process.env.ONLINE_GAL_DIAGNOSTICS_SHA256;
   const stagingRoot = join(repoRoot, '.test');
   await mkdir(stagingRoot, { recursive: true });
-  const dir = await mkdtemp(join(stagingRoot, 'manager-artifact-'));
+  const staging = await mkdtemp(join(stagingRoot, 'plugin-artifacts-'));
   try {
-    const packed = await stageManager(archive, dir, bundle);
-    await buildSite(args, out, dir, packed, signing);
+    const artifactMode = args['manager-artifact'] || archivePath !== undefined || lockPath !== undefined;
+    let dir = MANAGER.dir(args);
+    let packed;
+    let diagnostics;
+    if (artifactMode) {
+      if (args['app-dist'] !== undefined) throw new Error('--app-dist cannot be used in artifact mode');
+      const lockFile = lockPath ?? join(pkgRoot, 'manager-artifact.lock.json');
+      const token = process.env.ONLINE_GAL_MANAGER_GITHUB_TOKEN;
+      const lock = archivePath === undefined ? await readJson(lockFile) : undefined;
+      const archive = await fetchManagerArtifact({
+        archivePath,
+        archiveSha256: args['manager-sha256'] ?? process.env.ONLINE_GAL_MANAGER_SHA256,
+        lockPath: lockFile,
+        token,
+      });
+      dir = join(staging, 'manager');
+      packed = await stageManager(archive, dir, bundle);
+      if (lock?.diagnostics !== undefined || diagnosticsPath !== undefined) {
+        const companion = await fetchManagerArtifact({
+          archivePath: diagnosticsPath, archiveSha256: diagnosticsSha256,
+          lockPath: lockFile, token, companion: 'diagnostics',
+        });
+        diagnostics = await stageDiagnosticsArtifact(companion, join(staging, 'diagnostics'), bundle);
+      }
+      if (lock?.releaseTag?.startsWith('manager-v0.0.1-alpha-') && !diagnostics) {
+        throw new Error('Alpha artifact mode requires the locked diagnostics companion');
+      }
+    } else {
+      if (diagnosticsPath !== undefined) throw new Error('a local diagnostics archive requires manager artifact mode');
+      packed = await packLocalManager(dir, bundle);
+      const { archive } = await buildDiagnosticsArtifact();
+      diagnostics = await stageDiagnosticsArtifact(archive, join(staging, 'diagnostics'), bundle);
+    }
+    await buildSite(args, out, dir, packed, signing, diagnostics);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await rm(staging, { recursive: true, force: true });
   }
 }
 

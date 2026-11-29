@@ -16,13 +16,12 @@ const source = `official:${DIAGNOSTICS_ID}`;
 const disabledKey = `${DIAGNOSTICS_ID}.disabled`;
 let disabled = false;
 let collecting = true;
-let epoch = 0;
 let opening = false;
 let controller: AbortController | undefined;
 let active: DiagnosticsPanel | undefined;
 let send: ((input: Record<string, unknown>) => void) | undefined;
 let engine: symbol | undefined;
-let buffers = new Map<DiagnosticSource, DiagnosticEvent[]>();
+const buffers = new Map<DiagnosticSource, DiagnosticEvent[]>();
 let dropped = 0;
 let rate = new SourceRate();
 
@@ -63,11 +62,10 @@ export function beginEngineDiagnostics(component: EngineDiagnosticSource): {
   end(): void;
 } {
   const identity = Symbol();
-  const generation = epoch;
   engine = identity;
   return {
     onDiagnostic(input) {
-      if (engine === identity && epoch === generation) record(component, input);
+      if (engine === identity) record(component, input);
     },
     end() {
       if (engine === identity) engine = undefined;
@@ -85,9 +83,8 @@ export function setDiagnosticsEnabled(enabled: boolean): void {
 }
 
 function discard(): void {
-  buffers = new Map();
+  buffers.clear();
   dropped = 0;
-  epoch++;
 }
 
 export function stopDiagnostics(): void {
@@ -245,7 +242,13 @@ export async function openDiagnostics(options: { signal?: AbortSignal; install?:
     });
     const panel: DiagnosticsPanel = {
       snapshot: () => request('snapshot'),
-      async clear() { discard(); workerEpoch++; await request('clear'); },
+      async clear() {
+        for (const waiting of pending.values()) waiting.reject(expired);
+        pending.clear();
+        discard();
+        workerEpoch++;
+        await request('clear');
+      },
       close() { abort(); },
     };
     active = panel;
