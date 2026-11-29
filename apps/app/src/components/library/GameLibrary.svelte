@@ -93,7 +93,7 @@
 {/if}
 
 {#if menu}
-  <button bind:this={menuButton} type="button" data-card-context-action class="btn btn-sm fixed z-40 shadow-lg" style:left="{menu.x}px" style:top="{menu.y}px" onclick={() => menu && confirmDelete(menu.game)}>
+  <button bind:this={menuButton} type="button" data-card-context-action class="btn btn-sm fixed z-40 bg-base-100 rounded-t-none p-2 shadow-lg" style:left="{menu.x}px" style:top="{menu.y}px" onclick={() => menu && confirmDelete(menu.game)}>
     从游戏库删除
   </button>
 {/if}

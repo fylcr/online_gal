@@ -242,6 +242,16 @@ dock 左缘改为 `left: var(--logo-left)`，与导航栏 logo 的左缘取同�
 
 在 Edge（bsk 实例 7e2c2b96）打开 `http://127.0.0.1:4358/`，CSS 视口只有 170×176，`devicePixelRatio` 为 7.5（Chrome 中为 1.5），即该站点在 Edge 里被页面缩放到约 500%，页面按极窄屏布局：`h1` 宽 0、被 `wrap-anywhere` 压成逐字竖排（高 67.5px），整页高 213px 大于视口 176px，dock 压在内容上，看起来缩成一团。用户确认这是 Edge 页面缩放造成的，与代码无关，`Ctrl+0` 重置缩放即可。为应对该缩放曾试加标题 `truncate`，已撤销，`h1` 仍为 `wrap-anywhere`。上一节「外壳沾满视口」对 `100vh` 的分析并不是这一症状的原因；`min-h-dvh` 仍保留，因其在桌面下与 `100vh` 等价、没有副作用。
 
+### 导航栏下拉菜单与右键菜单的统一面板
+
+用户要求「navbar 包括右键菜单使用 `bg-base-100 rounded-t-none p-2`」，据此把两处菜单改成同一套面板类：导航栏下拉菜单 `apps/app/src/layouts/Layout.astro:80` 由 `bg-base-100 p-4` 改为 `bg-base-100 rounded-t-none p-2`；卡片右键菜单 `apps/app/src/components/library/GameLibrary.svelte:96` 在 `btn btn-sm fixed z-40 shadow-lg` 上补 `bg-base-100 rounded-t-none p-2`。
+
+**对要求的理解（待用户确认）：** 理解为「导航栏的下拉菜单 + 右键菜单」，而不是「固定导航栏条本身」。理由是导航栏是全宽吸顶条、本身没有圆角，`rounded-t-none` 对它无意义；而两个菜单都是浮在触发器下方的面板，`rounded-t-none` 正是「上边缘贴住触发器」的形态。若实际指的是导航栏条本身，需要另改，且会把 logo 与按钮整体右移 8px、缩小内容基准宽度 16px，破坏 logo↔dock 的 1/12 对齐，需同步补偿。
+
+**实测（Chromium 156，W=1664 与 W=486）：** 两处菜单背景均为 `rgb(255, 255, 255)`（`base-100`），四边内边距均为 8px，四个圆角均为 0px，文本无溢出（`scrollHeight - clientHeight` = 0）；卡片右键菜单 89.33×32、导航下拉 208×36 且可见。导航栏对齐未受影响：logo 左缘与汉堡图标右缘距页面右缘仍相等（1664 下均为 45.32px，486 下均为 20.49px）。
+
+**注意：** 主题已在 `apps/app/src/styles/global.css:38-40` 把 `--radius-selector`、`--radius-field`、`--radius-box` 全设为 `0rem`，所以所有元素本来就是直角，`rounded-t-none` 目前没有可见效果，只是显式声明。
+
 ## 4. 游戏库
 
 - [ ] 4.1 拆分 `Library.svelte` 为 `src/components/library/` 下的小组件（导入区、工具栏、卡片、详情、提示）。验证：单文件约 300 行以内；`astro check` 0 error。
