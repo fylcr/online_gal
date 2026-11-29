@@ -8,6 +8,16 @@
   } = $props();
   const name = $derived(game.title || game.name);
 
+  // No editor for these yet, so absent values fall back: duration from play time (a dash
+  // when never played), status from whether the game has been played at all.
+  const duration = $derived(formatPlayTime(game.playTimeMs));
+  const lastPlayed = $derived(relativeTime(game.lastPlayedAt));
+  const status = $derived(
+    ({ unplayed: '未玩', playing: '在玩', completed: '完成' } as const)[
+      game.playStatus ?? (game.playTimeMs > 0 ? 'playing' : 'unplayed')
+    ],
+  );
+
   // The top gap depends on how many lines the title actually takes, which CSS cannot
   // measure. The title is auto-height (20px per line) and line-clamped to two, so the
   // rendered height divided by the line height is the line count.
@@ -30,31 +40,33 @@
     {:else}
       <span aria-hidden="true" class="text-6xl font-bold text-base-content/25">{Array.from(name)[0]}</span>
     {/if}
-    {#if game.detection.runtimeName}
-      <span class="absolute top-2 left-2 rounded-full bg-base-100/90 px-2 py-0.5 text-xs font-medium">
-        {game.detection.runtimeName}
-      </span>
-    {/if}
     {#if blocked}
       <div class="absolute inset-0 grid place-items-center bg-base-100/60 p-2">
         <span class="rounded-xl bg-base-content px-3 py-1 text-center text-xs text-base-100">{blocked}</span>
       </div>
     {:else}
-      <div class="absolute inset-x-0 bottom-0 flex justify-end bg-gradient-to-t from-black/60 to-transparent px-2 pt-6 pb-2 text-xs text-white">
-        {game.playTimeMs > 0 ? formatPlayTime(game.playTimeMs) : '未玩过'}
-      </div>
+      <span class="absolute top-2 left-2 rounded-full bg-base-100/90 px-2 py-0.5 text-xs font-medium tabular-nums">
+        {duration}
+      </span>
+      <span class="absolute right-2 bottom-2 rounded-full bg-base-100/90 px-2 py-0.5 text-xs tabular-nums">
+        {lastPlayed}
+      </span>
     {/if}
   </figure>
   <!--
     Text box: fixed H = 4.2rem, so cqh is definite and every card has the same total height.
-    A 2-line title already fills the box exactly: H/12 + 40 + 16 + H/12 = H (2.5rem + 1rem = 3.5rem
-    content, H = 3.5rem * 12/10). A 1-line title would leave a void under it, so its top gap is H/6
-    instead. Bottom gap stays H/12, left/right stay W/12. Font sizes and line heights are unchanged.
+    A 2-line title already fills the box exactly: H/12 + 40 + 16 + H/12 = H (title 2.5rem + the
+    1rem bottom row, H = 3.5rem * 12/10). A 1-line title would leave a void under it, so its top
+    gap is H/6 instead. Bottom gap stays H/12, left/right stay W/12. Font sizes and line heights are
+    unchanged. The bottom row holds developer (left) and play status (right).
   -->
   <div class="h-[4.2rem] [container-type:size]">
     <div class="flex size-full flex-col justify-between" style={`padding: ${titleGap} calc(100cqw / 12) calc(100cqh / 12);`}>
       <h2 bind:this={titleEl} class="line-clamp-2 text-sm leading-5 font-medium">{name}</h2>
-      <p class="text-xs text-base-content/65">{relativeTime(game.lastPlayedAt)}</p>
+      <div class="flex items-center justify-between gap-2">
+        <p class="min-w-0 truncate text-xs leading-4 text-base-content/65">{game.developer ?? ''}</p>
+        <span class="shrink-0 text-xs leading-4 text-base-content/65">{status}</span>
+      </div>
     </div>
   </div>
 {/snippet}

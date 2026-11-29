@@ -4,6 +4,12 @@ import type { ProbeEvidence, RuntimeAvailability, RuntimeId } from '@online-gal/
 export type SourceKind = 'directory' | 'files' | 'local';
 
 /**
+ * Progress a player has made in a game. Absent on older records; the library
+ * card then falls back to the accumulated play time.
+ */
+export type PlayStatus = 'unplayed' | 'playing' | 'completed';
+
+/**
  * Pointer to where a game's content lives.
  *
  * Only `idb` sources need no permission to reopen. `fs` sources store the
@@ -61,6 +67,10 @@ export interface GameRecord {
   readonly lastPlayedAt: number | null;
   /** Accumulated play time in milliseconds. */
   readonly playTimeMs: number;
+  /** How far the player has got, when known. */
+  readonly playStatus?: PlayStatus;
+  /** Developer or publisher shown on the card, when known. */
+  readonly developer?: string;
   readonly favorite: boolean;
   readonly tags: readonly string[];
 }
