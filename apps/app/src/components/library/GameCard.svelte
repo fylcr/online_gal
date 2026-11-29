@@ -32,15 +32,14 @@
     {/if}
   </figure>
   <!--
-    Text box: fixed 5:3 so its height H is definite (H = 0.6 W). Unit u = H/12 (cqh of this box).
-    Padding: top/bottom = u, left/right = W/12, so the first and last lines sit u from the box edges
-    and u from the sides is W/12. Line heights are counted in u: title <= 2 lines x 2.5u, time 2u,
-    in total <= 7u, never above 10u.
+    Text box: only the 1/12 spacing. Content is 2.5rem title + 1rem time = 3.5rem, so with top/bottom
+    padding of H/12 the box height is H = 3.5rem * 12/10 = 4.2rem (a definite height is needed for cqh).
+    Padding: top/bottom = H/12, left/right = W/12. Font sizes and line heights are unchanged.
   -->
-  <div class="aspect-[5/3] [container-type:size]">
-    <div class="flex size-full flex-col justify-between" style="--u: calc(100cqh / 12); padding: var(--u) calc(100cqw / 12);">
-      <h2 class="line-clamp-2 font-medium" style="font-size: calc(var(--u) * 1.5); line-height: calc(var(--u) * 2.5);">{name}</h2>
-      <p class="text-base-content/65" style="font-size: calc(var(--u) * 1.2); line-height: calc(var(--u) * 2);">{relativeTime(game.lastPlayedAt)}</p>
+  <div class="h-[4.2rem] [container-type:size]">
+    <div class="size-full" style="padding: calc(100cqh / 12) calc(100cqw / 12);">
+      <h2 class="line-clamp-2 h-10 text-sm leading-5 font-medium">{name}</h2>
+      <p class="text-xs text-base-content/65">{relativeTime(game.lastPlayedAt)}</p>
     </div>
   </div>
 {/snippet}
