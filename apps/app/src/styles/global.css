@@ -200,6 +200,11 @@
     bottom: calc(var(--site-footer-height) + var(--site-dock-gap));
     left: calc((100% + var(--site-safe-left) - var(--site-safe-right)) / 2);
   }
+
+  /* Portrait: content/breadcrumbs left edge on the footer text (W/12); right edge stays on the hamburger icon's right edge. Landscape keeps the navbar-title alignment. */
+  .site-content {
+    padding-inline: calc(100% / 12) var(--logo-left);
+  }
 }
 
 /* swup page transition: fade `#swup` out, swap, fade in. */
