@@ -126,7 +126,7 @@ try {
   // The empty library has a single page action in addition to the shell.
   const pageButtons = await page.evaluate(() => {
     const outside = (element) =>
-      !element.closest('[data-site-header]') && !element.closest('[data-dock]') && !element.closest('dialog');
+      !element.closest('[data-site-header], [data-site-footer], [data-dock], dialog');
     return [...document.querySelectorAll('button, .btn, [role="button"]')]
       .filter(outside)
       .filter((element) => element.getClientRects().length > 0)

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import Diagnostics from '../Diagnostics.svelte';
+  import { emitManagerDiagnostic } from '../../lib/manager-diagnostics';
   import { DirectoryPermissionError, getPlatform, pickGameDirectory, playBlockReason, startGame, type GameRecord, type Session } from '../../lib/platform';
 
   let canvas: HTMLCanvasElement;
@@ -37,8 +39,10 @@
     error = '';
     needsDirectory = false;
     status = '正在启动…';
+    emitManagerDiagnostic({ code: 'launch-requested' });
     const blocked = playBlockReason(game);
     if (blocked) {
+      emitManagerDiagnostic({ code: 'launch-failed' });
       error = blocked;
       return;
     }
@@ -52,6 +56,8 @@
       playing = true;
       void getPlatform().library.patch(game.id, { lastPlayedAt: Date.now() }).catch(console.error);
     } catch (cause) {
+      if (disposed) return;
+      emitManagerDiagnostic({ code: 'launch-failed' });
       needsDirectory = cause instanceof DirectoryPermissionError;
       error = needsDirectory ? '无法读取原游戏文件夹。请重新授权或重选游戏根目录。' : `启动失败：${String(cause)}`;
     }
@@ -118,6 +124,7 @@
   <header class="flex items-center justify-between gap-4 px-4 py-2">
     <a href="/" class="btn btn-sm" onclick={leave} aria-disabled={leaving}>返回游戏库</a>
     {#if record}<h1 class="truncate text-sm font-medium">{record.title || record.name}</h1>{/if}
+    <Diagnostics class="ml-auto shrink-0" />
   </header>
   <main class="relative isolate grid min-h-0 flex-1 place-items-center overflow-hidden bg-black text-white">
     <canvas bind:this={canvas} tabindex="0" aria-label="游戏画面" class="block max-h-full max-w-full object-contain" class:invisible={!playing}></canvas>

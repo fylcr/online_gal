@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
   import GameCard from './GameCard.svelte';
   import { FLOATING_MENU_CLASSES } from '../../lib/floating-menu';
+  import { emitManagerDiagnostic } from '../../lib/manager-diagnostics';
   import { getPlatform, pickGameDirectory, playBlockReason, type GameRecord } from '../../lib/platform';
 
   let games = $state<readonly GameRecord[] | null>(null);
@@ -62,7 +63,10 @@
       await reload();
       importDialog.close();
     } catch (error) {
-      if (!(error instanceof DOMException && error.name === 'AbortError')) importError = `导入失败：${String(error)}`;
+      if (!(error instanceof DOMException && error.name === 'AbortError')) {
+        emitManagerDiagnostic({ code: 'import-failed' });
+        importError = `导入失败：${String(error)}`;
+      }
     } finally {
       importing = false;
     }

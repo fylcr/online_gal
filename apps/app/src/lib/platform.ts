@@ -11,6 +11,7 @@ import { DEFAULT_SETTINGS, DirectoryPermissionError, launchSession, unsupportedR
 import type { AppSettings, GameRecord, SaveSlotRecord } from '@online-gal/core';
 import { configureKirikiriWasm } from '@online-gal/engine-core-kirikiroid2-web';
 import { configureArtemisCompat } from '@online-gal/engine-core-artemis-compat';
+import { emitManagerDiagnostic } from './manager-diagnostics';
 
 export type { AppSettings, GameRecord, SaveSlotRecord, BrowserSupport, Session };
 export { DirectoryPermissionError };
@@ -63,7 +64,10 @@ let platform: Platform | null = null;
 
 /** The shared platform instance, created on first use. */
 export function getPlatform(): Platform {
-  platform ??= new Platform();
+  if (!platform) {
+    platform = new Platform();
+    emitManagerDiagnostic({ code: 'manager-ready' });
+  }
   return platform;
 }
 

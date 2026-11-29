@@ -160,6 +160,7 @@ export function startSwup(): void {
   swup.hooks.on('visit:start', (visit) => {
     dismissSearch?.();
     dismissNavDropdown?.();
+    document.querySelector<HTMLDialogElement>('[data-page-diagnostics][open]')?.close();
     const pathname = new URL(visit.to.url, location.href).pathname;
     holdUnchangedHeading(pathname);
     // Move the highlight as soon as the visit starts, so it slides while the content fades.

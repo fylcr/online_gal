@@ -7,6 +7,7 @@
 import '../styles/global.css';
 import logo from '../assets/logo.webp';
 import Dock from '../components/Dock.astro';
+import Diagnostics from '../components/Diagnostics.svelte';
 import SiteSearch from '../components/SiteSearch.astro';
 import { FLOATING_MENU_CLASSES } from '../lib/floating-menu';
 import { matchesSection } from '../lib/section-nav';
@@ -156,8 +157,9 @@ const pathname = Astro.url.pathname;
           </main>
 
           <footer data-site-footer class="fixed inset-x-0 bottom-0 z-10 bg-base-100 pb-[var(--site-safe-bottom)]">
-            <div class="site-footer-text flex h-[var(--site-footer-row)] items-center border-t border-base-300 text-xs text-base-content/60">
-              GPL-3.0-or-later
+            <div class="site-footer-text flex h-[var(--site-footer-row)] items-center gap-2 border-t border-base-300 text-xs text-base-content/60">
+              <span>GPL-3.0-or-later</span>
+              <Diagnostics client:load compact />
             </div>
           </footer>
 
