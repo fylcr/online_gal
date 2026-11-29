@@ -141,9 +141,9 @@
   margin-left: var(--title-gap);
 }
 
-/* Content/breadcrumbs: left edge on the footer text (W/12), right edge on the hamburger icon's right edge (--logo-left from the right). */
+/* Content/breadcrumbs: left edge on the navbar title (logo-left + logo-w + title-gap), right edge on the hamburger icon's right edge (--logo-left from the right). */
 .site-content {
-  padding-inline: calc(100% / 12) var(--logo-left);
+  padding-inline: calc(var(--logo-left) + var(--logo-w) + var(--title-gap)) var(--logo-left);
 }
 
 /* Footer text: always 1/12 page width from each edge, desktop and mobile alike. */
