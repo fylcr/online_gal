@@ -5,9 +5,12 @@
  * `src/lib/swup.ts`), so leaving or entering it is always a full page load.
  */
 import '../styles/global.css';
-import { Image } from 'astro:assets';
 import logo from '../assets/logo.webp';
 import Dock from '../components/Dock.astro';
+import SiteSearch from '../components/SiteSearch.astro';
+import { FLOATING_MENU_CLASSES } from '../lib/floating-menu';
+import { matchesSection } from '../lib/section-nav';
+import { DEFAULT_SITE_THEME, THEME_STORAGE_KEY } from '../lib/site-theme';
 
 interface Crumb {
   label: string;
@@ -31,44 +34,86 @@ interface Props {
 
 const { title, bare = false, breadcrumbs } = Astro.props;
 const heading = Astro.props.heading ?? title;
+const pathname = Astro.url.pathname;
 ---
 
 <!doctype html>
-<html lang="zh-CN" data-theme="swiss">
+<html lang="zh-CN" class:list={[!bare && 'site-shell']}>
   <head>
     <meta charset="utf-8" />
+    {/* Apply a stored override before rendering so a reload does not flash the system theme. */}
+    <script is:inline define:vars={{ themeStorageKey: THEME_STORAGE_KEY }}>
+      try {
+        const theme = localStorage.getItem(themeStorageKey);
+        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+      } catch { /* daisyUI still follows the system theme if storage is unavailable. */ }
+    </script>
     {/* viewport-fit=cover makes env(safe-area-inset-*) report the notch / home bar (portrait dock). */}
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/webp" href={logo.src} />
     <title>{title} · online_gal</title>
   </head>
-  <body class="min-h-screen bg-base-100 font-sans text-base-content antialiased">
+  <body class="min-h-dvh bg-base-100 font-sans text-base-content antialiased">
     {
       bare ? (
         <slot />
       ) : (
-        <div class="flex min-h-screen flex-col">
+        <div class="flex min-h-dvh w-full flex-col">
           {/*
-            Desktop vs mobile is decided by aspect ratio, not width: `landscape:` (width > height)
-            is desktop, `portrait:` (height ≥ width) is mobile.
-            Landscape grid: outer margin 24px (px-6). Column 1 = logo / dock, 48px wide.
-            Gutter 48px. Column 2 starts at 120px (landscape:pl-30): page title, content, footer.
-            Portrait: single column at px-6; the dock floats at the bottom, so the page reserves
-            room below the footer (dock 48px + 24px offset + 24px gap + safe area).
+            Landscape aligns content to the title and places the dock at the side.
+            Portrait aligns content to the footer and reserves space for the bottom dock.
           */}
-          <header>
-            <div class="flex h-24 items-center justify-between px-6">
-              <div class="flex items-center">
-                <a href="/" class="flex shrink-0 items-center" aria-label="online_gal 首页">
-                  <Image src={logo} alt="" width={48} height={48} densities={[1, 2]} class="size-12" loading="eager" />
-                </a>
-                {/* Swup container: replaced on every visit, fades with the content. */}
-                <h1 id="page-title" class="transition-fade ml-6 text-3xl font-bold tracking-tight landscape:ml-12">
-                  {heading}
-                </h1>
+          <header data-site-header class="fixed inset-x-0 top-0 z-30 border-b border-base-300 bg-base-100 pt-[var(--site-safe-top)]">
+
+            <div class="site-inline flex h-[var(--site-header-row)] items-center">
+              <a href="/" class="site-logo flex shrink-0 items-center" aria-label="online_gal 首页">
+                {/* Serve the original asset without re-encoding it at icon size. */}
+                <img src={logo.src} alt="" width="48" height="48" class="size-10 sm:size-12" loading="eager" decoding="async" />
+              </a>
+              <h1 id="page-title" class="transition-fade site-title min-w-0 wrap-anywhere text-lg leading-tight font-bold sm:text-2xl">
+                {heading}
+              </h1>
+              <div class="site-actions contents" role="group" aria-label="操作">
+                <button type="button" data-site-search-trigger aria-label="搜索游戏" aria-haspopup="dialog" aria-controls="site-search" aria-keyshortcuts="Control+k Meta+k" class="btn btn-ghost btn-circle" title="搜索游戏">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                  </svg>
+                </button>
+                {/* daisyUI's navbar dropdown uses CSS focus and a focusable div trigger. */}
+                <div data-site-nav-dropdown class="dropdown dropdown-end">
+                  <div tabindex="0" role="button" data-site-nav-toggle class="btn btn-ghost btn-circle" aria-label="打开导航菜单" aria-controls="site-nav-menu" title="打开导航菜单">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="size-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+                    </svg>
+                  </div>
+                  <ul id="site-nav-menu" tabindex="-1" data-site-menu aria-label="导航菜单" class:list={[FLOATING_MENU_CLASSES, 'dropdown-content z-1 mt-4 w-39 max-h-[calc(100dvh_-_var(--site-header-height)_-_var(--site-safe-bottom)_-_1rem)] flex-nowrap overflow-y-auto overscroll-contain']}>
+                    <li>
+                      <button type="button" data-site-theme={DEFAULT_SITE_THEME.value} aria-label={`${DEFAULT_SITE_THEME.label}，切换主题`} class="gap-2">
+                        <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path data-site-theme-icon d={DEFAULT_SITE_THEME.icon} />
+                        </svg>
+                        <span data-site-theme-label aria-live="polite">{DEFAULT_SITE_THEME.label}</span>
+                      </button>
+                    </li>
+                    <li class="menu-disabled">
+                      <button type="button" disabled class="gap-2">
+                        <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M3 5h12m-6-2v2m3 0c0 5-4 9-8 11m2-8c1 3 3 5 6 7m1 6 4-9 4 9m-6.7-3h5.4" />
+                        </svg>
+                        <span>语言 <span class="ml-1 text-xs">待开放</span></span>
+                      </button>
+                    </li>
+                    <li data-site-import-entry hidden={!matchesSection('/', pathname)}>
+                      <button type="button" data-site-import-trigger aria-haspopup="dialog" aria-controls="game-import" class="gap-2">
+                        <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M12 5v14M5 12h14" />
+                        </svg>
+                        <span>添加游戏</span>
+                      </button>
+                    </li>
+                  </ul>
+                </div>
               </div>
-              {/* Right-side button group: empty for now, filled as features land. */}
-              <div class="flex items-center gap-2" role="group" aria-label="操作" />
             </div>
           </header>
 
@@ -78,9 +123,9 @@ const heading = Astro.props.heading ?? title;
             rendered (swup needs every container on both sides of a visit) and empty when the
             page has no breadcrumbs.
           */}
-          <div id="breadcrumbs" class="transition-fade px-6 text-sm landscape:pl-30">
+          <div id="breadcrumbs" class="site-content transition-fade pt-[var(--site-header-height)] text-sm">
             {breadcrumbs && (
-              <nav aria-label="面包屑">
+              <nav aria-label="面包屑" class="mt-6">
                 <ol class="flex flex-wrap items-center gap-x-2 text-base-content/40">
                   <li>
                     {breadcrumbs.trail.length === 0 ? (
@@ -106,15 +151,18 @@ const heading = Astro.props.heading ?? title;
 
           <Dock />
 
-          <main id="swup" class="transition-fade w-full flex-1 px-6 pt-6 pb-16 landscape:pl-30">
+          <main id="swup" class="site-content transition-fade w-full flex-1 pt-6 pb-[var(--site-content-end)]">
             <slot />
           </main>
 
-          <footer class="border-t border-base-300">
-            <div class="px-6 py-4 text-xs text-base-content/60 landscape:pl-30">
+          <footer data-site-footer class="fixed inset-x-0 bottom-0 z-10 bg-base-100 pb-[var(--site-safe-bottom)]">
+            <div class="site-footer-text flex h-[var(--site-footer-row)] items-center border-t border-base-300 text-xs text-base-content/60">
               GPL-3.0-or-later
             </div>
           </footer>
+
+          {/* Keep the search palette outside Swup containers so every shell page can open it. */}
+          <SiteSearch />
         </div>
       )
     }

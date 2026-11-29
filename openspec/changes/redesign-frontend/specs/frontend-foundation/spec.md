@@ -44,12 +44,12 @@ Alpha 的颜色、圆角、边框与深度 MUST 使用 daisyUI 内置 `light` / 
 
 ### Requirement: Navbar search and hamburger menu
 
-普通外壳 MUST 在导航栏右上角依次显示「搜索游戏」和汉堡菜单控制。控制必须有可访问名称、可见焦点和触控目标。菜单 MUST 提供现有站点导航，显示当前栏目，并与现有 dock 共存。
+普通外壳 MUST 在导航栏右上角依次显示「搜索游戏」和汉堡菜单控制。控制必须有可访问名称、可见焦点和触控目标。现有站点导航与当前栏目 MUST 保留在 dock 内；汉堡菜单提供主题等操作，不重复站点导航。
 
 #### Scenario: Open and dismiss the navigation menu
 - **WHEN** 用户通过键盘或触控打开汉堡菜单
-- **THEN** 用户可访问游戏库和设置链接，设置子页仍标记「设置」为当前栏目
-- **AND** 选择链接、按 Escape 或点击外部可以关闭菜单；用 Escape 关闭时焦点回到菜单按钮
+- **THEN** 用户可打开菜单中的主题操作；游戏库和设置链接通过 dock 访问，设置子页仍标记「设置」为当前栏目
+- **AND** 切页、按 Escape 或点击外部可以关闭菜单；用 Escape 关闭时焦点回到菜单按钮
 - **AND** swup 切页后不会保留过期菜单或重复绑定交互
 
 #### Scenario: Use the search control

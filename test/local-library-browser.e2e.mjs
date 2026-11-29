@@ -29,7 +29,7 @@ async function loadLibrary(page) {
 }
 
 async function openPicker(page, keyboard = false) {
-  const add = page.getByRole('button', { name: '添加游戏', exact: true });
+  const add = page.locator('[data-game-add]');
   if (keyboard) {
     await add.focus();
     await page.keyboard.press('Enter');
@@ -137,9 +137,9 @@ try {
   page.setDefaultTimeout(10_000);
   const set = (key, value) => page.evaluate(([k, v]) => sessionStorage.setItem(`test:${k}`, v), [key, value]);
   await loadLibrary(page);
-  await page.getByRole('heading', { name: '尚无游戏' }).waitFor();
+  await page.getByRole('heading', { name: '暂无游戏' }).waitFor();
   assert.equal(await page.evaluate(() => crossOriginIsolated), true);
-  const add = page.getByRole('button', { name: '添加游戏', exact: true });
+  const add = page.locator('[data-game-add]');
   const initial = await add.boundingBox();
   const cdp = await context.newCDPSession(page);
   await cdp.send('Emulation.setSafeAreaInsetsOverride', {
@@ -158,7 +158,7 @@ try {
   await add.waitFor({ state: 'detached' });
   await page.getByRole('link', { name: '游戏库', exact: true }).click();
   await add.waitFor();
-  await page.getByRole('heading', { name: '尚无游戏' }).waitFor();
+  await page.getByRole('heading', { name: '暂无游戏' }).waitFor();
 
   await page.evaluate(async ({ name, files }) => {
     const root = await navigator.storage.getDirectory();
@@ -189,7 +189,7 @@ try {
   await page.getByRole('button', { name: '本地文件夹' }).tap();
   await page.getByRole('alert').filter({ hasText: '导入失败' }).waitFor();
   await page.getByRole('button', { name: '关闭', exact: true }).click();
-  await page.getByRole('heading', { name: '尚无游戏' }).waitFor();
+  await page.getByRole('heading', { name: '暂无游戏' }).waitFor();
   await set('picker', 'select');
   await (await openPicker(page)).tap();
   await page.getByRole('status').filter({ hasText: /已添加.*识别为/ }).waitFor();
@@ -268,13 +268,14 @@ try {
   await card.click({ button: 'right' });
   await remove.click();
   const confirmation = page.getByRole('dialog', { name: '从游戏库删除' });
-  await confirmation.getByText(/Directory Alpha.*本站保存的该游戏存档会一并删除/).waitFor();
+  const warning = /Directory Alpha.*在本站的存档.*原始游戏文件不会被删除/;
+  await confirmation.getByText(warning).waitFor();
   await confirmation.getByRole('button', { name: '取消' }).click();
   assert.deepEqual(await saveAndRead(page, alphaId), { ...alphaSaves, paths: undefined });
   assert.deepEqual(await saveAndRead(page, betaId), { ...betaSaves, paths: undefined });
   await page.getByRole('button', { name: `游戏详情 ${alpha.name}` }).tap();
   await page.getByRole('dialog', { name: alpha.name }).getByRole('button', { name: '从游戏库删除' }).click();
-  await confirmation.getByText(/Directory Alpha.*本站保存的该游戏存档会一并删除/).waitFor();
+  await confirmation.getByText(warning).waitFor();
   await confirmation.getByRole('button', { name: '取消' }).click();
   await card.click({ button: 'right' });
   await remove.click();

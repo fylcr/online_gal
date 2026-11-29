@@ -1,56 +1,178 @@
 @import "tailwindcss";
 @plugin "daisyui" {
-  themes: false;
-}
-
-/*
- * Swiss / International Typographic Style theme: white ground, black type,
- * one signal red, no rounding, no shadow, hairline rules. Layout carries the
- * hierarchy, so components stay flat.
- */
-@plugin "daisyui/theme" {
-  name: "swiss";
-  default: true;
-  prefersdark: false;
-  color-scheme: light;
-
-  --color-base-100: #ffffff;
-  --color-base-200: #f2f2f2;
-  --color-base-300: #e0e0e0;
-  --color-base-content: #111111;
-  --color-primary: #e30613;
-  --color-primary-content: #ffffff;
-  --color-secondary: #111111;
-  --color-secondary-content: #ffffff;
-  --color-accent: #e30613;
-  --color-accent-content: #ffffff;
-  --color-neutral: #111111;
-  --color-neutral-content: #ffffff;
-  --color-info: #0057b8;
-  --color-info-content: #ffffff;
-  --color-success: #00843d;
-  --color-success-content: #ffffff;
-  --color-warning: #f2a900;
-  --color-warning-content: #111111;
-  --color-error: #e30613;
-  --color-error-content: #ffffff;
-
-  --radius-selector: 0rem;
-  --radius-field: 0rem;
-  --radius-box: 0rem;
-
-  --size-selector: 0.25rem;
-  --size-field: 0.25rem;
-
-  --border: 1px;
-
-  --depth: 0;
-  --noise: 0;
+  themes: light --default, dark --prefersdark;
 }
 
 @theme {
   --font-sans: 'Helvetica Neue', Helvetica, Arial, 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
   --font-mono: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+}
+
+.site-shell {
+  --site-safe-top: env(safe-area-inset-top);
+  --site-safe-right: env(safe-area-inset-right);
+  --site-safe-bottom: env(safe-area-inset-bottom);
+  --site-safe-left: env(safe-area-inset-left);
+  --site-header-row: 4.5rem;
+  --site-footer-row: 3rem;
+  --site-header-height: calc(var(--site-header-row) + var(--site-safe-top) + 1px);
+  --site-footer-height: calc(var(--site-footer-row) + var(--site-safe-bottom));
+  --site-dock-size: 3rem; /* p-1 (0.5rem) + icon 2.5rem */
+  --site-dock-gap: 0.5rem;
+  --site-controls-edge: var(--site-footer-height);
+  --site-add-size: 3.5rem;
+  --site-add-gap: 0.75rem;
+  --site-content-end: calc(var(--site-controls-edge) + 1rem);
+  scroll-padding-block: calc(var(--site-header-height) + 0.5rem) var(--site-content-end);
+}
+
+/* Reserve enough space to scroll the last library row above the fixed add button. */
+.site-shell:has(#swup [data-game-add]) {
+  --site-content-end: calc(var(--site-controls-edge) + var(--site-add-gap) + var(--site-add-size) + 1rem);
+}
+
+.site-add-game {
+  inset-inline-end: calc(1.5rem + var(--site-safe-right));
+  bottom: calc(var(--site-controls-edge) + var(--site-add-gap));
+}
+
+/*
+ * Navbar logo / title / footer alignment.
+ * Footer text sits F = 1/12 of the page width from each edge. The title wants
+ * to line up with the footer, and the logo wants its distance to the page edge
+ * to equal its distance to the title, i.e. centred in the margin at
+ * logo-left = (F - w)/2, both gaps = d = (F - w)/2. That "primary" layout is
+ * only usable while d > 2/3·w  <=>  F > 7/3·w. Otherwise the logo aligns to the
+ * footer and the title keeps a fixed 2/3·w gap:
+ *   F > 2w  -> logo right edge on F  (logo-left = F - w)
+ *   w<F≤2w  -> logo centre on F     (logo-left = F - w/2)
+ *   F ≤ w   -> logo left edge on F   (logo-left = F)
+ * w is 2.5rem below 640px and 3rem at/above it, so the regime thresholds
+ * (12w, 24w, 28w of page width) land at 480, 640, 1152 and 1344px.
+ */
+.site-shell {
+  --logo-w: 2.5rem; /* size-10 */
+  --logo-left: calc(100% / 12 + var(--site-safe-left)); /* F <= w: logo left edge on footer */
+  --title-gap: calc(2.5rem * 2 / 3);
+}
+
+.site-inline {
+  /*
+   * No horizontal padding here on purpose: the logo and the title take their
+   * offsets as margins so their percentages resolve against THIS box's width,
+   * which equals the viewport (the header is `inset-x-0` with no side padding).
+   * Padding here would shrink the base and the title would drift.
+   */
+  padding-inline: 0;
+}
+
+.site-logo {
+  margin-left: var(--logo-left);
+}
+
+/*
+ * The action group is `display: contents`, so the two buttons are direct flex items of
+ * `.site-inline` and the percentage inside `--logo-left` resolves against the viewport-wide
+ * header, the same base as the logo. Only the hamburger is positioned by its ICON (the 20px
+ * icon sits in 0.625rem of empty button on each side, --btn-pad); the two buttons stay
+ * adjacent, so the icon-to-icon gap is the two insets = 1.25rem, as before.
+ *   hamburger icon right edge -> page right edge = --logo-left
+ *   search icon -> hamburger icon            = 2 * --btn-pad
+ */
+.site-actions {
+  --btn-pad: 0.625rem; /* (btn-circle 2.5rem - size-5 1.25rem) / 2 */
+}
+
+/* Both buttons keep their 40px tap target; they must not shrink as flex items. */
+.site-actions > * {
+  flex: none;
+}
+
+.site-actions > :first-child {
+  margin-left: auto;
+}
+
+.site-actions > :last-child {
+  /* Hamburger icon right edge -> page right edge = --logo-left. */
+  margin-right: max(0px, calc(var(--logo-left) - var(--btn-pad)));
+}
+
+/* Align the panel to the icon and switch visibility immediately. The daisyUI
+   fade can stall in background tabs and leave the panel invisible or clickable. */
+.site-actions [data-site-menu] {
+  margin-inline-end: var(--btn-pad);
+  transition: none;
+  animation: none;
+}
+
+.site-title {
+  margin-left: var(--title-gap);
+}
+
+/* Content/breadcrumbs: left edge on the navbar title (logo-left + logo-w + title-gap), right edge on the hamburger icon's right edge (--logo-left from the right). */
+.site-content {
+  padding-inline: calc(var(--logo-left) + var(--logo-w) + var(--title-gap)) var(--logo-left);
+}
+
+/* Footer text: always 1/12 page width from each edge, desktop and mobile alike. */
+.site-footer-text {
+  padding-inline: calc(100% / 12);
+}
+
+.site-dock {
+  top: 50%;
+  /* Left edge flush with the navbar logo's left edge. */
+  left: var(--logo-left);
+}
+
+/* Boundaries use "greater than" (F > n·w), so the min-width is the threshold
+ * pixel plus one: 12w (=480) and 24w (=1152) and 28w (=1344). */
+@media (min-width: 481px) {
+  /* w < F <= 2w: logo centre on F */
+  .site-shell {
+    --logo-left: calc(100% / 12 + var(--site-safe-left) - var(--logo-w) / 2);
+  }
+}
+
+@media (min-width: 640px) {
+  .site-shell {
+    --site-header-row: 5rem;
+    --logo-w: 3rem; /* size-12 */
+    --title-gap: calc(3rem * 2 / 3);
+    --logo-left: calc(100% / 12 + var(--site-safe-left) - var(--logo-w) / 2);
+  }
+}
+
+@media (min-width: 1153px) {
+  /* F > 2w: logo right edge on F */
+  .site-shell {
+    --logo-left: calc(100% / 12 + var(--site-safe-left) - var(--logo-w));
+  }
+}
+
+@media (min-width: 1345px) {
+  /* primary: F >= 7/3·w, logo centred in the margin, title aligned with footer */
+  .site-shell {
+    --logo-left: calc((100% / 12 - var(--logo-w)) / 2 + var(--site-safe-left));
+    --title-gap: calc((100% / 12 - var(--logo-w)) / 2);
+  }
+}
+
+@media (orientation: portrait) {
+  .site-shell {
+    --site-controls-edge: calc(var(--site-footer-height) + var(--site-dock-gap) + var(--site-dock-size));
+  }
+
+  .site-dock {
+    top: auto;
+    bottom: calc(var(--site-footer-height) + var(--site-dock-gap));
+    left: calc((100% + var(--site-safe-left) - var(--site-safe-right)) / 2);
+  }
+
+  /* Portrait: content/breadcrumbs left edge on the footer text (W/12); right edge stays on the hamburger icon's right edge. Landscape keeps the navbar-title alignment. */
+  .site-content {
+    padding-inline: calc(100% / 12) var(--logo-left);
+  }
 }
 
 /* swup page transition: fade `#swup` out, swap, fade in. */

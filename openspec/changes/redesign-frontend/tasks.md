@@ -22,11 +22,14 @@
 - [ ] 3.3 重写引擎/支持说明页：静态说明用 `.astro`，可用性列表用一个小 Svelte 岛读取 `registry.list()`。验证：满足 `info-pages` 的 “Engine support page reflects the build”。
 
 - [ ] 3.4 【frontend】固定普通页面顶部导航栏与底部页脚。通过共享布局协调高度、safe-area、内容滚动留白、竖屏 dock 和「添加游戏」按钮，保留现有网格、面包屑和 `/play` 的 `bare` 模式。
-- [ ] 3.5 【frontend】在导航栏右端添加「搜索游戏」和汉堡菜单入口。汉堡菜单复用现有导航链接及当前栏目状态，并完成点击、触控、键盘、Escape、点击外部和 swup 切页的打开/关闭流程。
+- [ ] 3.5 【frontend】在导航栏右端添加「搜索游戏」和汉堡菜单入口。保留 dock 的导航链接与当前栏目状态，不在汉堡菜单重复展示；完成点击、触控、键盘、Escape、点击外部和 swup 切页的打开/关闭流程。
 - [ ] 3.6 【frontend】接通当前普通页的本地搜索弹窗：导航按钮及 Ctrl/⌘+K 聚焦输入，按名称、标题、标签及已有开发商字段筛选，支持键盘操作和关闭后焦点恢复。区分空库与无匹配，清空不改变游戏库记录。不得将搜索词发往网络或写入 URL。
 - [ ] 3.7 【frontend】在桌面横屏、窄屏竖屏和带安全区的浏览器条件验证首页、设置、设置子页与 `/play`。使用超出一屏的内容检查两栏不移动、首尾内容与键盘焦点不被遮挡，dock、添加按钮和菜单不重叠。覆盖菜单焦点、反复切页、普通页内打开搜索、结果导航、空库与无匹配。验证静态外壳不阻塞首屏、`astro check`、站点前端构建与 OpenSpec 严格校验；在本节记录浏览器、命令和结果。
 
-- [ ] 3.8 【frontend】按 Decision 19 收敛 `task/frontend-shell-358`（`83e6f59` 加后续候选），核对亮/暗/跟随系统、菜单和卡片浮层、卡片元数据与布局。保留已发布的右下角圆形添加按钮、现有站点导航、右键与详情删除、权限恢复及播放器行为；不能以菜单入口替代。证据写入本节和 `prepare-internal-alpha` 1.2，不以候选旧报告勾选。
+- [x] 3.8 【frontend】按 Decision 19 收敛 `task/frontend-shell-358`（`83e6f59` 加后续候选），核对亮/暗/跟随系统、菜单和卡片浮层、卡片元数据与布局。保留已发布的右下角圆形添加按钮、现有站点导航、右键与详情删除、权限恢复及播放器行为；不能以菜单入口替代。此项记录前端候选验收，不代表 Alpha 整站发布。
+
+  - Windows / Edge Chromium `158.0.4370.45`：`node test/frontend-shell-browser.e2e.mjs`、`node test/local-library-browser.e2e.mjs` 通过。合成夹具覆盖桌面与 320×640 触控、安全区、固定壳和末行焦点、菜单切页/主题恢复、本地搜索零网络、目录两种导入入口与同 ID 恢复、`/play` 独立外壳、删除取消/失败重试和另一条记录及源文件不受影响。
+  - `pnpm --filter @online-gal/app check`（23 文件，0 error/warning/hint）；使用固定 CF CLI 源及 `pnpm --filter '@online-gal/app^...' --if-present build` 构建依赖后，`pnpm --filter @online-gal/app build` 生成 14 个静态页面；`openspec validate redesign-frontend --strict` 通过。真实 ONS/KRKRSDL3 与隔离 Pages 另由 `prepare-internal-alpha` 验收。
 
 ## 4. 游戏库
 

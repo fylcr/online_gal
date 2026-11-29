@@ -1,0 +1,66 @@
+---
+const keyHint = 'kbd h-auto min-w-0 rounded-sm border-b border-base-300 bg-base-100 px-1.5 py-0.5 font-mono text-inherit';
+---
+
+<dialog id="site-search" aria-label="搜索游戏" class="modal modal-top justify-items-center transition-none open:bg-base-200/80 [--search-top:max(10dvh,calc(var(--site-safe-top)_+_0.5rem))]">
+  <div class="modal-box mt-(--search-top) ms-(--site-safe-left) me-(--site-safe-right) flex max-h-[min(60dvh,calc(100dvh_-_var(--search-top)_-_var(--site-safe-bottom)_-_1rem))] w-[calc(100%_-_2rem_-_var(--site-safe-left)_-_var(--site-safe-right))] max-w-2xl flex-col overflow-hidden rounded-box p-0 text-base-content shadow-xs ring-1 ring-base-content/10 transition-none">
+    <div class="flex shrink-0 items-center gap-3 px-4 py-3">
+      <svg class="size-4 shrink-0 text-base-content/65" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-4-4" />
+      </svg>
+      <input
+        type="text"
+        role="combobox"
+        aria-label="搜索本地游戏"
+        aria-autocomplete="list"
+        aria-expanded="false"
+        aria-controls="site-search-results"
+        placeholder="搜索游戏…"
+        autocomplete="off"
+        spellcheck="false"
+        class="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-base-content/60 sm:text-sm/[1.5]"
+        autofocus
+      />
+    </div>
+
+    <div class="min-h-0 flex-1 scroll-py-2 overflow-y-auto overscroll-contain rounded-b-lg border-y border-base-300 px-2 py-2" data-search-scroll>
+      <p class="wrap-anywhere px-4 py-8 text-center text-base-content/65 sm:px-8" data-search-message></p>
+      <div id="site-search-results" role="listbox" aria-label="搜索结果" hidden>
+        <div role="group" aria-labelledby="site-search-group">
+          <p id="site-search-group" class="mb-2 px-2 pt-1 text-xs font-semibold text-base-content/65">游戏库</p>
+          <div class="space-y-0.5" data-search-options></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex shrink-0 items-center justify-between gap-2 bg-base-200 px-4 py-3 text-xs text-base-content/65">
+      <p role="status" data-search-status></p>
+      <div class="flex items-center gap-4">
+        <span class="hidden items-center gap-1 sm:inline-flex"><kbd class={keyHint}>↑</kbd><kbd class={keyHint}>↓</kbd> 选择</span>
+        <span class="hidden items-center gap-1 sm:inline-flex"><kbd class={keyHint}>↵</kbd> 打开</span>
+        <span class="hidden items-center gap-1 sm:inline-flex"><kbd class={keyHint} data-search-modifier>Ctrl↵</kbd> 新标签页</span>
+        <form method="dialog">
+          <button class="inline-flex cursor-pointer items-center gap-1 rounded-sm hover:text-base-content" type="submit"><kbd class={keyHint} aria-hidden="true">esc</kbd> 关闭</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <form method="dialog" class="modal-backdrop">
+    <button type="submit" tabindex="-1" aria-label="点击遮罩关闭搜索"></button>
+  </form>
+
+  <template data-search-option>
+    <a role="option" tabindex="-1" class="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm aria-selected:bg-base-200 not-aria-disabled:cursor-pointer">
+      <svg class="size-4 shrink-0 text-base-content/65" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="2" y="6" width="20" height="12" rx="4" />
+        <path d="M6 12h4m-2-2v4m7-2h.01m3 0h.01" />
+      </svg>
+      <span class="min-w-0">
+        <span data-result-title class="block truncate"></span>
+        <span data-result-details class="block truncate text-base-content/65"></span>
+      </span>
+    </a>
+  </template>
+</dialog>
