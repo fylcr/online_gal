@@ -8,7 +8,7 @@
 
 ### Requirement: Alpha uses the normal public release chain
 
-本轮 MUST 标明 Alpha 并使用可追溯的 Alpha 先行版号。管理器 MUST 由正式 GitHub Actions 发布不可变制品，站点 MUST 通过正式 Pages 链路校验、装配和验签。MUST NOT 使用 Beta 版号、引入供 Alpha 专用的登录门槛或关闭现有验收门禁。Beta MUST 待 Alpha 稳定后再独立安排。
+本轮公开显示名和最终站点发布标签 MUST 使用 `v0.0.1alpha`。要求 SemVer 的站点构建字段 MUST 使用 `0.0.1-alpha`，并在同一发布清单映射显示名、源码 SHA 和各独立制品版本。管理器 MUST 由正式 GitHub Actions 发布不可变制品，站点 MUST 通过正式 Pages 链路校验、装配和验签。MUST NOT 使用 Beta 版号、引入供 Alpha 专用的登录门槛或关闭现有验收门禁。Beta MUST 待 Alpha 稳定后再独立安排。
 
 #### Scenario: Trace a live Alpha deployment
 
