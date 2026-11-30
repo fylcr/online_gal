@@ -39,6 +39,14 @@ export function registryEntry(registry: Registry, id: string, channel: ReleaseCh
   return entries && Object.hasOwn(entries, id) ? entries[id] : undefined;
 }
 
+export function defaultManagerChannel(registry: Registry, id: string): ReleaseChannel | undefined {
+  const stable = registryEntry(registry, id, 'stable');
+  if (stable !== undefined && !isPrerelease(stable.version)) return 'stable';
+  if (registryEntry(registry, id, 'beta') !== undefined) return 'beta';
+  if (registryEntry(registry, id, 'alpha') !== undefined) return 'alpha';
+  return undefined;
+}
+
 const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 

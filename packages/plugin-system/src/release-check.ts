@@ -5,7 +5,7 @@ import { hex, sha256, text } from './rekor.js';
 import { officialPackagePath, parseReleaseTrust, type ReleaseTrust } from './release-metadata.js';
 import { fetchTrustRecord, type DohObservation } from './trust-dns.js';
 
-import { PREVIEW_CHANNELS, isPrerelease, parseRegistry, type ReleaseChannel, type RegistryEntry } from './registry.js';
+import { PREVIEW_CHANNELS, defaultManagerChannel, parseRegistry, type ReleaseChannel, type RegistryEntry } from './registry.js';
 
 export type { ReleaseTrust } from './release-metadata.js';
 export type { DohObservation } from './trust-dns.js';
@@ -39,9 +39,8 @@ async function fetchOfficialPackages(origin: string, policy: TrustPolicy, fetche
   }
   const json = (bytes: ArrayBuffer): unknown => JSON.parse(text.decode(bytes));
   const registry = parseRegistry(json(await read('index.json')));
-  const manager = registry.plugins['online-gal.manager'];
-  if (!Object.hasOwn(registry.plugins, 'online-gal.manager') || manager === undefined || isPrerelease(manager.version)) {
-    throw new Error('the official registry does not contain a stable default manager');
+  if (defaultManagerChannel(registry, 'online-gal.manager') === undefined) {
+    throw new Error('the official registry does not contain an eligible default manager');
   }
   const entries: Array<[string, RegistryEntry, Exclude<ReleaseChannel, 'stable'>?]> = Object.entries(registry.plugins);
   for (const channel of PREVIEW_CHANNELS) {
@@ -61,7 +60,8 @@ async function fetchOfficialPackages(origin: string, policy: TrustPolicy, fetche
     const manifest = await read(`${path}${MANIFEST_FILE}`);
     if (hex(await sha256(manifest)) !== digest) throw new Error(`${id} manifest does not match its registry digest`);
     const pkg = parsePackage(json(manifest));
-    if (pkg.manifest.provenance !== 'official' || pkg.manifest.id !== id || pkg.manifest.version !== version) throw new Error(`${id} manifest does not match its registry identity`);
+    if (pkg.manifest.provenance !== 'official' || pkg.manifest.id !== id || pkg.manifest.version !== version ||
+        (id === 'online-gal.manager' && pkg.manifest.role !== 'manager')) throw new Error(`${id} manifest does not match its registry identity`);
     const bundle = await read(`${path}${BUNDLE_FILE}`);
     if (await officialPackagePath(id, envelope, manifest, bundle) !== path) {
       throw new Error(`${id} package bytes do not match its immutable directory`);

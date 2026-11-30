@@ -93,6 +93,7 @@ async function bundleKernel(version, githubRaw, signing) {
       // Compared instead of localhost by the site-admin check (openspec cf-account-admin design.md A6).
       __SITE_HOST__: JSON.stringify(process.env.SITE_HOST || 'onlinegal.de5.net'),
       __ATTESTATION_HOST__: JSON.stringify(signing.trust?.host ?? null),
+      __ALLOW_LOCAL_UNSIGNED_PREVIEWS__: JSON.stringify(signing.mode === 'unsigned' && process.env.CF_PAGES !== '1'),
     },
     logLevel: 'warning',
   });
@@ -167,6 +168,20 @@ async function publishOfficial({ pkg: { manifest }, bytes, envelope, digest, fil
   ];
 }
 
+async function publishLockedManager(manager, staging, out, signing) {
+  const files = [];
+  for (const item of manager.package.files) {
+    const abs = join(staging, item.path);
+    await mkdir(dirname(abs), { recursive: true });
+    await writeFile(abs, manager.entries.get(item.path));
+    files.push({ ...item, abs });
+  }
+  const envelope = signing.token
+    ? Buffer.from(JSON.stringify({ ...manager.envelope, bundle: BUNDLE_FILE }, null, 1) + '\n')
+    : manager.entries.get(PACKAGE_FILE);
+  return publishOfficial({ pkg: manager.package, bytes: manager.manifestBytes, digest: manager.manifestSha256, envelope, files }, out, signing);
+}
+
 async function packAlpha(lockPath, out, signing) {
   const lock = await readJson(lockPath);
   const manifestHash = /^[a-f0-9]{64}$/;
@@ -191,22 +206,32 @@ async function packAlpha(lockPath, out, signing) {
   assertAlphaFiles(manager.package.files, lock.engines);
   const staging = await mkdtemp(join(out, 'registry', '.alpha-'));
   try {
-    const files = [];
-    for (const item of manager.package.files) {
-      const abs = join(staging, 'manager', item.path);
-      await mkdir(dirname(abs), { recursive: true });
-      await writeFile(abs, manager.entries.get(item.path));
-      files.push({ ...item, abs });
-    }
     const diagnostics = await stageDiagnosticsArtifact(diagnosticsArchive, join(staging, 'diagnostics'), signing.token ? BUNDLE_FILE : undefined);
     if (diagnostics.digest !== lock.diagnostics.manifestSha256) throw new Error('the Alpha diagnostics manifest does not match the lock');
-    const envelope = signing.token
-      ? Buffer.from(`${JSON.stringify({ ...manager.envelope, bundle: BUNDLE_FILE }, null, 1)}\n`)
-      : manager.entries.get(PACKAGE_FILE);
     return { label: ALPHA_DISPLAY, plugins: Object.fromEntries([
-      await publishOfficial({ pkg: manager.package, bytes: manager.manifestBytes, digest: manager.manifestSha256, envelope, files }, out, signing),
+      await publishLockedManager(manager, join(staging, 'manager'), out, signing),
       await publishOfficial(diagnostics, out, signing),
     ]) };
+  } finally {
+    await rm(staging, { recursive: true, force: true });
+  }
+}
+
+async function packBeta(lockPath, out, signing) {
+  const lock = await readJson(lockPath);
+  const version = /^\d+\.\d+\.\d+-beta(?:\.[0-9A-Za-z-]+)*(?:\+[0-9A-Za-z.-]+)?$/;
+  if (!version.test(lock?.version ?? '') || !/^[0-9a-f]{64}$/.test(lock.manifestSha256 ?? '') ||
+      lock.releaseTag !== 'manager-v' + lock.version.split('+', 1)[0]) {
+    throw new Error('invalid Beta channel lock');
+  }
+  const archive = await fetchManagerArtifact({ lockPath, token: process.env.ONLINE_GAL_MANAGER_GITHUB_TOKEN });
+  const manager = inspectManagerArtifact(archive);
+  if (manager.manifestSha256 !== lock.manifestSha256 || manager.package.manifest.version !== lock.version) {
+    throw new Error('the Beta manager manifest does not match the lock');
+  }
+  const staging = await mkdtemp(join(out, 'registry', '.beta-'));
+  try {
+    return { label: 'v' + lock.version.split('+', 1)[0], plugins: Object.fromEntries([await publishLockedManager(manager, staging, out, signing)]) };
   } finally {
     await rm(staging, { recursive: true, force: true });
   }
@@ -273,6 +298,10 @@ const REGISTER_SCRIPT = `<script>(() => {
   else addEventListener('load', loaded, { once: true });
 })();</script>`;
 
+// A prerelease-only site has no executable manager at the static root. Reload on the
+// first controller claim so the installed, verified manager can answer the original URL.
+const bootstrapPage = (link, label) => `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>插件系统</title><h1>插件系统</h1><p>正在启动插件系统。未能启动时，请先<a href="${link}">${label}</a>再试。</p><script>navigator.serviceWorker?.addEventListener('controllerchange',()=>location.reload(),{once:true});</script>${REGISTER_SCRIPT}</html>`;
+
 /** Names the site root keeps for itself; the manager build must not use them. */
 const RESERVED = new Set(['registry', '__kernel', '__plugins', '__ca', '__cf', 'sw.js', 'sw.js.map', '_headers', '_routes.json']);
 
@@ -321,8 +350,16 @@ async function main() {
   const out = resolve(args.out ?? join(repoRoot, 'dist/site'));
   const signing = siteSigning(process.env);
   const alphaLock = args['alpha-lock'] ?? process.env.ONLINE_GAL_ALPHA_LOCK;
-  if (alphaLock && process.env.CF_PAGES === '1' && signing.mode !== 'required') {
-    throw new Error('publishing the Alpha channel on Pages requires signed official packages');
+  const betaLock = args['beta-lock'] ?? process.env.ONLINE_GAL_BETA_LOCK;
+  const stableOverride = args['publish-stable'] ?? process.env.ONLINE_GAL_PUBLISH_STABLE;
+  if (stableOverride !== undefined && stableOverride !== '0' && stableOverride !== '1') {
+    throw new Error('ONLINE_GAL_PUBLISH_STABLE must be 0, 1, or unset');
+  }
+  const hasPreview = Boolean(alphaLock || betaLock);
+  const publishStable = stableOverride === '1' || (stableOverride === undefined && !hasPreview);
+  if (!publishStable && !hasPreview) throw new Error('cannot build a site without any published manager');
+  if (hasPreview && process.env.CF_PAGES === '1' && signing.mode !== 'required') {
+    throw new Error('publishing prerelease channels on Pages requires signed official packages');
   }
   await rm(out, { recursive: true, force: true });
   await mkdir(join(out, 'registry'), { recursive: true });
@@ -336,10 +373,13 @@ async function main() {
     unsigned: '未启用 ONLINE_GAL_CA_BUILD_TOKEN 签名，官方包未签名',
   };
   console.log(`[plugin-system] ${log[signing.mode]}`);
-  const plugins = Object.fromEntries(await Promise.all(OFFICIAL.map((entry) => packOfficial(entry, args, out, signing))));
-  if (plugins[DEFAULT_MANAGER] === undefined) throw new Error(`the default manager ${DEFAULT_MANAGER} was not built`);
-  const channels = alphaLock ? { alpha: await packAlpha(resolve(repoRoot, alphaLock), out, signing) } : undefined;
-  const registry = parseRegistry({ format: 1, plugins, channels });
+  const plugins = Object.fromEntries(await Promise.all(OFFICIAL.filter((entry) => publishStable || !entry.root)
+    .map((entry) => packOfficial(entry, args, out, signing))));
+  if (publishStable && plugins[DEFAULT_MANAGER] === undefined) throw new Error('the stable manager was not built');
+  const channels = {};
+  if (alphaLock) channels.alpha = await packAlpha(resolve(repoRoot, alphaLock), out, signing);
+  if (betaLock) channels.beta = await packBeta(resolve(repoRoot, betaLock), out, signing);
+  const registry = parseRegistry({ format: 1, plugins, ...(hasPreview ? { channels } : {}) });
   await writeFile(join(out, 'registry/index.json'), `${JSON.stringify(registry, null, 1)}\n`);
 
   // The version is stamped into the bundle, so hash a provisional build first.
@@ -352,11 +392,15 @@ async function main() {
   await writeFile(join(out, 'sw.js'), kernel.js);
   console.log(`  kernel ${kernelVersion}: sw.js ${(kernel.js.byteLength / 1024).toFixed(1)} KiB`);
 
-  const root = OFFICIAL.find((entry) => entry.root);
-  if (root === undefined || (await readJson(root.manifest)).id !== DEFAULT_MANAGER) throw new Error(`the site root must serve ${DEFAULT_MANAGER}`);
-  await copyManagerToRoot(root.dir(args), out);
+  if (publishStable) {
+    const root = OFFICIAL.find((entry) => entry.root);
+    if (root === undefined || (await readJson(root.manifest)).id !== DEFAULT_MANAGER) throw new Error('the site root must serve the stable manager');
+    await copyManagerToRoot(root.dir(args), out);
+  } else {
+    await writeFile(join(out, 'index.html'), bootstrapPage('/__kernel/', '打开插件系统'));
+  }
   await mkdir(join(out, '__kernel'), { recursive: true });
-  await writeFile(join(out, '__kernel/index.html'), `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>插件系统</title><h1>插件系统</h1><p>正在启动插件系统。未能启动时，请先<a href="/">回到首页</a>再试。</p><script>navigator.serviceWorker?.addEventListener('controllerchange',()=>location.reload(),{once:true});</script>${REGISTER_SCRIPT}</html>`);
+  await writeFile(join(out, '__kernel/index.html'), bootstrapPage('/', '回到首页'));
   await writeFile(join(out, '_headers'), HEADERS);
   // Send only the registered Function prefixes to Pages Functions, not static assets.
   await writeFile(join(out, '_routes.json'), `${JSON.stringify({ version: 1, include: ['/__ca/*', '/__cf/*'], exclude: [] }, null, 1)}\n`);

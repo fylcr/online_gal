@@ -1,9 +1,12 @@
 ## 1. Implementation
 
-- [x] 1.1 在主站稳定构建上接入独立官方频道、插件系统入口和安全更新策略。
-- [x] 1.2 从 GitHub Actions 锁定 Alpha 管理器、日志和引擎，装配不改变静态根页。
-- [ ] 1.3 验证频道切换、自动更新、坏锁失败与浏览器行为，记录 Actions / Pages 证据。
+- [x] 1.1 支持自动频道优先级（正式 > Beta > Alpha）、手动固定及恢复默认，覆盖更新和惰性恢复。
+- [x] 1.2 锁定 Alpha 管理器、日志和引擎，支持独立 Beta 锁与正式发布日期控制；预发布根页由内核验签引导。
+- [ ] 1.3 验证默认频道、切换、更新、坏锁失败，记录 Actions 与主站浏览器证据。
+  - 本地 17 项频道与签名测试通过；用冻结归档成功装配 Alpha-only 注册表。Beta 用测试夹具覆盖，未发布 Beta。
+  - BSK 在 `https://onlinegal.de5.net/__kernel/` 确认线上仍是旧内核，没有官方频道选择；这只是部署前基线，不是新版验收。
 
 ## 2. Production
 
-- [ ] 2.1 完成原 Alpha 验收、管理员签名与站点初始化门禁；仅在通过后才在主站 Pages 配置 `ONLINE_GAL_ALPHA_LOCK=packages/plugin-system/alpha-channel.lock.json` 并部署。确认首访正式版、手动选 Alpha、手动切回正式版，并保留上一部署；不创建 Beta。
+- [ ] 2.1 完成原 Alpha 验收、管理员签名和站点初始化门禁。通过后仅在主站 Pages 配置 `ONLINE_GAL_ALPHA_LOCK=packages/plugin-system/alpha-channel.lock.json`，保留上一部署；用 BSK 在 `onlinegal.de5.net` 验证首访 Alpha 和插件系统。不要创建 Beta 或正式版。
+  - 主站当前无生产 CA 私钥、构建 token 或信任承诺。保留现行部署；未开放 Alpha。ONS 实机测试等用户选定测试游戏后继续；ONS 候选的 Worker 交付问题和真实 ONS/KRKRSDL3 存读档验收都尚未关闭。
