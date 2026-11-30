@@ -34,6 +34,17 @@ function adapter(file) {
   return readFileSync(new URL(file, import.meta.url), 'utf8');
 }
 
+// On a Linux host, CMake can define LINUX before project() selects the
+// Emscripten target. Do not let the native triplet shadow the browser triplet.
+const topLevelCmake = 'CMakeLists.txt';
+write(topLevelCmake, replaceOnce(original(topLevelCmake), `elseif(LINUX)
+    set(VCPKG_TARGET_TRIPLET "x64-linux-release")
+elseif(EMSCRIPTEN)
+    set(VCPKG_TARGET_TRIPLET "wasm32-emscripten")`, `elseif(EMSCRIPTEN)
+    set(VCPKG_TARGET_TRIPLET "wasm32-emscripten")
+elseif(LINUX)
+    set(VCPKG_TARGET_TRIPLET "x64-linux-release")`));
+
 const bridge = adapter('./file-io.inc');
 const native = original(fileIo);
 const bridgeStart = native.indexOf('EM_ASYNC_JS(uint32_t, wasmFileGetSize');

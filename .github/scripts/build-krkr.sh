@@ -38,10 +38,8 @@ if [[ -n "${VCPKG_BINARY_CACHE:-}" ]]; then
 fi
 
 node "$root/ports/krkr/krkrsdl3/patch-web.mjs" "$source_dir"
-# Upstream checks LINUX before EMSCRIPTEN. Newer CMake defines LINUX on the
-# runner before project(), so explicitly disable that native configuration.
 cmake -S "$source_dir" -B "$build_dir" -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release -DLINUX=OFF -DEMSCRIPTEN=ON \
+  -DCMAKE_BUILD_TYPE=Release -DEMSCRIPTEN=ON \
   -DVCPKG_CHAINLOAD_TOOLCHAIN_FILE="$EMSCRIPTEN_ROOT/cmake/Modules/Platform/Emscripten.cmake" \
   -DUSE_FFMPEG=OFF -DUSE_RENDER_VK=OFF -DENABLE_AUTOTEST=OFF
 cmake --build "$build_dir" --parallel "${KRKR_BUILD_JOBS:-$(nproc)}"
