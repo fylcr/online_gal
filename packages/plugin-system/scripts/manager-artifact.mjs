@@ -220,24 +220,37 @@ export async function fetchManagerArtifact({ archivePath, archiveSha256, lockPat
   };
   try {
     const request = (url, options) => fetcher(url, { signal: AbortSignal.timeout(120_000), ...options });
-    const releaseResponse = await request(`${api}/releases/tags/${encodeURIComponent(lock.releaseTag)}`, { headers, redirect: 'error' });
-    if (!releaseResponse.ok) throw new Error(`release ${lock.releaseTag} returned HTTP ${releaseResponse.status}`);
-    const release = await releaseResponse.json();
-    const asset = release.assets?.find((candidate) => candidate?.name === lock.asset);
-    if (release.draft || release.tag_name !== lock.releaseTag || !Number.isSafeInteger(asset?.id) || asset.id <= 0) {
-      throw new Error(`published release ${lock.releaseTag} has no ${lock.asset} asset`);
-    }
-    const download = await request(`${api}/releases/assets/${asset.id}`, {
-      headers: { ...headers, accept: 'application/octet-stream' }, redirect: 'manual',
-    });
-    let response = download;
-    if ([301, 302, 303, 307, 308].includes(download.status)) {
-      const location = new URL(download.headers.get('location'));
+    async function followAsset(response) {
+      if (![301, 302, 303, 307, 308].includes(response.status)) return response;
+      const location = new URL(response.headers.get('location'));
       if (location.protocol !== 'https:' || location.username || location.password || location.port ||
           !['release-assets.githubusercontent.com', 'objects.githubusercontent.com'].includes(location.hostname)) {
         throw new Error('GitHub asset redirect is outside the allowed download hosts');
       }
-      response = await request(location, { redirect: 'error' });
+      return request(location, { redirect: 'error' });
+    }
+    async function downloadFromApi() {
+      const releaseResponse = await request(`${api}/releases/tags/${encodeURIComponent(lock.releaseTag)}`, { headers, redirect: 'error' });
+      if (!releaseResponse.ok) {
+        if (!token && [403, 429].includes(releaseResponse.status)) return releaseResponse;
+        throw new Error(`release ${lock.releaseTag} returned HTTP ${releaseResponse.status}`);
+      }
+      const release = await releaseResponse.json();
+      const asset = release.assets?.find((candidate) => candidate?.name === lock.asset);
+      if (release.draft || release.tag_name !== lock.releaseTag || !Number.isSafeInteger(asset?.id) || asset.id <= 0) {
+        throw new Error(`published release ${lock.releaseTag} has no ${lock.asset} asset`);
+      }
+      return followAsset(await request(`${api}/releases/assets/${asset.id}`, {
+        headers: { ...headers, accept: 'application/octet-stream' }, redirect: 'manual',
+      }));
+    }
+    let response = await downloadFromApi();
+    // Shared runners can exhaust the anonymous API quota or receive an expired asset redirect.
+    // The public URL comes from the same validated lock and must match the same SHA-256.
+    if (!token && [403, 429].includes(response.status)) {
+      await response.body?.cancel();
+      const publicUrl = `https://github.com/${lock.repository}/releases/download/${encodeURIComponent(lock.releaseTag)}/${encodeURIComponent(lock.asset)}`;
+      response = await followAsset(await request(publicUrl, { redirect: 'manual', cache: 'no-store' }));
     }
     if (!response.ok) throw new Error(`asset ${lock.asset} returned HTTP ${response.status}`);
     const bytes = asBuffer(await response.arrayBuffer());

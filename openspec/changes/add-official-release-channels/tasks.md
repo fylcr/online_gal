@@ -1,0 +1,13 @@
+## 1. Implementation
+
+- [x] 1.1 支持自动频道优先级（正式 > Beta > Alpha）、手动固定及恢复默认，覆盖更新和惰性恢复。
+- [x] 1.2 锁定 Alpha 管理器、日志和引擎，支持独立 Beta 锁与正式发布日期控制；预发布根页由内核验签引导。
+- [ ] 1.3 验证默认频道、切换、更新、坏锁失败，记录 Actions 与主站浏览器证据。
+  - 本地 17 项频道与签名测试通过；用冻结归档成功装配 Alpha-only 注册表。Beta 用测试夹具覆盖，未发布 Beta。
+  - BSK 在 `https://onlinegal.de5.net/__kernel/` 确认线上仍是旧内核，没有官方频道选择；这只是部署前基线，不是新版验收。
+
+## 2. Production
+
+- [ ] 2.1 完成原 Alpha 验收、管理员签名和站点初始化门禁。通过后仅在主站 Pages 配置 `ONLINE_GAL_ALPHA_LOCK=packages/plugin-system/alpha-channel.lock.json`，保留上一部署；用 BSK 在 `onlinegal.de5.net` 验证首访 Alpha 和插件系统。不要创建 Beta 或正式版。
+  - 主站仍未开放 Alpha，生产签名和主域验收保持待完成。
+  - ONS：修复 Alpha 归档遗漏 Worker、本地大文件读取和画布尺寸问题，锁更新到 `manager-v0.0.1-alpha-r2`（源码 `a9d20e214511c32269894bbb3482b3de65e65c60`，[Actions 发布](https://github.com/fylcr/online_gal/actions/runs/46362517969)）。BSK 在本地装配候选中从游戏库启动用户提供的 ONS 游戏，看到可辨认的标题及菜单。按调整后的门槛没有要求存读档；此结果不是主站验收。

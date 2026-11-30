@@ -120,7 +120,9 @@ async function main() {
     }
   }
   if (phase === 'site') {
-    const script = process.env.ONLINE_GAL_MANAGER_LOCK || process.env.ONLINE_GAL_MANAGER_ARCHIVE
+    const prereleaseOnly = (process.env.ONLINE_GAL_ALPHA_LOCK || process.env.ONLINE_GAL_BETA_LOCK) &&
+      process.env.ONLINE_GAL_PUBLISH_STABLE !== '1';
+    const script = prereleaseOnly || process.env.ONLINE_GAL_MANAGER_LOCK || process.env.ONLINE_GAL_MANAGER_ARCHIVE
       ? 'build:site:artifact'
       : 'build:site';
     const args = ['run', script];

@@ -17,6 +17,7 @@ declare const __GITHUB_RAW__: string;
 /** The site's public host (cf-account-admin design.md A6); `SITE_HOST` at build time. */
 declare const __SITE_HOST__: string;
 declare const __ATTESTATION_HOST__: string | null;
+declare const __ALLOW_LOCAL_UNSIGNED_PREVIEWS__: boolean;
 
 // The package compiles against the DOM lib; these are the few worker-only
 // shapes this file needs.
@@ -70,6 +71,7 @@ const kernel = new Kernel({
   vault: new IndexedDbVaultStore(self.indexedDB),
   clientUrl: async (id) => (await self.clients.get(id))?.url,
   siteHost: __SITE_HOST__,
+  allowUnsignedPreviews: __ALLOW_LOCAL_UNSIGNED_PREVIEWS__ && ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(self.location.origin).hostname),
   ...(__ATTESTATION_HOST__ ? {
     fetchTrustRecord: () => fetchTrustRecord(__ATTESTATION_HOST__, { fetch: (url, init) => self.fetch(url, init) }),
   } : {}),

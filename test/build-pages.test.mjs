@@ -94,6 +94,9 @@ for (const [label, settings, expected] of [
   ['source', {}, 'build:site'],
   ['token only', { ONLINE_GAL_MANAGER_GITHUB_TOKEN: 'fixture-only' }, 'build:site'],
   ['lock', { ONLINE_GAL_MANAGER_LOCK: 'isolated-lock.json' }, 'build:site:artifact'],
+  ['Alpha only', { ONLINE_GAL_ALPHA_LOCK: 'alpha-lock.json' }, 'build:site:artifact'],
+  ['Beta only', { ONLINE_GAL_BETA_LOCK: 'beta-lock.json' }, 'build:site:artifact'],
+  ['stable with Alpha', { ONLINE_GAL_ALPHA_LOCK: 'alpha-lock.json', ONLINE_GAL_PUBLISH_STABLE: '1' }, 'build:site'],
   ['archive', { ONLINE_GAL_MANAGER_ARCHIVE: 'manager.zip' }, 'build:site:artifact'],
 ]) {
   test(`${label} site preserves Function routes and emits the S13 deployment identity`, (t) => {

@@ -25,6 +25,8 @@
 
 Alpha MUST 仅打包和注册 ONScripter Yuri WASM 与 KRKRSDL3 WASM。其他引擎和解释器 MUST NOT 作为可启动项或运行资产发出。已有游戏记录 MUST 保持，已识别但未随包提供的游戏 MUST 显示不可用原因，MUST NOT 尝试下载或启动被排除的引擎。
 
+本轮每个引擎 MUST 从装配后的 Alpha 游戏库启动真实游戏并显示可辨认的标题、菜单或剧情画面。仅引擎初始化或独立引擎测试页出画面不算通过。本轮不要求存读档、重开或后续游玩；测试素材 MUST NOT 随制品发布或上传。
+
 #### Scenario: Inspect the registry and start each shipped runtime
 
 - **WHEN** 从待上线的 Alpha 制品启动浏览器并检查可用引擎、请求和发布文件

@@ -70,6 +70,17 @@
 - **THEN** 该报告被记录为未解决信号，MUST NOT 被推断为某个具体根因
 - **AND** 诊断结论必须来自可复现的测量
 
+### Requirement: Temporary test files are cleaned after use
+
+测试 MUST 将一次性产物放在 `.test/` 的独立任务目录。每轮结束后 MUST 先记录必要证据，再及时清理本任务生成且不再需要的临时产物。清理 MUST 核对路径和归属，不得波及用户提供的游戏、共享夹具或其他任务工作区。
+
+#### Scenario: The test finishes or is abandoned
+
+- **WHEN** 一轮测试结束、失败或取消
+- **THEN** 及时移除该轮不再需要的临时产物和工作树
+- **AND** 在对应 change 的 tasks.md 写明保留的复现输入、证据和原因
+- **AND** 未经用户明确允许，MUST NOT 删除 `.test/test-game/`、`.test/test-games/` 或其中任何内容
+
 ### Requirement: Uncovered surfaces stay listed
 
 测试文档 MUST 维护"未覆盖/未运行"清单，包含被授权范围排除的面向，例如发布产物生成、C++ 原生探测、IndexedDB 配额与跨标签行为、大 archive 峰值内存、权限与插件。
