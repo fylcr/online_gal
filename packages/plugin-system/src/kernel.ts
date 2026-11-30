@@ -1392,10 +1392,10 @@ export function kernelPage(version: string): string {
 <h1>插件系统</h1><small>内核 ${escapeHtml(version)}</small>
 <p id="out" class="muted">读取中…</p><ul id="list"></ul>
 <section aria-labelledby="channels-heading"><h2 id="channels-heading">官方版本</h2>
-<p>默认使用正式频道。Alpha / Beta 仅手动切换和更新，不会随正式更新安装。切换前请先保存并退出正在运行的游戏。</p>
+<p>默认使用正式频道。Alpha / Beta 仅手动切换和更新，不会随正式更新安装。切换前请先保存并退出正在运行的游戏。打开管理器时会保留本页，方便随时切回正式频道。</p>
 <p id="channels-status" role="status" class="muted"></p>
 <div id="channels"><button data-act="manager">切换到正式频道</button></div></section>
-<p><button data-act="update">检查正式更新</button><a href="/">打开管理器</a></p>
+<p><button data-act="update">检查正式更新</button><a href="/" target="_blank" rel="noopener">在新标签页打开管理器</a></p>
 <p><input id="src" placeholder="github:owner/repo@tag"><button data-act="install">安装</button></p>
 <p><button data-act="reset">清除全部插件并重置</button></p>
 <p id="err" class="err"></p></main>
@@ -1409,7 +1409,7 @@ if(p.role==='manager'&&!p.active){const b=document.createElement('button');b.tex
 if(!p.active){const b=document.createElement('button');b.textContent='卸载';b.onclick=()=>run(()=>call('uninstall',{id:p.id}));li.append(b);}list.append(li);}}
 async function run(task){$('err').textContent='';for(const b of document.querySelectorAll('button'))b.disabled=true;try{await task();await refresh();}catch(e){$('err').textContent=String(e.message??e);}finally{for(const b of document.querySelectorAll('button'))b.disabled=false;}}
 document.addEventListener('click',(e)=>{const act=e.target.dataset?.act;if(!act)return;
-if(act==='manager')run(async()=>{const s=await call('state');await call('install',{source:'official:'+s.defaultManager,channel:e.target.dataset.channel??'stable',activate:true});$('channels-status').textContent='已切换。请打开管理器以使用所选版本。';});
+if(act==='manager')run(async()=>{const s=await call('state');await call('install',{source:'official:'+s.defaultManager,channel:e.target.dataset.channel??'stable',activate:true});$('channels-status').textContent='已切换。请在新标签页打开管理器以使用所选版本。';});
 if(act==='update')run(async()=>{const r=await call('update',{});$('channels-status').textContent='已更新：'+(r.updated.join(', ')||'无')+(r.failed.length?'；更新失败：'+r.failed.map(x=>x.id).join(', '):'');});
 if(act==='install')run(()=>call('install',{source:$('src').value.trim()}));
 if(act==='reset'&&confirm('删除所有已安装的插件并注销插件系统？'))run(async()=>{await call('reset',{});const reg=await navigator.serviceWorker.getRegistration();await reg?.unregister();location.href='/';});});

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -143,6 +143,7 @@ test('channel API and registry validate external input; chooser labels use text 
   assert.throws(() => parseRegistry(registry), { code: 'registry-invalid' });
   assert.match(kernelPage('test'), /textContent='选择 '/);
   assert.match(kernelPage('test'), /检查正式更新/);
+  assert.ok(kernelPage('test').includes('<a href="/" target="_blank" rel="noopener">在新标签页打开管理器</a>'));
 });
 
 test('anonymous Release download can recover from a forbidden API asset without weakening the lock', async (t) => {
@@ -175,6 +176,21 @@ test('anonymous Release download can recover from a forbidden API asset without 
     await assert.rejects(fetchManagerArtifact({ lockPath, fetcher: (u, o) => String(u) === signed ? new Response('bad bytes') : fetcher(u, o) }), /locked SHA-256/);
     await assert.rejects(fetchManagerArtifact({ lockPath, fetcher: (u, o) => String(u) === url ? Response.redirect('https://example.test/asset') : fetcher(u, o) }), /outside the allowed download hosts/);
   }
+});
+
+test('a bad Alpha lock fails before a registry can be published', async (t) => {
+  const tmp = await mkdtemp(join(tmpdir(), 'onlinegal-asset-lock-'));
+  t.after(() => rm(tmp, { recursive: true, force: true }));
+  const lockPath = join(tmp, 'bad-lock.json');
+  await writeFile(join(tmp, 'index.html'), '<body>stable</body>');
+  await writeFile(lockPath, '{}');
+  const result = spawnSync(process.execPath, ['packages/plugin-system/scripts/build-site.mjs', '--app-dist', tmp,
+    '--out', join(tmp, 'site'), '--alpha-lock', lockPath], {
+    encoding: 'utf8', timeout: 15_000, env: { ...process.env, CF_PAGES: '', ONLINE_GAL_CA_BUILD_TOKEN: '' },
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /invalid Alpha channel lock/);
+  await assert.rejects(stat(join(tmp, 'site', 'registry', 'index.json')), { code: 'ENOENT' });
 });
 
 test('Pages production refuses to publish Alpha without signing', async (t) => {
