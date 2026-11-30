@@ -5,6 +5,8 @@ import { hex, sha256, text } from './rekor.js';
 import { officialPackagePath, parseReleaseTrust, type ReleaseTrust } from './release-metadata.js';
 import { fetchTrustRecord, type DohObservation } from './trust-dns.js';
 
+import { PREVIEW_CHANNELS, isPrerelease, parseRegistry, type ReleaseChannel, type RegistryEntry } from './registry.js';
+
 export type { ReleaseTrust } from './release-metadata.js';
 export type { DohObservation } from './trust-dns.js';
 export const VERIFY_RELEASE_MESSAGE = 'online-gal:verify-release';
@@ -14,6 +16,7 @@ export interface VerifiedOfficialPackage {
   readonly version: string;
   readonly digest: string;
   readonly path: string;
+  readonly channel?: Exclude<ReleaseChannel, 'stable'>;
 }
 
 export interface ReleaseAcceptance {
@@ -25,11 +28,8 @@ export interface ReleaseAcceptance {
 
 type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
 const request: Fetcher = (url, init) => globalThis.fetch(url, init);
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
-async function fetchOfficialPackages(host: string, policy: TrustPolicy, fetcher: Fetcher): Promise<VerifiedOfficialPackage[]> {
-  const origin = `https://${host}`;
+async function fetchOfficialPackages(origin: string, policy: TrustPolicy, fetcher: Fetcher): Promise<VerifiedOfficialPackage[]> {
   async function read(path: string): Promise<ArrayBuffer> {
     const response = await fetcher(`${origin}/registry/${path}`, {
       cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(10_000),
@@ -38,19 +38,21 @@ async function fetchOfficialPackages(host: string, policy: TrustPolicy, fetcher:
     return response.arrayBuffer();
   }
   const json = (bytes: ArrayBuffer): unknown => JSON.parse(text.decode(bytes));
-  const registry = json(await read('index.json'));
-  if (!isRecord(registry) || registry.format !== 1 || !isRecord(registry.plugins) ||
-      !Object.hasOwn(registry.plugins, 'online-gal.manager')) {
-    throw new Error('the official registry does not contain the default manager');
+  const registry = parseRegistry(json(await read('index.json')));
+  const manager = registry.plugins['online-gal.manager'];
+  if (!Object.hasOwn(registry.plugins, 'online-gal.manager') || manager === undefined || isPrerelease(manager.version)) {
+    throw new Error('the official registry does not contain a stable default manager');
   }
-  return Promise.all(Object.entries(registry.plugins).map(async ([id, entry]) => {
-    if (!/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(id) || !isRecord(entry) || typeof entry.version !== 'string' ||
-        typeof entry.digest !== 'string' || !/^[a-f0-9]{64}$/.test(entry.digest) ||
-        typeof entry.path !== 'string' || !entry.path.startsWith(`p/${id}/`) ||
-        !/^[a-f0-9]{16}\/$/.test(entry.path.slice(`p/${id}/`.length))) {
+  const entries: Array<[string, RegistryEntry, Exclude<ReleaseChannel, 'stable'>?]> = Object.entries(registry.plugins);
+  for (const channel of PREVIEW_CHANNELS) {
+    const preview = registry.channels?.[channel];
+    if (preview !== undefined) entries.push(...Object.entries(preview.plugins).map(([id, entry]): [string, RegistryEntry, typeof channel] => [id, entry, channel]));
+  }
+  return Promise.all(entries.map(async ([id, entry, channel]) => {
+    const { path, digest, version } = entry;
+    if (!path.startsWith(`p/${id}/`) || !/^[a-f0-9]{16}\/$/.test(path.slice(id.length + 3))) {
       throw new Error('the official registry contains a malformed entry');
     }
-    const { path, digest, version } = entry;
     const envelope = await read(`${path}${PACKAGE_FILE}`);
     const pointers = parseEnvelope(json(envelope));
     if (pointers.manifest !== MANIFEST_FILE || pointers.bundle !== BUNDLE_FILE) {
@@ -59,13 +61,13 @@ async function fetchOfficialPackages(host: string, policy: TrustPolicy, fetcher:
     const manifest = await read(`${path}${MANIFEST_FILE}`);
     if (hex(await sha256(manifest)) !== digest) throw new Error(`${id} manifest does not match its registry digest`);
     const pkg = parsePackage(json(manifest));
-    if (pkg.manifest.id !== id || pkg.manifest.version !== version) throw new Error(`${id} manifest does not match its registry identity`);
+    if (pkg.manifest.provenance !== 'official' || pkg.manifest.id !== id || pkg.manifest.version !== version) throw new Error(`${id} manifest does not match its registry identity`);
     const bundle = await read(`${path}${BUNDLE_FILE}`);
     if (await officialPackagePath(id, envelope, manifest, bundle) !== path) {
       throw new Error(`${id} package bytes do not match its immutable directory`);
     }
     await verifyBundle(parseBundle(json(bundle)), manifest, policy, id);
-    return { id, version, digest, path };
+    return { id, version, digest, path, ...(channel ? { channel } : {}) };
   }));
 }
 
@@ -73,11 +75,32 @@ function sameHost(host: string, origin: string): void {
   if (origin !== `https://${host}`) throw new Error('release trust host does not match the current HTTPS origin');
 }
 
+function httpsOrigin(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error('release verification origin must be an HTTPS origin');
+  }
+  if (url.protocol !== 'https:' || url.username !== '' || url.password !== '' ||
+      url.pathname !== '/' || url.search !== '' || url.hash !== '' ||
+      (value !== url.origin && value !== `${url.origin}/`)) {
+    throw new Error('release verification origin must be an HTTPS origin');
+  }
+  return url.origin;
+}
+
+/** Verify candidate-trusted packages from an already-identity-checked immutable deployment origin. */
+export async function verifyOfficialReleaseAt(candidate: ReleaseTrust, origin: string): Promise<VerifiedOfficialPackage[]> {
+  const { salt, hash } = parseReleaseTrust(candidate);
+  return fetchOfficialPackages(httpsOrigin(origin), { salt, hashes: [hash] }, request);
+}
+
 /** Before TXT publication, check the deployed bytes against the candidate trust commitment. */
 export async function verifyOfficialRelease(candidate: ReleaseTrust): Promise<VerifiedOfficialPackage[]> {
   const { host, salt, hash } = parseReleaseTrust(candidate);
   if (typeof location !== 'undefined') sameHost(host, location.origin);
-  return fetchOfficialPackages(host, { salt, hashes: [hash] }, request);
+  return fetchOfficialPackages(`https://${host}`, { salt, hashes: [hash] }, request);
 }
 
 /** Called by the site's actual service worker. Use fresh DoH responses for acceptance. */
@@ -92,7 +115,7 @@ export async function checkReleaseFromWorker(candidate: unknown, origin: string,
       throw new KernelError('attestation-invalid', 'DNS trust TXT does not match the published candidate');
     }
     stage = 'packages';
-    const packages = await fetchOfficialPackages(host, policy, fetcher);
+    const packages = await fetchOfficialPackages(origin, policy, fetcher);
     return { ok: true, resolvers, packages };
   } catch (error) {
     return {

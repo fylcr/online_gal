@@ -1,0 +1,33 @@
+name: Check official plugin channels
+on:
+  pull_request:
+    paths:
+      - 'packages/plugin-system/**'
+      - 'test/plugin-system-*.test.mjs'
+      - 'apps/app/**'
+      - '.github/workflows/check-plugin-channels.yml'
+  push:
+    branches: ['task/official-alpha-channel']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plugin-channels:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec tsc -b packages/plugin-system
+      - run: node --experimental-strip-types --test test/plugin-system-channels.test.mjs test/plugin-system-microca.test.mjs
+      - name: Assemble the official registry for preview
+        run: |
+          npm run build
+          node packages/plugin-system/scripts/build-site.mjs --alpha-lock packages/plugin-system/alpha-channel.lock.json
+          node --input-type=module -e 'import assert from "node:assert/strict"; import fs from "node:fs"; const r = JSON.parse(fs.readFileSync("dist/site/registry/index.json")); const lock = JSON.parse(fs.readFileSync("packages/plugin-system/alpha-channel.lock.json")); assert.notEqual(r.plugins["online-gal.manager"].digest, lock.manifestSha256); assert.equal(r.channels.alpha.label, "v0.0.1alpha"); assert.equal(r.channels.alpha.plugins["online-gal.manager"].digest, lock.manifestSha256); assert.equal(r.channels.alpha.plugins["online-gal.diagnostics"].digest, lock.diagnostics.manifestSha256); assert(!r.channels.beta);'

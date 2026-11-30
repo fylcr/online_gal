@@ -4,7 +4,7 @@ import { CloudflareAccount, CLOUDFLARE } from './account/cloudflare.js';
 import { Vault, type VaultStore } from './account/vault.js';
 import { parseBundle, verifyBundle, type TrustPolicy } from './attest.js';
 import { KernelError } from './errors.js';
-import { PACKAGE_FILE, contentTypeOf, encodePath, parsePackage, parsePluginJson, safeRelativePath, type PluginPackage } from './format.js';
+import { PACKAGE_FILE, contentTypeOf, encodePath, parsePackage, parsePluginJson, type PluginPackage } from './format.js';
 import {
   OFFICIAL_ID_PREFIX,
   formatSource,
@@ -12,6 +12,7 @@ import {
   parseSource,
   type PluginSource,
 } from './sources.js';
+import { PREVIEW_CHANNELS, isPrerelease, isReleaseChannel, parseRegistry, registryEntry, type Registry, type RegistryEntry, type ReleaseChannel } from './registry.js';
 import type { TrustRecord } from './trust-dns.js';
 
 /**
@@ -113,6 +114,8 @@ export interface InstalledPlugin extends Generation {
   readonly manifest: PluginManifest;
   /** `official:<id>` or `github:<owner>/<repo>@<tag>`. */
   readonly source: string;
+  /** Absent on legacy stable installs and third-party plugins. */
+  readonly channel?: ReleaseChannel;
   /** SHA-256 of the content manifest bytes (mf-manifest.json in format 2, plugin.json in format 1). */
   readonly digest: string;
   readonly bytes: number;
@@ -152,21 +155,7 @@ type TrustState =
   | { readonly mode: 'restricted' }
   | { readonly mode: 'verifying'; readonly policy: TrustPolicy };
 
-/** What the official registry (`/registry/index.json`) says about a plugin. */
-export interface RegistryEntry {
-  readonly version: string;
-  readonly digest: string;
-  /** Directory under `/registry/`, ending in `/`, holding `plugin.json` and the files. */
-  readonly path: string;
-  readonly name?: string;
-  readonly description?: string;
-  readonly role?: string;
-}
-
-export interface Registry {
-  readonly format: typeof REGISTRY_FORMAT;
-  readonly plugins: Readonly<Record<string, RegistryEntry>>;
-}
+export type { Registry, RegistryEntry } from './registry.js';
 
 /** Public view of an installed plugin (the `state` API). */
 export interface PluginInfo {
@@ -177,6 +166,7 @@ export interface PluginInfo {
   readonly provenance: PluginManifest['provenance'];
   readonly role?: PluginManifest['role'];
   readonly source: string;
+  readonly channel?: ReleaseChannel;
   readonly bytes: number;
   readonly files: number;
   readonly installedAt: number;
@@ -226,6 +216,7 @@ export function routeRequest(url: URL, method: string, origin: string): Route | 
   // `/__ca/**` is the micro-CA (design.md K18).
   if (
     path === '/sw.js' ||
+    path === '/.well-known/online-gal-deployment.json' ||
     path.startsWith('/registry/') ||
     path === '/__ca' ||
     path.startsWith('/__ca/')
@@ -234,7 +225,7 @@ export function routeRequest(url: URL, method: string, origin: string): Route | 
   // The Cloudflare relay (openspec cf-account-admin design.md A3): the kernel adds the token.
   if (path === '/__cf' || path.startsWith('/__cf/')) return { kind: 'cloudflare', path: `${path}${url.search}` };
   if (method !== 'GET' && method !== 'HEAD') return null;
-  if (path === '/__kernel' || path === '/__kernel/') return { kind: 'kernel-page' };
+  if (path === '/__kernel' || path === '/__kernel/' || path === '/__kernel/index.html') return { kind: 'kernel-page' };
   if (path.startsWith('/__kernel/')) return { kind: 'not-found' };
   if (path === '/__plugins' || path.startsWith('/__plugins/')) {
     const rest = path.slice('/__plugins/'.length);
@@ -473,6 +464,7 @@ export class Kernel {
       provenance: manifest.provenance,
       ...(manifest.role === undefined ? {} : { role: manifest.role }),
       source: plugin.source,
+      ...(plugin.channel === undefined ? {} : { channel: plugin.channel }),
       bytes: plugin.bytes,
       files: plugin.files.length,
       installedAt: plugin.installedAt,
@@ -492,23 +484,7 @@ export class Kernel {
     } catch {
       throw new KernelError('registry-invalid', 'the official registry is not valid JSON');
     }
-    if (!isRecord(value) || value.format !== REGISTRY_FORMAT || !isRecord(value.plugins)) {
-      throw new KernelError('registry-invalid', `the official registry is not format ${REGISTRY_FORMAT}`);
-    }
-    for (const [id, entry] of Object.entries(value.plugins)) {
-      if (
-        !isRecord(entry) ||
-        typeof entry.version !== 'string' ||
-        typeof entry.digest !== 'string' ||
-        !/^[0-9a-f]{64}$/.test(entry.digest) ||
-        typeof entry.path !== 'string' ||
-        !entry.path.endsWith('/') ||
-        safeRelativePath(entry.path.slice(0, -1)) === null
-      ) {
-        throw new KernelError('registry-invalid', `the official registry entry for "${id}" is malformed`);
-      }
-    }
-    return value as unknown as Registry;
+    return parseRegistry(value);
   }
 
   // ---------------------------------------------------------------- install
@@ -518,10 +494,20 @@ export class Kernel {
    * serving until the new one is fully downloaded and verified; a failure at
    * any point leaves the installed state exactly as it was.
    */
-  install(ref: string, options: { readonly activate?: boolean } = {}): Promise<PluginInfo> {
+  install(ref: string, options: { readonly activate?: boolean; readonly channel?: ReleaseChannel } = {}): Promise<PluginInfo> {
     const source = parseSource(ref);
     return this.exclusive(async () => {
-      const plugin = await this.installLocked(source, options.activate === true, null);
+      if (options.channel !== undefined && (source.kind !== 'official' || !isReleaseChannel(options.channel))) {
+        throw new KernelError('source-invalid', 'release channels are only available for official plugins');
+      }
+      let channel = options.channel ?? 'stable';
+      if (options.channel === undefined && source.kind === 'official' && source.id === 'online-gal.diagnostics') {
+        // Compatibility with the locked Alpha manager, whose diagnostics client predates channels.
+        const state = await this.state();
+        const active = state.activeManager === null ? undefined : state.plugins[state.activeManager];
+        if (active?.manifest.id === this.options.defaultManager && active.channel === 'alpha') channel = active.channel;
+      }
+      const plugin = await this.installLocked(source, options.activate === true, null, channel);
       return this.info(plugin, await this.state());
     });
   }
@@ -530,6 +516,7 @@ export class Kernel {
     source: PluginSource,
     activate: boolean,
     knownRegistry: Registry | null,
+    channel: ReleaseChannel = 'stable',
   ): Promise<InstalledPlugin> {
     // Third-party code is installed only with a checked provenance; with DNS unreachable there is none,
     // so only packages the official site distributes go through (design.md K17). Nothing is downloaded.
@@ -541,9 +528,9 @@ export class Kernel {
     let expected: RegistryEntry | null = null;
     if (source.kind === 'official') {
       const registry = knownRegistry ?? (await this.registry());
-      const entry = registry.plugins[source.id];
-      if (entry === undefined) {
-        throw new KernelError('not-in-registry', `the official registry has no plugin "${source.id}"`, source.id);
+      const entry = registryEntry(registry, source.id, channel);
+      if (entry === undefined || (channel === 'stable' && isPrerelease(entry.version))) {
+        throw new KernelError('not-in-registry', `the ${channel} registry has no eligible plugin "${source.id}"`, source.id);
       }
       expected = entry;
       base = `${this.origin}/registry/${entry.path}`;
@@ -600,6 +587,10 @@ export class Kernel {
     const { manifest } = pkg;
     this.checkProvenance(source, pkg, expected);
     const attestation = await this.verifyAttestation(source, trust, base, bundlePath, manifestBytes, manifest.id);
+    if (channel !== 'stable' && trust.mode !== 'off' && attestation !== 'verified') {
+      throw new KernelError('attestation-unavailable', 'a preview release requires verified attestation', manifest.id);
+    }
+    const selection = source.kind === 'official' ? { channel } : {};
     if (activate && manifest.role !== 'manager') {
       throw new KernelError('not-a-manager', `"${manifest.id}" is not a manager`, manifest.id);
     }
@@ -617,13 +608,13 @@ export class Kernel {
     if (existing !== undefined && existing.digest === digest && (await this.intact(existing))) {
       // Same package already in place: nothing to download.
       // Same digest: a verified result may upgrade an unverified install, but never the other way round.
-      const unchanged: InstalledPlugin = { ...existing, source: formatSource(source), ...(attestation === 'verified' ? { attestation } : {}) };
+      const unchanged: InstalledPlugin = { ...existing, ...selection, source: formatSource(source), ...(attestation === 'verified' ? { attestation } : {}) };
       const next: KernelState = {
         ...state,
         activeManager: activate ? manifest.id : state.activeManager,
         plugins: { ...state.plugins, [manifest.id]: unchanged },
       };
-      if (next.activeManager !== state.activeManager || unchanged.source !== existing.source || unchanged.attestation !== existing.attestation) {
+      if (next.activeManager !== state.activeManager || unchanged.source !== existing.source || unchanged.channel !== existing.channel || unchanged.attestation !== existing.attestation) {
         await this.commit(next);
         if (next.activeManager !== state.activeManager) this.options.notify?.({ type: 'manager-changed', id: manifest.id });
       }
@@ -643,6 +634,7 @@ export class Kernel {
     const record: InstalledPlugin = {
       manifest,
       source: formatSource(source),
+      ...selection,
       digest,
       bytes,
       installedAt: this.now(),
@@ -863,9 +855,9 @@ export class Kernel {
       const state = await this.state();
       for (const plugin of Object.values(state.plugins)) {
         const source = parseSource(plugin.source);
-        if (source.kind !== 'official') continue;
-        const entry = registry.plugins[source.id];
-        if (entry === undefined || entry.digest === plugin.digest) continue;
+        if (source.kind !== 'official' || (plugin.channel ?? 'stable') !== 'stable') continue;
+        const entry = registryEntry(registry, source.id, 'stable');
+        if (entry === undefined || isPrerelease(entry.version) || entry.digest === plugin.digest) continue;
         try {
           await this.installLocked(source, false, registry);
           updated.push(source.id);
@@ -920,9 +912,12 @@ export class Kernel {
       const state = await this.state();
       const plugin = state.plugins[id];
       if (plugin === undefined || (await this.intact(plugin))) return;
-      // Force a full download: the digest still matches, the bytes are gone.
-      await this.commit({ ...state, plugins: { ...state.plugins, [id]: { ...plugin, digest: '' } } });
-      await this.installLocked(parseSource(plugin.source), false, null);
+      const source = parseSource(plugin.source);
+      const channel = plugin.channel ?? 'stable';
+      const registry = source.kind === 'official' ? await this.registry() : null;
+      // An evicted cache is not permission to move to a different prerelease.
+      if (channel !== 'stable' && registry !== null && registryEntry(registry, id, channel)?.digest !== plugin.digest) return;
+      await this.installLocked(source, false, registry, channel);
     });
   }
 
@@ -1138,10 +1133,10 @@ export class Kernel {
       const plugin = (await this.state()).plugins[id];
       if (plugin === undefined) return;
       const source = parseSource(plugin.source);
-      if (source.kind !== 'official') return;
+      if (source.kind !== 'official' || (plugin.channel ?? 'stable') !== 'stable') return;
       const registry = await this.registry();
-      const entry = registry.plugins[source.id];
-      if (entry === undefined || entry.digest === plugin.digest) return;
+      const entry = registryEntry(registry, source.id, 'stable');
+      if (entry === undefined || isPrerelease(entry.version) || entry.digest === plugin.digest) return;
       await this.installLocked(source, false, registry);
     });
     return (await this.state()).plugins[id];
@@ -1170,6 +1165,9 @@ export class Kernel {
     headers.set('content-type', stored.headers.get('content-type') ?? contentTypeOf(path));
     for (const [name, value] of ISOLATION_HEADERS) headers.set(name, value);
     headers.set('accept-ranges', 'bytes');
+    if (new URL(request.url).pathname === '/__plugins/online-gal.diagnostics/diagnostics-worker.js') {
+      headers.set('content-security-policy', "default-src 'none'");
+    }
 
     const head = request.method === 'HEAD';
     const range = status === 200 ? request.headers.get('range') : null;
@@ -1233,7 +1231,11 @@ export class Kernel {
 
       switch (name) {
         case 'install': {
-          const plugin = await this.install(field('source'), { activate: body.activate === true });
+          const channel = body.channel;
+          if (channel !== undefined && !isReleaseChannel(channel)) {
+            throw new KernelError('request-invalid', 'invalid release channel');
+          }
+          const plugin = await this.install(field('source'), { activate: body.activate === true, channel });
           return json(200, { ok: true, plugin });
         }
         case 'uninstall':
@@ -1389,24 +1391,37 @@ export function kernelPage(version: string): string {
 <title>插件系统</title><style>${PAGE_STYLE}</style></head><body><main>
 <h1>插件系统</h1><small>内核 ${escapeHtml(version)}</small>
 <p id="out" class="muted">读取中…</p><ul id="list"></ul>
-<p><button data-act="manager">重新安装官方管理器</button><button data-act="update">检查官方更新</button><a href="/"><button>打开管理器</button></a></p>
+<section aria-labelledby="channels-heading"><h2 id="channels-heading">官方版本</h2>
+<p>默认使用正式频道。Alpha / Beta 仅手动切换和更新，不会随正式更新安装。切换前请先保存并退出正在运行的游戏。</p>
+<p id="channels-status" role="status" class="muted"></p>
+<div id="channels"><button data-act="manager">切换到正式频道</button></div></section>
+<p><button data-act="update">检查正式更新</button><a href="/">打开管理器</a></p>
 <p><input id="src" placeholder="github:owner/repo@tag"><button data-act="install">安装</button></p>
 <p><button data-act="reset">清除全部插件并重置</button></p>
 <p id="err" class="err"></p></main>
 <script>
 const $=(id)=>document.getElementById(id);
 async function call(name,body){const r=await fetch('/__kernel/api/'+name,body===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});const j=await r.json();if(!j.ok)throw new Error(j.error.code+': '+j.error.message);return j;}
+const labels={alpha:'Alpha',beta:'Beta',stable:'正式'};
 async function refresh(){const s=await call('state');$('out').textContent='当前管理器：'+(s.activeManager??'无');const list=$('list');list.textContent='';
-for(const p of s.plugins){const li=document.createElement('li');li.innerHTML='<b></b> <span class="muted"></span> ';li.querySelector('b').textContent=p.name+' '+p.version;li.querySelector('span').textContent=p.id+' · '+p.source+(p.active?' · 当前管理器':'');
+for(const p of s.plugins){const li=document.createElement('li');li.innerHTML='<b></b> <span class="muted"></span> ';li.querySelector('b').textContent=p.name+' '+p.version;li.querySelector('span').textContent=p.id+' · '+p.source+(p.channel?' · '+labels[p.channel]:'')+(p.active?' · 当前管理器':'');
 if(p.role==='manager'&&!p.active){const b=document.createElement('button');b.textContent='设为管理器';b.onclick=()=>run(()=>call('activate',{id:p.id}));li.append(b);}
 if(!p.active){const b=document.createElement('button');b.textContent='卸载';b.onclick=()=>run(()=>call('uninstall',{id:p.id}));li.append(b);}list.append(li);}}
 async function run(task){$('err').textContent='';for(const b of document.querySelectorAll('button'))b.disabled=true;try{await task();await refresh();}catch(e){$('err').textContent=String(e.message??e);}finally{for(const b of document.querySelectorAll('button'))b.disabled=false;}}
 document.addEventListener('click',(e)=>{const act=e.target.dataset?.act;if(!act)return;
-if(act==='manager')run(async()=>{const s=await call('state');await call('install',{source:'official:'+s.defaultManager,activate:true});});
-if(act==='update')run(async()=>{const r=await call('update',{});$('out').textContent='已更新：'+(r.updated.join(', ')||'无');});
+if(act==='manager')run(async()=>{const s=await call('state');await call('install',{source:'official:'+s.defaultManager,channel:e.target.dataset.channel??'stable',activate:true});$('channels-status').textContent='已切换。请打开管理器以使用所选版本。';});
+if(act==='update')run(async()=>{const r=await call('update',{});$('channels-status').textContent='已更新：'+(r.updated.join(', ')||'无')+(r.failed.length?'；更新失败：'+r.failed.map(x=>x.id).join(', '):'');});
 if(act==='install')run(()=>call('install',{source:$('src').value.trim()}));
 if(act==='reset'&&confirm('删除所有已安装的插件并注销插件系统？'))run(async()=>{await call('reset',{});const reg=await navigator.serviceWorker.getRegistration();await reg?.unregister();location.href='/';});});
-run(async()=>{});
+run(async()=>{
+try{
+const s=await call('state');const {registry}=await call('registry');
+for(const channel of ${JSON.stringify(PREVIEW_CHANNELS)}){
+const preview=registry.channels?.[channel];if(!Object.hasOwn(preview?.plugins??{},s.defaultManager))continue;
+const b=document.createElement('button');b.type='button';b.dataset.act='manager';b.dataset.channel=channel;
+b.textContent='选择 '+labels[channel]+' · '+preview.label;$('channels').append(' ',b);}
+}catch{$('channels-status').textContent='暂时无法读取可选版本。';}
+});
 </script></body></html>`;
 }
 

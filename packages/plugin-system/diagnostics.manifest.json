@@ -1,0 +1,7 @@
+{
+  "id": "online-gal.diagnostics",
+  "name": "online-gal 诊断日志",
+  "description": "在当前浏览器页面内保留有限的结构化诊断事件。",
+  "apiVersion": 1,
+  "provenance": "official"
+}

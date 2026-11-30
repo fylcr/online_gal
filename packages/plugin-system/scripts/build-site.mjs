@@ -29,8 +29,12 @@ import { fileURLToPath } from 'node:url';
 
 import { build } from 'esbuild';
 
-import { BUNDLE_FILE, microCaCommitment, microCaFingerprint, parseBundle, verifyBundle } from '../dist/index.js';
+import { BUNDLE_FILE, PACKAGE_FILE, microCaCommitment, microCaFingerprint, parseBundle, verifyBundle } from '../dist/index.js';
 import { officialPackagePath } from '../dist/release-metadata.js';
+import { parseRegistry } from '../dist/registry.js';
+import { ALPHA_DISPLAY, ALPHA_ENGINES, assertAlphaFiles } from '../../../ports/lib/alpha-build.mjs';
+import { stageDiagnosticsArtifact } from './diagnostics-artifact.mjs';
+import { fetchManagerArtifact, inspectManagerArtifact } from './manager-artifact.mjs';
 import { fileListHash, packDirectory } from './pack-plugin.mjs';
 import { signPlugin } from './sign-plugin.mjs';
 import { siteSigning } from './site-signing.mjs';
@@ -69,7 +73,7 @@ function parseArgs(argv) {
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const readJson = async (path) => JSON.parse(await readFile(path, 'utf8'));
 
-async function bundleKernel(version, githubRaw) {
+async function bundleKernel(version, githubRaw, signing) {
   const result = await build({
     entryPoints: [join(pkgRoot, 'src/sw.ts')],
     bundle: true,
@@ -88,6 +92,7 @@ async function bundleKernel(version, githubRaw) {
       __GITHUB_RAW__: JSON.stringify(githubRaw),
       // Compared instead of localhost by the site-admin check (openspec cf-account-admin design.md A6).
       __SITE_HOST__: JSON.stringify(process.env.SITE_HOST || 'onlinegal.de5.net'),
+      __ATTESTATION_HOST__: JSON.stringify(signing.trust?.host ?? null),
     },
     logLevel: 'warning',
   });
@@ -108,10 +113,13 @@ async function packOfficial(entry, args, out, signing) {
   // the immutable URL, including the version actually published.
   const probe = await packDirectory({ dir, manifest: { ...base, version }, lazy: entry.lazy });
   const manifest = { ...base, version: `${version}+${fileListHash(probe.files).slice(0, 12)}` };
+  const packed = await packDirectory({ dir, manifest, lazy: entry.lazy, ...(signing.token ? { bundle: BUNDLE_FILE } : {}) });
+  if (manifest.version.split('+', 1)[0].includes('-')) throw new Error('the default manager must be a stable version');
+  return publishOfficial(packed, out, signing);
+}
+
+async function publishOfficial({ pkg: { manifest }, bytes, envelope, digest, files }, out, signing) {
   const { token, host, trust } = signing;
-  const { bytes, envelope, digest, files } = await packDirectory({
-    dir, manifest, lazy: entry.lazy, ...(token ? { bundle: BUNDLE_FILE } : {}),
-  });
   const bundle = token ? await signPlugin(bytes, { token, siteHost: host }) : null;
   if (bundle) {
     // S13 also binds the build to the configured CA commitment. Manual signing
@@ -159,6 +167,51 @@ async function packOfficial(entry, args, out, signing) {
   ];
 }
 
+async function packAlpha(lockPath, out, signing) {
+  const lock = await readJson(lockPath);
+  const manifestHash = /^[a-f0-9]{64}$/;
+  if (!lock.releaseTag?.startsWith('manager-v0.0.1-alpha-') ||
+      !manifestHash.test(lock.manifestSha256 ?? '') || !manifestHash.test(lock.diagnostics?.manifestSha256 ?? '') ||
+      !Array.isArray(lock.engines) || lock.engines.length !== Object.keys(ALPHA_ENGINES).length) {
+    throw new Error('invalid Alpha channel lock');
+  }
+  const options = { lockPath, token: process.env.ONLINE_GAL_MANAGER_GITHUB_TOKEN };
+  const [archive, diagnosticsArchive] = await Promise.all([
+    fetchManagerArtifact(options), fetchManagerArtifact({ ...options, companion: 'diagnostics' }),
+  ]);
+  const manager = inspectManagerArtifact(archive);
+  if (manager.manifestSha256 !== lock.manifestSha256) throw new Error('the Alpha manager manifest does not match the lock');
+  for (const [id, expected] of Object.entries(ALPHA_ENGINES)) {
+    const locked = lock.engines.find((e) => e?.id === id);
+    if (!Array.isArray(locked?.files) || locked.files.length !== expected.files.length ||
+        !expected.files.every((name) => locked.files.some((f) => f?.name === name))) {
+      throw new Error('the Alpha lock does not describe the expected runtime files for ' + id);
+    }
+  }
+  assertAlphaFiles(manager.package.files, lock.engines);
+  const staging = await mkdtemp(join(out, 'registry', '.alpha-'));
+  try {
+    const files = [];
+    for (const item of manager.package.files) {
+      const abs = join(staging, 'manager', item.path);
+      await mkdir(dirname(abs), { recursive: true });
+      await writeFile(abs, manager.entries.get(item.path));
+      files.push({ ...item, abs });
+    }
+    const diagnostics = await stageDiagnosticsArtifact(diagnosticsArchive, join(staging, 'diagnostics'), signing.token ? BUNDLE_FILE : undefined);
+    if (diagnostics.digest !== lock.diagnostics.manifestSha256) throw new Error('the Alpha diagnostics manifest does not match the lock');
+    const envelope = signing.token
+      ? Buffer.from(`${JSON.stringify({ ...manager.envelope, bundle: BUNDLE_FILE }, null, 1)}\n`)
+      : manager.entries.get(PACKAGE_FILE);
+    return { label: ALPHA_DISPLAY, plugins: Object.fromEntries([
+      await publishOfficial({ pkg: manager.package, bytes: manager.manifestBytes, digest: manager.manifestSha256, envelope, files }, out, signing),
+      await publishOfficial(diagnostics, out, signing),
+    ]) };
+  } finally {
+    await rm(staging, { recursive: true, force: true });
+  }
+}
+
 /**
  * Registers the plugin system from a plain static page, after `load`, so installing the worker
  * never competes with the first paint. Once the worker controls the site, the same pages are
@@ -182,12 +235,46 @@ const REGISTER_SCRIPT = `<script>(() => {
       if (!navigator.serviceWorker.controller && registration.active && !registration.installing && !registration.waiting) reloadOnce();
     })
     .catch((error) => console.warn('[plugin-system] could not register', error));
-  if (document.readyState === 'complete') start();
-  else addEventListener('load', start, { once: true });
+  const canObservePaint = typeof PerformanceObserver === 'function' && PerformanceObserver.supportedEntryTypes?.includes('paint');
+  let started = false;
+  let waitingForFrame = false;
+  let framePassed = false;
+  let observer;
+  const afterLoad = () => {
+    if (started || document.visibilityState !== 'visible') return;
+    if (canObservePaint) {
+      if (!performance.getEntriesByName('first-contentful-paint', 'paint').length) {
+        if (!observer) {
+          observer = new PerformanceObserver(() => afterLoad());
+          observer.observe({ type: 'paint', buffered: true });
+        }
+        return;
+      }
+    } else if (!framePassed) {
+      if (!waitingForFrame) {
+        waitingForFrame = true;
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          framePassed = true;
+          afterLoad();
+        }));
+      }
+      return;
+    }
+    started = true;
+    observer?.disconnect();
+    document.removeEventListener('visibilitychange', afterLoad);
+    start();
+  };
+  const loaded = () => {
+    document.addEventListener('visibilitychange', afterLoad);
+    afterLoad();
+  };
+  if (document.readyState === 'complete') loaded();
+  else addEventListener('load', loaded, { once: true });
 })();</script>`;
 
 /** Names the site root keeps for itself; the manager build must not use them. */
-const RESERVED = new Set(['registry', '__ca', '__cf', 'sw.js', 'sw.js.map', '_headers', '_routes.json']);
+const RESERVED = new Set(['registry', '__kernel', '__plugins', '__ca', '__cf', 'sw.js', 'sw.js.map', '_headers', '_routes.json']);
 
 /** Copies the default manager to the site root as plain static pages that register the worker. */
 async function copyManagerToRoot(dir, out) {
@@ -199,7 +286,7 @@ async function copyManagerToRoot(dir, out) {
     const src = join(entry.parentPath ?? entry.path, entry.name);
     const dest = join(out, relative(dir, src));
     await mkdir(dirname(dest), { recursive: true });
-    if (!entry.name.endsWith('.html')) {
+    if (!entry.name.endsWith('.html') || relative(dir, src).replaceAll('\\', '/').startsWith('engines/')) {
       await copyFile(src, dest);
       continue;
     }
@@ -232,11 +319,15 @@ const HEADERS = `/*
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const out = resolve(args.out ?? join(repoRoot, 'dist/site'));
+  const signing = siteSigning(process.env);
+  const alphaLock = args['alpha-lock'] ?? process.env.ONLINE_GAL_ALPHA_LOCK;
+  if (alphaLock && process.env.CF_PAGES === '1' && signing.mode !== 'required') {
+    throw new Error('publishing the Alpha channel on Pages requires signed official packages');
+  }
   await rm(out, { recursive: true, force: true });
   await mkdir(join(out, 'registry'), { recursive: true });
 
   console.log(`building ${out}`);
-  const signing = siteSigning(process.env);
   const log = {
     bootstrap: '生产引导构建，官方包未签名，启用 CA 路由',
     required: '生产签名构建，必须签名并自验所有官方包',
@@ -247,21 +338,25 @@ async function main() {
   console.log(`[plugin-system] ${log[signing.mode]}`);
   const plugins = Object.fromEntries(await Promise.all(OFFICIAL.map((entry) => packOfficial(entry, args, out, signing))));
   if (plugins[DEFAULT_MANAGER] === undefined) throw new Error(`the default manager ${DEFAULT_MANAGER} was not built`);
-  await writeFile(join(out, 'registry/index.json'), `${JSON.stringify({ format: 1, plugins }, null, 1)}\n`);
+  const channels = alphaLock ? { alpha: await packAlpha(resolve(repoRoot, alphaLock), out, signing) } : undefined;
+  const registry = parseRegistry({ format: 1, plugins, channels });
+  await writeFile(join(out, 'registry/index.json'), `${JSON.stringify(registry, null, 1)}\n`);
 
   // The version is stamped into the bundle, so hash a provisional build first.
   const { version } = await readJson(join(pkgRoot, 'package.json'));
   const githubRaw = args['github-raw'] ?? 'https://raw.githubusercontent.com/';
   if (!/^https?:\/\/[^/]+\/(?:.*\/)?$/.test(githubRaw)) throw new Error('--github-raw must be an http(s) URL ending in /');
-  const provisional = await bundleKernel(version, githubRaw);
+  const provisional = await bundleKernel(version, githubRaw, signing);
   const kernelVersion = `${version}+${sha256(provisional.js).slice(0, 12)}`;
-  const kernel = await bundleKernel(kernelVersion, githubRaw);
+  const kernel = await bundleKernel(kernelVersion, githubRaw, signing);
   await writeFile(join(out, 'sw.js'), kernel.js);
   console.log(`  kernel ${kernelVersion}: sw.js ${(kernel.js.byteLength / 1024).toFixed(1)} KiB`);
 
   const root = OFFICIAL.find((entry) => entry.root);
   if (root === undefined || (await readJson(root.manifest)).id !== DEFAULT_MANAGER) throw new Error(`the site root must serve ${DEFAULT_MANAGER}`);
   await copyManagerToRoot(root.dir(args), out);
+  await mkdir(join(out, '__kernel'), { recursive: true });
+  await writeFile(join(out, '__kernel/index.html'), `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>插件系统</title><h1>插件系统</h1><p>正在启动插件系统。未能启动时，请先<a href="/">回到首页</a>再试。</p><script>navigator.serviceWorker?.addEventListener('controllerchange',()=>location.reload(),{once:true});</script>${REGISTER_SCRIPT}</html>`);
   await writeFile(join(out, '_headers'), HEADERS);
   // Send only the registered Function prefixes to Pages Functions, not static assets.
   await writeFile(join(out, '_routes.json'), `${JSON.stringify({ version: 1, include: ['/__ca/*', '/__cf/*'], exclude: [] }, null, 1)}\n`);
