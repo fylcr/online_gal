@@ -73,7 +73,7 @@ export async function recoverPagesRelease(projectName, { accountId, host: inputH
     deployment.deployment_trigger?.metadata?.branch === branch);
   const active = relevant.filter(reusable).sort((a, b) => Date.parse(a.created_on) - Date.parse(b.created_on));
   const limit = state.bootstrap ? 1 : 2;
-  if (deployments.length >= 25 || active.length > limit ||
+  if ((deployments.length >= 25 && !deployments.some(deployment => Date.parse(deployment.created_on) <= state.after)) || active.length > limit ||
       (active.length === 2 && Date.parse(active[0].created_on) === Date.parse(active[1].created_on))) {
     throw new Error('The release deployment history is ambiguous. Confirm the deployment IDs in Pages.');
   }

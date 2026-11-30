@@ -63,6 +63,18 @@ test('an existing successful bootstrap is verified without mutating the marker',
   assert.equal(f.requests.filter(x => x.endsWith('/__ca/issue')).length, 1);
 });
 
+test('old deployments filling the history page do not make the current release ambiguous', async () => {
+  const f = fixture({ marker: true, current: bootstrap });
+  const runCf = f.runCf;
+  f.runCf = (...args) => {
+    const result = runCf(...args);
+    return Array.isArray(result) ? [...result, ...Array.from({ length: 24 }, () => ({ id: other,
+      created_on: '2020-01-01T00:00:00Z', latest_stage: { name: 'deploy', status: 'success' },
+      deployment_trigger: { metadata: { branch } } }))] : result;
+  };
+  assert.equal((await recoverPagesRelease(project, options, f)).stage, 'bootstrap-ready');
+});
+
 test('a signing deployment in progress is reused by ID', async () => {
   const f = fixture({ status: 'active' });
   assert.deepEqual(await recoverPagesRelease(project, options, f), { stage: 'signing-running', branch, bootstrapDeploymentId: bootstrap, signingDeploymentId: signing });

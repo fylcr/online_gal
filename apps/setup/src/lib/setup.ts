@@ -719,7 +719,8 @@ export class SetupClient {
     if (!Number.isFinite(after)) throw new Error('初始化记录缺少有效时间，无法从 Pages 部署历史恢复验收。');
     const deployments = await this.releaseRead(owner, signal,
       () => this.api<Deployment[]>(`${projectPath(owner)}/deployments?env=production&per_page=25`, signal));
-    if (!Array.isArray(deployments) || deployments.length >= 25) throw new SetupRecoveryRequired();
+    if (!Array.isArray(deployments) || (deployments.length >= 25 &&
+        !deployments.some(({ created_on }) => Date.parse(created_on ?? '') <= after))) throw new SetupRecoveryRequired();
     return deployments.filter(({ id, created_on, deployment_trigger }) =>
       typeof id === 'string' && Date.parse(created_on ?? '') > after && deployment_trigger?.metadata?.branch === branch)
       .sort((a, b) => Date.parse(a.created_on ?? '') - Date.parse(b.created_on ?? ''));

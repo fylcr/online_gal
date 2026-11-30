@@ -358,6 +358,18 @@ test('a deployment POST with unknown outcome is not replayed while history is em
   assert.deepEqual(f.events, ['build-post']);
 });
 
+test('a full page of deployments before initialization does not block automatic release', async (t) => {
+  fakeSession(t);
+  const history = Array.from({ length: 25 }, (_, index) => ({ id: `old-${index}`, created_on: '2020-01-01T00:00:00Z',
+    deployment_trigger: { metadata: { branch: 'main' } }, latest_stage: { status: 'success' } }));
+  const f = fixture({ history });
+  const client = new SetupClient(origin, f.account, f.fetcher, f.verify);
+  const written = await client.write(owner, user, scopes);
+  const result = await client.advanceRelease(owner, written.trust, undefined, undefined, false, true);
+  assert.equal(result.stage, 'awaiting-dns');
+  assert.deepEqual(f.events, ['set-entry', 'owner-proof', 'clear-bootstrap', 'create-signing-deployment', 'verify']);
+});
+
 test('two plausible bootstrap builds require explicit recovery', async (t) => {
   fakeSession(t);
   const f = fixture({ history: ids.map((id, offset) => ({ id, created_on: new Date(Date.now() + (offset + 1) * 1000).toISOString(),
