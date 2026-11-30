@@ -45,6 +45,13 @@ export const SOURCE_ENTRIES = [
   'ports/artemis/compat-web/overlay/audio/audio_web.cpp',
   'ports/artemis/compat-web/overlay/audio/audio_web.h',
   'ports/artemis/compat-web/overlay/audio/audio_validation.h',
+  'ports/artemis/compat-web/overlay/render/compositor.cpp',
+  'ports/artemis/compat-web/overlay/render/compositor.h',
+  'ports/artemis/compat-web/overlay/render/tween_scheduler.cpp',
+  'ports/artemis/compat-web/overlay/render/tween_scheduler.h',
+  'ports/artemis/compat-web/overlay/script/lua_engine.cpp',
+  'ports/artemis/compat-web/overlay/script/lua_engine.h',
+  'ports/artemis/compat-web/overlay/script/lua_tags_nav.cpp',
   // The portable audio contract test calls that shared validator, and the standalone recipe is
   // what lets the source bundle rebuild without this repository. Both travel with the build.
   'ports/artemis/compat-web/tests/artemis-compat-audio-native.test.mjs',
@@ -167,10 +174,17 @@ export const ARTEMIS_BRIDGE = {
  * these still generates, still tars, and still looks complete; what it is missing is the ability
  * to rebuild the module it is offered beside.
  */
-const COMPAT_BUNDLE_AUDIO_ENTRIES = [
+const COMPAT_BUNDLE_OVERLAY_ENTRIES = [
   'overlay/audio/audio_web.cpp',
   'overlay/audio/audio_web.h',
   'overlay/audio/audio_validation.h',
+  'overlay/render/compositor.cpp',
+  'overlay/render/compositor.h',
+  'overlay/render/tween_scheduler.cpp',
+  'overlay/render/tween_scheduler.h',
+  'overlay/script/lua_engine.cpp',
+  'overlay/script/lua_engine.h',
+  'overlay/script/lua_tags_nav.cpp',
 ];
 
 /**
@@ -559,9 +573,9 @@ function artemisCompatProblems(content, hasFile, bucket, candidates) {
     //
     // Checked against the generator's entry list, not by running it: the list is what decides
     // what ships, and a copy failure at generation time is silent.
-    for (const file of COMPAT_BUNDLE_AUDIO_ENTRIES) {
+    for (const file of COMPAT_BUNDLE_OVERLAY_ENTRIES) {
       if (!bundle.includes(`'${file}'`)) {
-        fail(`${compat.bundleGenerator}: does not carry ${file}; the audio backend is a local `
+        fail(`${compat.bundleGenerator}: does not carry ${file}; the web build uses a local `
           + `overlay, so a bundle without it ships a source offer that cannot rebuild the module`);
       }
     }

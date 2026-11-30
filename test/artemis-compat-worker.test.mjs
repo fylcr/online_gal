@@ -157,6 +157,7 @@ class Session {
     this.probes = [];
     this.reads = [];
     this.answers = [];
+    this.nextFrameCredit = 1;
     this.block = allocateCompatBlock(windowBytes);
     this.host = new CompatReadHost(source, this.block, DESCRIPTORS);
     this.worker = new Worker(BOOTSTRAP, { workerData: { script: WORKER_SCRIPT } });
@@ -177,6 +178,9 @@ class Session {
       ...(readTimeoutMs === undefined ? {} : { readTimeoutMs }),
     });
     return this;
+  }
+  frame(id) {
+    this.worker.postMessage({ type: 'frame', id, generation: 1, credit: this.nextFrameCredit++ });
   }
   take(type) {
     const index = this.messages.findIndex((message) => message.type === type);
@@ -630,10 +634,12 @@ self.Module._artc_web_stage_width = function () { return 1280; };
 self.Module._artc_web_now_ms = function () { return 1234.5; };
 `));
     await session.wait('ready');
-    for (const id of [10, 11, 12]) session.worker.postMessage({ type: 'frame', id });
+    for (const id of [10, 11, 12]) session.frame(id);
     const first = await session.wait('frame-ok');
     const second = await session.wait('frame-ok');
     const third = await session.wait('frame-ok');
+    assert.deepEqual([first, second, third].map(({ generation, credit }) => [generation, credit]),
+      [[1, 1], [1, 2], [1, 3]]);
     assert.deepEqual(
       [first, second, third].map((m) => [m.running, m.started, m.presented, m.revision, m.stage, m.nowMs]),
       [
@@ -661,7 +667,7 @@ self.Module._artc_web_frame = function () { return 1; };
    what an older or partial build looks like. undefined serializes to an absent field. */
 `));
     await session.wait('ready');
-    session.worker.postMessage({ type: 'frame', id: 21 });
+    session.frame(21);
     const ack = await session.wait('frame-ok');
     assert.equal(ack.running, true);
     for (const field of ['started', 'presented', 'revision', 'stage', 'nowMs']) {
@@ -794,7 +800,7 @@ async function bootSurface(width, height) {
     await session.wait('input-ok');
   };
   const frame = async () => {
-    session.worker.postMessage({ type: 'frame', id: 3 });
+    session.frame(3);
     await session.wait('frame-ok');
   };
   return { session, probes: session.probes, surface, resize, frame };

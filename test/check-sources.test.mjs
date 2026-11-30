@@ -116,6 +116,13 @@ const COMPAT_BUNDLE = [
   "  ['overlay/audio/audio_web.cpp', 'overlay/audio/audio_web.cpp'],",
   "  ['overlay/audio/audio_web.h', 'overlay/audio/audio_web.h'],",
   "  ['overlay/audio/audio_validation.h', 'overlay/audio/audio_validation.h'],",
+  "  ['overlay/render/compositor.cpp', 'overlay/render/compositor.cpp'],",
+  "  ['overlay/render/compositor.h', 'overlay/render/compositor.h'],",
+  "  ['overlay/render/tween_scheduler.cpp', 'overlay/render/tween_scheduler.cpp'],",
+  "  ['overlay/render/tween_scheduler.h', 'overlay/render/tween_scheduler.h'],",
+  "  ['overlay/script/lua_engine.cpp', 'overlay/script/lua_engine.cpp'],",
+  "  ['overlay/script/lua_engine.h', 'overlay/script/lua_engine.h'],",
+  "  ['overlay/script/lua_tags_nav.cpp', 'overlay/script/lua_tags_nav.cpp'],",
   "];",
   "export const UPSTREAM_ENTRIES = [",
   "  ['LICENSE', 'LICENSE'],",
@@ -455,7 +462,7 @@ test('Artemis refuses a source offer that omits the build recipe or a licence', 
   // check stays silent.
   assert.ok(errors.some((error) => error.includes('does not carry the Lua 5.1 notice')));
 });
-test('Artemis refuses a source offer that omits the audio overlay or the standalone recipe', (t) => {
+test('Artemis refuses a source offer that omits a web overlay or the standalone recipe', (t) => {
   // The audio backend is the part of the shipping build that exists nowhere upstream: the pinned
   // tree's `src/audio/audio.cpp` is the non-Android stub, and the web target compiles
   // `overlay/audio/audio_web.cpp` in its place. The bundle copies `src/` from the pin, which
@@ -464,11 +471,13 @@ test('Artemis refuses a source offer that omits the audio overlay or the standal
   const f = fixture(t);
   const BUNDLE = 'ports/artemis/compat-web/make-source-bundle.mjs';
 
-  // Drop each audio entry in turn from an otherwise-clean entry list. Each removal has to be
+  // Drop each overlay entry in turn from an otherwise-clean entry list. Each removal has to be
   // caught by name: a single generic "source offer incomplete" would not tell a reader which
   // build input went missing.
   for (const file of ['overlay/audio/audio_web.cpp', 'overlay/audio/audio_web.h',
-    'overlay/audio/audio_validation.h']) {
+    'overlay/audio/audio_validation.h', 'overlay/render/compositor.cpp', 'overlay/render/compositor.h',
+    'overlay/render/tween_scheduler.cpp', 'overlay/render/tween_scheduler.h',
+    'overlay/script/lua_engine.cpp', 'overlay/script/lua_engine.h', 'overlay/script/lua_tags_nav.cpp']) {
     f.put(BUNDLE, COMPAT_BUNDLE.replace(new RegExp(`^\\s*\\['${file.replace(/[./]/g, '\\$&')}'.*\\n`, 'm'), ''));
     assert.ok(f.check().errors.some((error) => error.includes(`does not carry ${file}`)),
       `a bundle without ${file} must fail: it cannot rebuild the module beside it`);

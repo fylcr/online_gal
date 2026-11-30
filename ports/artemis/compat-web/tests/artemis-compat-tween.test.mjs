@@ -157,10 +157,24 @@ int main() {
     w.SetProps("d", {{"w","100"},{"h","100"},{"left","9"}});
     w.AddTween("d", {{"param","left"},{"from","0"},{"to","100"},{"time","1000"},
                      {"delay","400"},{"loop","1"},{"loopdelay","200"}}, 0);
+    check("explicit start is armed immediately", std::fabs(left_of(w))<1);
     w.Update(399);
-    check("initial delay holds the prop", std::fabs(left_of(w)-9)<1);
+    check("initial delay holds the explicit start", std::fabs(left_of(w))<1);
     w.Update(400);
     check("motion starts after delay", std::fabs(left_of(w))<1);
+    w.Update(500);
+    check("explicit start advances after delay", left_of(w)>0);
+
+    artc::Compositor implicit;
+    implicit.Init(1280, 720);
+    layer(implicit, "d");
+    implicit.SetProps("d", {{"w","100"},{"h","100"},{"left","9"}});
+    implicit.AddTween("d", {{"param","left"},{"to","100"},{"time","1000"},{"delay","400"}}, 0);
+    check("implicit start preserves the prop", std::fabs(left_of(implicit)-9)<1);
+    implicit.Update(399);
+    check("implicit delay holds the prop", std::fabs(left_of(implicit)-9)<1);
+    implicit.Update(500);
+    check("implicit start advances after delay", left_of(implicit)>9);
 
     artc::Compositor y;
     y.Init(1280, 720);

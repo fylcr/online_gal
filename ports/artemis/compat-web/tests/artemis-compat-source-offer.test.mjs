@@ -17,7 +17,7 @@ import test from 'node:test';
 import { DEFAULT_PIN, assertExtractDir, gitTree, treeMatchesGit } from '../make-source-bundle.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
-const REPO = join(ROOT, '.ref', 'artemis-compat-refresh', 'src');
+const REPO = join(ROOT, '.ref', 'artemis-compat');
 const PATCH = join(ROOT, 'ports/artemis/compat-web/patches/0001-pf8-readat-host-source.patch');
 
 function gitOk(repo) {
@@ -113,7 +113,15 @@ test('a non-default --repo archives that pin, and a missing repo or pin is refus
   treeMatchesGit(src, gitTree(repo, DEFAULT_PIN), { extra: new Set(['NOTICE']) });
   assert.doesNotMatch(readFileSync(join(src, 'CMakeLists.txt'), 'utf8'), /add_executable\(artemis-compat/);
   assert.equal(readFileSync(join(extract, top[0], 'PIN'), 'utf8').trim(), DEFAULT_PIN);
-  for (const rel of ['patches/0001-pf8-readat-host-source.patch', 'patches/0002-numeric-strto.patch', 'patches/0003-tween-loopdelay.patch', 'patches/0004-animation-dispatch-observe.patch', 'overlay/cmake/web.cmake', 'overlay/host/web_main.cpp']) {
+  for (const rel of [
+    'patches/0001-pf8-readat-host-source.patch', 'patches/0002-numeric-strto.patch',
+    'patches/0003-tween-loopdelay.patch', 'patches/0004-animation-dispatch-observe.patch',
+    'patches/0005-compositor-update-first-frame.patch', 'patches/0006-tween-arm-initial-value-trial.patch',
+    'overlay/cmake/web.cmake', 'overlay/host/web_main.cpp',
+    'overlay/render/compositor.cpp', 'overlay/render/compositor.h',
+    'overlay/render/tween_scheduler.cpp', 'overlay/render/tween_scheduler.h',
+    'overlay/script/lua_engine.cpp', 'overlay/script/lua_engine.h', 'overlay/script/lua_tags_nav.cpp',
+  ]) {
     assert.equal(existsSync(join(extract, top[0], rel)), true, rel);
   }
 });

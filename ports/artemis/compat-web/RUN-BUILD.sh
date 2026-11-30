@@ -34,7 +34,11 @@ LOG="$HERE/out/build.log"
 # unpacked bundle, so a HERE that does not look like one is a mistake, not a
 # layout to adapt to.
 for f in "$SRC" "$HERE/overlay/audio/audio_web.cpp" "$HERE/overlay/cmake/web.cmake" \
-         "$HERE/PLATFORM-PATCHES.txt"; do
+         "$HERE/PLATFORM-PATCHES.txt" \
+         "$HERE/overlay/render/compositor.cpp" "$HERE/overlay/render/compositor.h" \
+         "$HERE/overlay/render/tween_scheduler.cpp" "$HERE/overlay/render/tween_scheduler.h" \
+         "$HERE/overlay/script/lua_engine.cpp" "$HERE/overlay/script/lua_engine.h" \
+         "$HERE/overlay/script/lua_tags_nav.cpp"; do
   [ -e "$f" ] || { echo "refusing: $f is missing; run this in an unpacked bundle" >&2; exit 2; }
 done
 # Same list build.sh applies. An unlisted patches/*.patch is not corresponding source.
@@ -108,6 +112,12 @@ for name in "${PATCHES[@]}"; do
   patch --dry-run --forward --binary -d "$BUILD" -p1 --batch <"$p" >>"$LOG" 2>&1
   patch --forward --binary -d "$BUILD" -p1 --batch <"$p" >>"$LOG" 2>&1
 done
+
+# Install the replacement headers and Lua sources after patching the pinned tree.
+cp "$HERE/overlay/render/compositor.h" "$BUILD/src/render/compositor.h"
+cp "$HERE/overlay/script/lua_engine.cpp" "$BUILD/src/script/lua_engine.cpp"
+cp "$HERE/overlay/script/lua_engine.h" "$BUILD/src/script/lua_engine.h"
+cp "$HERE/overlay/script/lua_tags_nav.cpp" "$BUILD/src/script/lua_tags_nav.cpp"
 
 # The web target. The pinned CMakeLists.txt has native targets only, so the
 # target is appended here from the overlay -- this is the step that makes the

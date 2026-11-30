@@ -277,6 +277,8 @@ function readyScript({ onFrame, presented = null, started = 1, revision = null }
         emit({
           type: 'frame-ok',
           id: message.id,
+          generation: message.generation,
+          credit: message.credit,
           running: true,
           started,
           presented: nativePresented,
@@ -583,15 +585,19 @@ test('load hands the worker the THREE urls, transfers the canvas, and drives one
 
   runtime.tick(16);
   runtime.tick(16);
-  assert.equal(framesOf(worker), 2, 'two 16 ms ticks cross one 16.7 ms interval exactly once');
+  runtime.tick(1000);
+  assert.equal(framesOf(worker), 2, 'one request is in flight while later ticks merge into pending demand');
   await flush();
+  assert.equal(framesOf(worker), 3, 'the ACK drains exactly one pending demand');
+  await flush();
+  assert.equal(framesOf(worker), 3, 'an ACK without demand does not start another frame');
   runtime.tick(17);
-  assert.equal(framesOf(worker), 3, 'one native frame per 60 Hz');
+  assert.equal(framesOf(worker), 4, 'the next tick grants one new frame');
   await flush();
   workerState = runtime.describe().worker;
-  assert.equal(workerState.frameClock, 3);
-  assert.equal(workerState.presented, 2, 'still the native number, one behind the frame count');
-  assert.equal(workerState.revision, 3);
+  assert.equal(workerState.frameClock, 4);
+  assert.equal(workerState.presented, 3, 'still the native number, one behind the frame count');
+  assert.equal(workerState.revision, 4);
 
   // `render` is not a second clock and does not ask the host for a repaint.
   runtime.render();
@@ -1028,6 +1034,7 @@ test('save is asynchronous and honest: a refused worker rejects, and the descrip
   // must not invent a checkpoint, and it must not resolve one either.
   const { runtime } = await rig(t, { hostParts: parts });
   await runtime.load();
+  await assert.rejects(() => runtime.restore({ version: 1, data: {} }), /not a artemis-compat-checkpoint/);
   const outcome = await runtime.save().then(
     () => null,
     (error) => error,
@@ -1047,8 +1054,7 @@ test('save is asynchronous and honest: a refused worker rejects, and the descrip
     ['artemis:audio'],
     'the checkpoint row is gone now that the path exists',
   );
-  // `restore` validates before it applies: a foreign slot is refused by name, not guessed at.
-  await assert.rejects(() => runtime.restore({ version: 1, data: {} }), /not a artemis-compat-checkpoint/);
+  assert.equal(described.disposed, true, 'an unanswered checkpoint times out and closes the session');
   runtime.dispose();
   await runtime.whenDisposed();
 });
@@ -1066,7 +1072,7 @@ test('a frame failure is terminal: one fatal, the session disposes, and no later
       // returns 0 — the engine asked to exit — which is a session end, not a hiccup.
       if (frames > 1) {
         return void queueMicrotask(() =>
-          event.emit({ type: 'frame-ok', id: event.message.id, running: false, reason: 'script finished' }),
+          event.emit({ type: 'frame-ok', id: event.message.id, generation: event.message.generation, credit: event.message.credit, running: false, reason: 'script finished' }),
         );
       }
     }
@@ -1106,7 +1112,7 @@ test('a frame failure notifies the host once, and the notification is not repeat
       // returns 0 — the engine asked to exit — which is a session end, not a hiccup.
       if (frames > 1) {
         return void queueMicrotask(() =>
-          event.emit({ type: 'frame-ok', id: event.message.id, running: false, reason: 'script finished' }),
+          event.emit({ type: 'frame-ok', id: event.message.id, generation: event.message.generation, credit: event.message.credit, running: false, reason: 'script finished' }),
         );
       }
     }

@@ -354,7 +354,9 @@ test('the source offer ships a recipe that builds without this repository', () =
   assert.match(recipe, /unlisted patch/, 'an unlisted patch must be refused');
   const names = read('ports/artemis/compat-web/PLATFORM-PATCHES.txt').split(/\r?\n/)
     .map((line) => line.replace(/#.*$/, '').trim()).filter(Boolean);
-  assert.deepEqual(names, ['0001-pf8-readat-host-source.patch', '0002-numeric-strto.patch', '0003-tween-loopdelay.patch', '0004-animation-dispatch-observe.patch']);
+  assert.deepEqual(names, ['0001-pf8-readat-host-source.patch', '0002-numeric-strto.patch',
+    '0003-tween-loopdelay.patch', '0004-animation-dispatch-observe.patch',
+    '0005-compositor-update-first-frame.patch', '0006-tween-arm-initial-value-trial.patch']);
   assert.match(recipe, /cat "\$HERE\/overlay\/cmake\/web\.cmake" >>"\$BUILD\/CMakeLists\.txt"/,
     'RUN-BUILD.sh must append the web CMake target, which the pinned CMakeLists.txt lacks');
   assert.match(recipe, /ARTC_BUILD_WEB=ON/, 'the web target has to be switched on');
@@ -598,7 +600,9 @@ test('the platform patch set is 4 explicit, and no declaration still applies a r
   const LIST = 'ports/artemis/compat-web/PLATFORM-PATCHES.txt';
   const names = read(LIST).split(/\r?\n/)
     .map((line) => line.replace(/#.*$/, '').trim()).filter(Boolean);
-  assert.deepEqual(names, ['0001-pf8-readat-host-source.patch', '0002-numeric-strto.patch', '0003-tween-loopdelay.patch', '0004-animation-dispatch-observe.patch'],
+  assert.deepEqual(names, ['0001-pf8-readat-host-source.patch', '0002-numeric-strto.patch',
+    '0003-tween-loopdelay.patch', '0004-animation-dispatch-observe.patch',
+    '0005-compositor-update-first-frame.patch', '0006-tween-arm-initial-value-trial.patch'],
     `${LIST} must name exactly the platform adaptations, in application order; the count is `
     + 'the contract CI compiles, so adding or removing one is a deliberate edit to this test too');
 

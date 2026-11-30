@@ -76,6 +76,13 @@ export const EXTRA_ENTRIES = [
   ...platformPatchEntries(),
   ['overlay/host/web_main.cpp', 'overlay/host/web_main.cpp'],
   ['overlay/cmake/web.cmake', 'overlay/cmake/web.cmake'],
+  ['overlay/render/compositor.cpp', 'overlay/render/compositor.cpp'],
+  ['overlay/render/compositor.h', 'overlay/render/compositor.h'],
+  ['overlay/render/tween_scheduler.cpp', 'overlay/render/tween_scheduler.cpp'],
+  ['overlay/render/tween_scheduler.h', 'overlay/render/tween_scheduler.h'],
+  ['overlay/script/lua_engine.cpp', 'overlay/script/lua_engine.cpp'],
+  ['overlay/script/lua_engine.h', 'overlay/script/lua_engine.h'],
+  ['overlay/script/lua_tags_nav.cpp', 'overlay/script/lua_tags_nav.cpp'],
   // The audio backend exists only in this repository: upstream's `src/audio/audio.cpp` is the
   // non-Android stub, and the web target compiles `audio_web.cpp` in its place. The pinned tree
   // copied into `src/` therefore contains none of these three, and a bundle without them is an

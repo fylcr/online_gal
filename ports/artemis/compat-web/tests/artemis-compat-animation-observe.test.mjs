@@ -88,7 +88,14 @@ test('shared observer compiles the pin, keeps both real paths and separates CG f
 
   const names = readFileSync(join(PORT, 'PLATFORM-PATCHES.txt'), 'utf8').split(/\r?\n/)
     .map((line) => line.replace(/#.*$/, '').trim()).filter(Boolean);
-  assert.equal(names.length, 4);
+  assert.deepEqual(names, [
+    '0001-pf8-readat-host-source.patch',
+    '0002-numeric-strto.patch',
+    '0003-tween-loopdelay.patch',
+    '0004-animation-dispatch-observe.patch',
+    '0005-compositor-update-first-frame.patch',
+    '0006-tween-arm-initial-value-trial.patch',
+  ]);
   for (const name of names) {
     const file = join(PORT, 'patches', name);
     const dry = run('git', ['apply', '--check', '-p1', file], { cwd: work });

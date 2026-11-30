@@ -417,6 +417,7 @@ class Harness {
     this.block = api.allocateCompatBlock(64 * 1024);
     this.readHost = new api.CompatReadHost(makeSource(), this.block, DESCRIPTORS);
     this.nextId = 1;
+    this.nextFrameCredit = 1;
     this.worker = new Worker(BOOTSTRAP, { workerData: { script: WORKER_SCRIPT } });
     live.add(this.worker);
     this.worker.on('message', (message) => {
@@ -443,6 +444,9 @@ class Harness {
   /** Sends a request and waits for its reply, whatever it is. */
   async call(message, ms = 5000) {
     const id = this.nextId++;
+    if (message.type === 'frame') {
+      message = { ...message, generation: 1, credit: this.nextFrameCredit++ };
+    }
     this.post({ ...message, id });
     const deadline = Date.now() + ms;
     while (Date.now() < deadline) {
@@ -1170,6 +1174,7 @@ test('a restore of a running session puts the engine back to running, and the ne
   try {
     await harness.init(glue(`
       ${BASE_CABI}
+      self.Module._artc_web_started = function () { return self.nativeFrames(); };
       self.Module._artc_web_frame = function () { return self.seedFrame(); };
       ${SAVE_ONE}
       self.seedNative({});
@@ -1190,8 +1195,9 @@ test('a restore of a running session puts the engine back to running, and the ne
     assert.equal(after.type, 'frame-ok');
     assert.equal(after.running, true, 'a running session must not be left parked by a restore');
     // The oracle is the engine's own counter, not the ACK: the frame after the restore moved native.
-    const frames = Number(after.started ?? 0);
-    assert.ok(frames > 0, `native advanced after the restore: ${JSON.stringify(after)}`);
+    assert.equal(after.started, before.started + 1, 'the frame after restore advances native exactly once');
+    assert.equal(after.generation, before.generation);
+    assert.equal(after.credit, before.credit + 1);
     assert.equal(after.reason, '', 'a running frame carries no failure reason');
   } finally {
     await harness.terminate();

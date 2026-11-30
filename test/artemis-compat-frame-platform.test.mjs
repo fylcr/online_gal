@@ -1,7 +1,7 @@
 // Behaviour regression for the compat frame clock. Not a diagnostic self-check.
 //
 // Contract, read from the shipping sources (not assumed):
-//   runtime.tick drops backlog and requests at most one native frame per 1000/60 ms.
+//   runtime.tick submits one demand. The worker host coalesces demand behind one in-flight frame.
 //   artc_web_frame() takes no dt. Compositor::Update(now_ms) keys the tween off
 //   (now_ms - start_ms), and LuaEngine::NowMs is steady_clock - init_time_.
 // A present rate below 60 Hz is a dirty-frame count, not a second clock.
@@ -33,31 +33,32 @@ symlinkSync(join(root, 'packages/engine/core/artemis-compat/node_modules'), join
 
 const { CompatArtemisRuntime } = await import(pathToFileURL(join(out, 'compat/runtime.js')).href);
 
-const FRAME = 1000 / 60;
-
 function runtime() {
   const frames = [];
   const host = { requestFrame() {}, log() {}, fatal() {} };
   const rt = new CompatArtemisRuntime(host, {
     gameConfig: { engineBase: 'http://invalid.local/engine/' },
   });
-  // The production tick bails before frame() until load+page exist. Those two flags are the
-  // gate under test; the page is a counter, not a second clock.
   rt.loaded = true;
-  rt.page = { busy: false, frame: () => { frames.push(1); return Promise.resolve(true); } };
+  rt.page = { demandFrame() { frames.push(1); } };
   return { rt, frames };
 }
 
-test('tick requests one native frame per 60 Hz of host time and drops a stall', () => {
+test('tick submits one demand regardless of elapsed time and respects session gates', () => {
   const { rt, frames } = runtime();
-  rt.tick(FRAME - 0.01);
-  assert.equal(frames.length, 0, 'a short tick must not request a frame');
-  rt.tick(0.02);
-  assert.equal(frames.length, 1, 'crossing one interval requests exactly one frame');
+  rt.tick(0.01);
+  assert.equal(frames.length, 1);
   rt.tick(1000);
-  assert.equal(frames.length, 2, 'a 1000 ms stall is one frame, not ~60');
-  for (let i = 0; i < 120; i += 1) rt.tick(FRAME / 2);
-  assert.equal(frames.length, 2 + 60, 'sub-interval ticks sum to one frame per interval');
+  assert.equal(frames.length, 2, 'a stall submits one demand');
+  rt.paused = true;
+  rt.tick(16);
+  rt.paused = false;
+  rt.loaded = false;
+  rt.tick(16);
+  rt.loaded = true;
+  rt.disposed = true;
+  rt.tick(16);
+  assert.equal(frames.length, 2, 'paused, unloaded and disposed sessions submit no demand');
 });
 
 test('tick(dt) never reaches the guest: artc_web_frame takes no time argument', () => {
@@ -66,7 +67,9 @@ test('tick(dt) never reaches the guest: artc_web_frame takes no time argument', 
   const worker = readFileSync(
     new URL('../packages/engine/core/artemis-compat/src/compat/compat-worker.js', import.meta.url), 'utf8');
   assert.match(native, /EMSCRIPTEN_KEEPALIVE int artc_web_frame\(void\)/);
-  assert.match(native, /compositor\(\)\.Update\(ctx->lua\(\)\.NowMs\(\)\)/);
+  assert.match(native, /const double now_ms = lua\.NowMs\(\);/);
+  assert.match(native, /compositor\.Update\(now_ms\)/);
+  assert.match(worker, /cabi\._artc_web_frame\(\)/);
   assert.match(worker, /_artc_web_frame: \{ ret: 'number', args: \[\] \}/);
   assert.doesNotMatch(native, /artc_web_frame\([^)]*double/);
 });
