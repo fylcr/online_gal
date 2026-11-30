@@ -73,16 +73,16 @@
     },
     "krkr": {
       "engine": "krkr",
-      "repository": "https://github.com/fenghengzhi/kirikiroid2-web.git",
-      "branch": "web",
-      "commit": "13dda190f8370d02b6cf59286a088529b355658c",
-      "path": ".ref/kirikiroid2-web",
+      "repository": "https://github.com/krkrsdl3/krkrsdl3_build.git",
+      "branch": "main",
+      "commit": "23be2f0b20810824744dbf3ec8f2f1859b52e33f",
+      "path": ".ref/krkrsdl3-build",
       "workflow": ".github/workflows/build-wasm-krkr.yml",
-      "version": "kirikiroid2-web-20260920",
+      "version": "krkrsdl3-0.0.7",
       "build-script": ".github/scripts/build-krkr.sh",
       "artifact-name": "wasm-krkr",
       "artifact-dir": "dist/krkr",
-      "files": ["index.wasm", "index.js", "vlfs.js", "index.html", "shell.html", "assets.zip"],
+      "files": ["index.html", "index.js", "index.wasm", "index.data", "onlinegal-storage.js", "LICENSE"],
       "system-deps": "",
       "full-clone": false,
       "submodules": true
@@ -91,9 +91,9 @@
   "tools": {
     "vcpkg": {
       "repository": "https://github.com/microsoft/vcpkg.git",
-      "commit": "b1e15efef6758eaa0beb0a8732cfa66f6a68a81d",
+      "commit": "8e8dfb4ba483886936ded5ca201b500b8d8b0096",
       "full-clone": true,
-      "why": "kirikiroid2-web/vcpkg-configuration.json pins this commit as its builtin-registry baseline, and a shallow clone cannot resolve it."
+      "why": "The KRKRSDL3 vcpkg manifest uses this builtin baseline and resolves its pinned port trees from Git."
     },
     "wabt": {
       "repository": "https://github.com/WebAssembly/wabt.git",

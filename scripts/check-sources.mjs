@@ -17,6 +17,8 @@ export const SOURCE_ENTRIES = [
   'ports/ons/README.md', 'ports/ons/build/run-web-build-shimmed.sh',
   'ports/ons/build/ons_host_shim.h', 'ports/ons/build/ons_host_shim.cpp',
   '.github/scripts/build-krkr.sh', '.github/workflows/build-wasm-krkr.yml',
+  'ports/krkr/krkrsdl3/patch-web.mjs', 'ports/krkr/krkrsdl3/file-io.inc',
+  'ports/krkr/krkrsdl3/storage.js',
   'ports/krkr/README.md', 'ports/krkr/kirikiroid2/run-build.sh',
   'ports/krkr/kirikiroid2/patch-vlfs-host-source.mjs',
   'ports/krkr/kirikiroid2/overlay-ports/gettext/portfile.cmake',

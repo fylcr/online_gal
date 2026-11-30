@@ -1,8 +1,5 @@
-# KiriKiri2 web engine wasm. See build-wasm-ons.yml for the shared rule: paths are only a cheap
-# filter, and the exact before..after range authorizes the expensive build plus its release.
-# This package has no scripts directory. Upstream CMake, vcpkg overlays and the host-source patch
-# are not automatic release inputs; the next real runtime release packs the checkout it builds.
-name: Build wasm (KiriKiri2)
+# KRKRSDL3 browser engine and the KiriKiri runtime package.
+name: Build wasm (KRKRSDL3)
 
 on:
   push:
@@ -45,44 +42,20 @@ jobs:
     with:
       engine: krkr
       build-script: .github/scripts/build-krkr.sh
-      upstream-repository: https://github.com/fenghengzhi/kirikiroid2-web.git
-      upstream-branch: web
-      upstream-commit: ${{ inputs.upstream_commit || '13dda190f8370d02b6cf59286a088529b355658c' }}
-      upstream-path: .ref/kirikiroid2-web
-      # The checkout has one submodule (`cpp/plugins/layerExImage`), and it is fetched after the
-      # pinned commit is checked out so the submodule lands on the revision that commit records.
+      upstream-repository: https://github.com/krkrsdl3/krkrsdl3_build.git
+      upstream-branch: main
+      upstream-commit: ${{ inputs.upstream_commit || '23be2f0b20810824744dbf3ec8f2f1859b52e33f' }}
+      upstream-path: .ref/krkrsdl3-build
       upstream-submodules: true
-      # vcpkg is set up by the reusable workflow at the commit the engine's
-      # `vcpkg-configuration.json` names as its builtin-registry baseline. Pinning it here rather
-      # than letting vcpkg resolve "the registry's default" is what makes the build reproducible.
-      vcpkg-commit: b1e15efef6758eaa0beb0a8732cfa66f6a68a81d
+      vcpkg-commit: 8e8dfb4ba483886936ded5ca201b500b8d8b0096
       emsdk-version: '6.0.9'
       artifact-name: wasm-krkr
       artifact-dir: dist/krkr
-      artifact-files: index.wasm index.js vlfs.js index.html shell.html assets.zip
-      # Empty here for the same reason as ONS. kirikiroid2-web-20260920 remains the historical
-      # catalog tag; it is not a fallback runtime version.
+      artifact-files: index.html index.js index.wasm index.data onlinegal-storage.js LICENSE
       version: ''
       publish: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish == true) }}
       immutable-release: true
       release-engine: krkr
       manual-version: ${{ inputs.version }}
-      # The runtime package, packed from the same job that just built the engine.
-      #
-      # NO `--assets-from` here, and that is the point rather than an omission. KiriKiri's wasm is a
-      # *served page*, not a file beside the module: `configureKirikiriWasm({ pageUrl })`
-      # (`packages/engine/core/kirikiroid2-web/src/wasm-config.ts:55-58`) publishes where the build is served, and
-      # `findKiriMount()` (`wasm-config.ts:75-89`) then hands the shell `?xp3=` or `?game=` to mount
-      # the game archive. There is no `assets/` next to this package for the runtime to resolve,
-      # because the engine is wherever the URL says. Handing `--assets-from dist/krkr` to this
-      # package would copy `index.wasm index.js vlfs.js index.html shell.html assets.zip` in as
-      # `assets/` -- megabytes of files that no code path in `@online-gal/engine-core-kirikiroid2-web` can find,
-      # making the tarball look self-contained while being wrong about what it is.
-      #
-      # The engine bytes keep the route they already had: this run's `dist/krkr` artifact, and the
-      # `engine-krkr-20260920` release that `ports/lib/fetch-engine.mjs krkr` fetches. The tarball is
-      # the package half of the same build, not a replacement for the asset half.
-      #
-      # Its dependency closure is vendored inside the tarball, so any change to engine-api / vfs /
-      # image-codec / player-host makes this published tarball stale and requires a version bump.
+      # The host serves the engine page and its assets from a separately configured URL.
       package-dir: packages/engine/core/kirikiroid2-web

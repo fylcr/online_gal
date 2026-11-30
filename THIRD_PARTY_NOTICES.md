@@ -58,7 +58,18 @@ required and applies to the transcribed portions in their original form.
 
 ---
 
-## Kirikiroid2-web — architecture and two patched web-platform files
+## KRKRSDL3 WebAssembly
+
+**Upstream:** <https://github.com/krkrsdl3/krkrsdl3_build>. The checkout and
+its C++ submodule are pinned in [upstream-pins.json](.github/upstream-pins.json).
+The WebAssembly distribution carries [the upstream LICENSE](https://github.com/krkrsdl3/krkrsdl3_build/blob/23be2f0b20810824744dbf3ec8f2f1859b52e33f/LICENSE),
+including the Kirikiri/W.Dee BSD-style conditions and the additional KRKRSDL3
+clause for commercial game ports. The OnlineGal browser and storage changes
+are available under [ports/krkr/krkrsdl3](ports/krkr/krkrsdl3/).
+
+---
+
+## Kirikiroid2-web — legacy browser port
 
 **Files:** `ports/krkr/kirikiroid2/patch-vlfs-host-source.mjs` and the two
 upstream files it patches in place, `platforms/web/vlfs.js` and
@@ -67,12 +78,10 @@ upstream files it patches in place, `platforms/web/vlfs.js` and
 **Upstream:** <https://github.com/fenghengzhi/kirikiroid2-web> (`web` branch, commit
 `13dda190` — pinned in `docs/kirikiri-web-plan.md`)
 
-Its architecture (JSPI + VLFS) is the basis of this project's KiriKiri
-WebAssembly build. The local [`run-build.sh`](ports/krkr/kirikiroid2/run-build.sh)
-is Windows-specific; Linux CI uses [`build-krkr.sh`](.github/scripts/build-krkr.sh).
-Both apply the host-source seam to an upstream checkout. Not committing the full
-checkout does **not** remove the obligations of distributing the resulting wasm,
-patched web-platform files or bundled libraries.
+The legacy KiriKiri WebAssembly build uses JSPI and VLFS. Its Windows-specific
+[`run-build.sh`](ports/krkr/kirikiroid2/run-build.sh) applies the host-source seam
+in the upstream checkout. Distributing the resulting wasm, patched web files or
+bundled libraries requires retaining their notices.
 
 **Licence:** the upstream README says "MIT License", but the actual LICENSE is
 the Japanese BSD-style Kirikiri/W.Dee text plus individual dependency notices.

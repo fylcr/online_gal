@@ -30,7 +30,10 @@
     "independent runner builds were compared and were byte-identical, so the runner is reproducible",
     "in a way a mixed fleet of dev machines is not.",
     "",
-    "`krkr` is pinned to the runner for the same reason, but there the two builds are further apart",
+    "The `krkr-legacy` entry records the last Kirikiroid2 Web release. The active KRKRSDL3 entry",
+    "will be added as `krkr` after its release manifest is available.",
+    "",
+    "The legacy KRKR release is pinned to the runner for the same reason, but the two builds are further apart",
     "(~17 KB in the wasm) because the vcpkg host triplets differ: the Windows recipe configures with",
     "-DVCPKG_HOST_TRIPLET=x64-mingw-static while the runner uses the Linux default, so host-side ports",
     "compile differently and the module ends up with two extra functions. What decides behaviour is",
@@ -85,7 +88,7 @@
       { "name": "onsyuri.html", "size": 24399, "sha256": "78d57d847ad8518806e27f93e1240eea5eb3c3a63b09039ad4c049333297b6c6" }
     ]
   },
-  "krkr": {
+  "krkr-legacy": {
     "version": "kirikiroid2-web-20260920",
     "upstream": "https://github.com/fenghengzhi/kirikiroid2-web @ 13dda190f8370d02b6cf59286a088529b355658c",
     "emsdk": "6.0.9",

@@ -28,6 +28,8 @@ import {
   type HostByteSource,
 } from '@online-gal/vfs';
 
+type KiriPageLifecycle = 'started' | 'failed' | 'stopped';
+
 /** Options for {@link createKiriPage}. */
 export interface KiriPageOptions {
   /**
@@ -51,6 +53,8 @@ export interface KiriPageOptions {
   readonly resolveUrl?: (url: string) => string;
   /** Element to append the frame to. Defaults to `document.body`. */
   readonly container?: Element | null;
+  /** Lifecycle signals from this build, separate from iframe load readiness. */
+  readonly onLifecycle?: (event: KiriPageLifecycle) => void;
 }
 
 /** A handle on the live iframe created by {@link createKiriPage}. */
@@ -118,6 +122,11 @@ export function createKiriPage(options: KiriPageOptions): KiriPageHandle {
   }
 
   const frame = options.document.createElement('iframe');
+  // Properties on the element survive iframe navigation and scope each VFS to its game.
+  Object.assign(frame, {
+    [HOST_BYTE_SOURCE_KEY]: hostSource,
+    __onlineGalKrkrGameSource: options.source,
+  });
   container.appendChild(frame);
 
   /**
@@ -178,7 +187,25 @@ export function createKiriPage(options: KiriPageOptions): KiriPageHandle {
   const owner = ownerWindow();
   if (owner !== null) installHostByteSource(hostSource, owner);
 
+  let disposed = false;
+  const view = options.document.defaultView;
+  const onLifecycle = options.onLifecycle;
   frame.src = framedUrl;
+  const expectedUrl = frame.src;
+  const onMessage = (event: MessageEvent<unknown>): void => {
+    if (disposed || !onLifecycle || !frame.isConnected || !event.source ||
+        event.source !== frame.contentWindow || event.origin !== view?.location.origin ||
+        frame.src !== expectedUrl || frame.contentDocument?.URL !== expectedUrl) return;
+    switch (event.data) {
+      case 'onlinegal:krkr:started': onLifecycle('started'); break;
+      case 'onlinegal:krkr:failed': onLifecycle('failed'); break;
+      case 'onlinegal:krkr:stopped': onLifecycle('stopped'); break;
+    }
+  };
+  if (onLifecycle && view && URL.canParse(expectedUrl) &&
+      new URL(expectedUrl).origin === view.location.origin) {
+    view.addEventListener('message', onMessage);
+  }
 
   // One promise is cached so repeated `ready()` calls share a single outcome.
   let readyPromise: Promise<void> | null = null;
@@ -219,10 +246,10 @@ export function createKiriPage(options: KiriPageOptions): KiriPageHandle {
     return readyPromise;
   };
 
-  let disposed = false;
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
+    view?.removeEventListener('message', onMessage);
     if (pendingPoll !== null) {
       clearTimeout(pendingPoll);
       pendingPoll = null;

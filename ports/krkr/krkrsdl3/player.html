@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>KiriKiri SDL3</title>
+    <style>/* DAISYUI */</style>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+        body { margin: 0; font: 1rem/1.5 system-ui, sans-serif; }
+        button, input { font: inherit; }
+        #player { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; height: 100dvh; }
+        #stage {
+            position: relative; display: grid; place-items: center;
+            overflow: hidden; container-type: size; background: #000;
+        }
+        #surface { display: grid; place-items: center; position: relative; max-width: 100%; }
+        #canvas {
+            display: block;
+            /* SDL owns the backing size. Fit the actual event target to the visible image. */
+            width: min(100cqw, calc(100cqh * var(--game-aspect, 2))) !important;
+            height: auto !important;
+            touch-action: none;
+        }
+        #wasm-video-wrap { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+        #wasm-video { display: block; width: 100%; height: 100%; object-fit: contain; }
+        .stage-overlay { position: absolute; inset: 0; display: grid; place-items: center; padding: 1rem; }
+        #loading { pointer-events: none; }
+        .status-card { width: min(100%, 26rem); }
+        .status-card progress, #dialog-input { width: 100%; }
+        .status-card p { margin: 0; }
+        #error-message, #dialog-message { white-space: pre-wrap; overflow-wrap: anywhere; }
+        #toolbar, #log-tools { display: flex; flex-wrap: wrap; gap: .5rem; padding: .5rem; }
+        #toolbar { justify-content: flex-end; background: var(--color-base-200); }
+        #log-panel { background: var(--color-base-300); }
+        #log-entries {
+            margin: 0; padding: 0 .5rem .5rem; max-height: min(12rem, 25dvh);
+            overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+        }
+        #log-entries [data-level="error"] { color: var(--color-error); }
+        #dialog-form { margin: 0; }
+        #dialog-actions { flex-wrap: wrap; }
+    </style>
+</head>
+<body>
+    <main id="player">
+        <div id="stage">
+            <div id="surface">
+                <canvas id="canvas" tabindex="0" aria-label="Game"></canvas>
+                <div id="wasm-video-wrap">
+                    <video id="wasm-video" muted playsinline preload="auto" disableRemotePlayback></video>
+                </div>
+            </div>
+            <div id="loading" class="stage-overlay" role="status">
+                <div class="status-card alert alert-info">
+                    <span class="loading loading-spinner" aria-hidden="true"></span>
+                    <div>
+                        <p id="status-text">Loading KiriKiri…</p>
+                        <progress id="progress-fill" class="progress progress-info" max="100" aria-label="Loading progress"></progress>
+                    </div>
+                </div>
+            </div>
+            <div id="error-overlay" class="stage-overlay" hidden>
+                <div class="status-card alert alert-error alert-vertical" role="alert">
+                    <div><strong>Failed to load</strong><p id="error-message"></p></div>
+                    <button id="reload" class="btn btn-sm" type="button">Reload</button>
+                </div>
+            </div>
+        </div>
+        <section id="log-panel" aria-label="Engine log" hidden>
+            <div id="log-tools">
+                <button id="btn-export" class="btn btn-sm" type="button">导出存档</button>
+                <button id="btn-import" class="btn btn-sm" type="button">导入存档</button>
+                <input id="file-import" type="file" accept=".zip" hidden>
+            </div>
+            <pre id="log-entries" tabindex="0"></pre>
+        </section>
+        <div id="toolbar" role="group" aria-label="Player controls">
+            <button id="audio-resume" class="btn btn-sm btn-primary" type="button" hidden>启用声音</button>
+            <button id="log-toggle" class="btn btn-sm btn-ghost" type="button" aria-controls="log-panel" aria-expanded="false">日志</button>
+            <button id="fullscreen-toggle" class="btn btn-sm btn-ghost" type="button" aria-pressed="false" hidden>全屏</button>
+        </div>
+        <dialog id="game-dialog" class="modal" aria-labelledby="dialog-title" aria-describedby="dialog-message">
+            <div class="modal-box">
+                <form id="dialog-form" method="dialog">
+                    <strong id="dialog-title"></strong>
+                    <p id="dialog-message"></p>
+                    <input id="dialog-input" class="input" type="text" aria-label="Response" hidden>
+                    <div id="dialog-actions" class="modal-action"></div>
+                </form>
+            </div>
+        </dialog>
+    </main>
+    <script src="onlinegal-storage.js"></script>
+    <script>
+/* PLAYER_SCRIPT */

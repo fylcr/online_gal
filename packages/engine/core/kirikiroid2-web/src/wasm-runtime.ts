@@ -11,6 +11,7 @@
  */
 import type {
   CompatibilityReport,
+  DiagnosticCode,
   InputEvent,
   RuntimeHost,
   RuntimeInstance,
@@ -44,6 +45,7 @@ export class KiriWasmRuntime implements RuntimeInstance {
   private handle: KiriPageHandle | null = null;
   private loaded = false;
   private disposed = false;
+  private diagnosticPhase: 'idle' | 'starting' | 'running' | 'failed' | 'stopped' = 'idle';
   private lastError: string | null = null;
   private readonly notes: string[] = [];
   private pageUrl: string | null = null;
@@ -55,6 +57,21 @@ export class KiriWasmRuntime implements RuntimeInstance {
   ) {}
 
   async load(): Promise<void> {
+    if (this.disposed || this.diagnosticPhase !== 'idle') {
+      throw new Error('KiriKiri WASM runtime instances can only be loaded once');
+    }
+    this.diagnosticPhase = 'starting';
+    try {
+      await this.mountPage();
+    } catch (error) {
+      if (!this.disposed) this.recordPageLifecycle('failed');
+      this.handle?.dispose();
+      this.handle = null;
+      throw error;
+    }
+  }
+
+  private async mountPage(): Promise<void> {
     // Options arrive three ways, in this order of precedence: the launcher passes
     // per-game config through `gameConfig` (a library record's free-form JSON); a
     // direct caller passes the typed fields; and the deployment publishes the build
@@ -69,6 +86,7 @@ export class KiriWasmRuntime implements RuntimeInstance {
 
     const namedKey = (gameConfig?.gameKey as string | undefined) ?? this.options.gameKey;
     const mount = namedKey === undefined ? await findKiriMount(this.host.source) : null;
+    if (this.disposed) throw new Error('KiriKiri WASM runtime was disposed before mounting');
     const gameKey = namedKey ?? mount?.key;
     const param =
       (gameConfig?.param as 'xp3' | 'game' | undefined) ??
@@ -126,6 +144,7 @@ export class KiriWasmRuntime implements RuntimeInstance {
       param,
       resolveUrl,
       container,
+      onLifecycle: this.options.onDiagnostic && ((event) => this.recordPageLifecycle(event)),
     });
     this.handle = handle;
 
@@ -154,6 +173,28 @@ export class KiriWasmRuntime implements RuntimeInstance {
       this.lastError = message;
       this.notes.push(message);
       throw new Error(message);
+    }
+  }
+
+  private recordPageLifecycle(event: 'started' | 'failed' | 'stopped'): void {
+    const phase = this.diagnosticPhase;
+    if (event === 'started' && phase === 'starting') {
+      this.diagnosticPhase = 'running';
+      this.emitDiagnostic('engine-started');
+    } else if (event === 'failed' && (phase === 'starting' || phase === 'running')) {
+      this.diagnosticPhase = 'failed';
+      this.emitDiagnostic(phase === 'starting' ? 'engine-start-failed' : 'engine-runtime-failed');
+    } else if (event === 'stopped' && phase !== 'idle' && phase !== 'stopped') {
+      this.diagnosticPhase = 'stopped';
+      this.emitDiagnostic('engine-stopped');
+    }
+  }
+
+  private emitDiagnostic(code: DiagnosticCode): void {
+    try {
+      this.options.onDiagnostic?.({ code });
+    } catch {
+      // The diagnostics consumer cannot interrupt the game or mask a load error.
     }
   }
 
@@ -215,6 +256,7 @@ export class KiriWasmRuntime implements RuntimeInstance {
     this.disposed = true;
     this.handle?.dispose();
     this.handle = null;
+    this.recordPageLifecycle('stopped');
   }
 
   describe(): Readonly<Record<string, unknown>> {

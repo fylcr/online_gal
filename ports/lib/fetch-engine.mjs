@@ -58,8 +58,8 @@ const ENGINES = {
     fromSource: 'bash ports/ons/build/fetch-web-engine.sh --from-source',
   },
   krkr: {
-    dest: '.ref/kirikiroid2-web/out/web/release',
-    fromSource: 'bash ports/krkr/kirikiroid2/run-build.sh',
+    dest: 'dist/krkr',
+    fromSource: 'bash .github/scripts/build-krkr.sh',
   },
   // `artemis` used to be here, pointing at the `web-android` build that task-12 retired. Keeping it
   // would have advertised an engine this tool can only fail on: with the entry gone from

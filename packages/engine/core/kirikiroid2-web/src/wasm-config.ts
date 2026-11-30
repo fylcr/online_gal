@@ -4,7 +4,7 @@
  *
  * The WebAssembly engine is not self-contained the way the interpreted runtimes
  * are: it needs a *served* build (`index.html`, `index.js`, `index.wasm`,
- * `vlfs.js`, `assets.zip`) that the host publishes at a URL, and that page reads
+ * `index.data`, `onlinegal-storage.js`) that the host publishes at a URL, and that page reads
  * the game through the host byte-source seam. Two consequences follow, and both
  * are why this module exists rather than a constant:
  *

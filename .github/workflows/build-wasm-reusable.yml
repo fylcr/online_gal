@@ -350,6 +350,18 @@ jobs:
           vcpkgDirectory: ${{ env.VCPKG_ROOT }}
           vcpkgGitCommitId: ${{ inputs.vcpkg-commit }}
 
+      # The KRKR player bundles daisyUI from the locked workspace before linking its HTML.
+      - name: Install pnpm
+        if: ${{ (inputs.engine == 'krkr' || inputs.package-dir != '') && (inputs.immutable-release != true || steps.runtime-release.outputs.build == '1') }}
+        run: |
+          set -eu
+          corepack enable
+          pnpm --version
+
+      - name: Install workspace dependencies
+        if: ${{ (inputs.engine == 'krkr' || inputs.package-dir != '') && (inputs.immutable-release != true || steps.runtime-release.outputs.build == '1') }}
+        run: pnpm install --frozen-lockfile
+
       - name: Build
         if: ${{ inputs.immutable-release != true || steps.runtime-release.outputs.build == '1' }}
         env:
@@ -619,26 +631,10 @@ jobs:
       #   1. the packages must be BUILT, not just checked out -- `make-package.mjs` refuses a
       #      `dist/` that does not exist, because a tarball with an empty `dist` installs and then
       #      fails on the consumer's first import, which is the worst shape a failure can take.
-      #   2. pnpm must be installed first, for the dependency vendoring.
+      #   2. pnpm and the lockfile dependencies are available for dependency vendoring.
       #   3. the engine bytes that just got built are fed in with `--assets-from`, so the package
       #      carries THIS run's wasm rather than the committed one. The whole reason to package a
       #      build is to ship the build.
-      - name: Install pnpm
-        if: ${{ inputs.package-dir != '' && (inputs.immutable-release != true || steps.runtime-release.outputs.build == '1') }}
-        run: |
-          set -eu
-          # `corepack enable` then a bare `pnpm` is the modern form; `corepack prepare` is deprecated
-          # and is not what pins the version. What pins it is `packageManager` in the repository's
-          # own package.json, which corepack reads -- so the version is never written twice.
-          corepack enable
-          pnpm --version
-
-      - name: Install workspace dependencies
-        if: ${{ inputs.package-dir != '' && (inputs.immutable-release != true || steps.runtime-release.outputs.build == '1') }}
-        run: |
-          set -eu
-          pnpm install --frozen-lockfile
-
       - name: Build the packages
         if: ${{ inputs.package-dir != '' && (inputs.immutable-release != true || steps.runtime-release.outputs.build == '1') }}
         run: |

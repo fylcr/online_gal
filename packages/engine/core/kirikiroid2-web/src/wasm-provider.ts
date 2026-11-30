@@ -27,7 +27,7 @@ export const kirikiriWasmProvider: RuntimeProvider = {
   displayName: 'KiriKiri (WebAssembly engine)',
   priority: 105,
   description:
-    'Runs the real KiriKiri2 engine compiled to WebAssembly inside a framed build, ' +
+    'Runs KRKRSDL3 compiled to WebAssembly inside a framed build, ' +
     'streaming the game archives in through the host byte-source seam.',
   accepts: ['.xp3', 'startup.tjs', 'Config.tjs', 'first.ks', 'System.tjs'],
   containers: ['xp3', 'zip', 'asar'],
