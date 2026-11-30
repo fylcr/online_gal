@@ -21,7 +21,7 @@ const deploymentOrigin = id => `https://${id.slice(0, 8)}.${owner.projectName}.p
 const envelope = result => Response.json({ success: true, result });
 
 function fixture({ patchLost = false, commitAndSwitch = false, delaySwitch = false, changeBeforeClear = false,
-  changeAfterClear = false, buildResponseLost = false, history = [], actualUser = user, authorize = true } = {}) {
+  changeAfterClear = false, buildResponseLost = false, history = [], actualUser = user, authorize = true, tokenError } = {}) {
   let deployment = 0;
   let switched = false;
   let privateTransport = false;
@@ -54,6 +54,7 @@ function fixture({ patchLost = false, commitAndSwitch = false, delaySwitch = fal
       if (logicalPath === `${tokens}/permission_groups`) return envelope([{ name: 'Account API Tokens Write', id: 'fixture-group' }]);
       if (logicalPath === tokens) {
         tokenCalls++;
+        if (tokenError) return Response.json({ success: false, errors: [tokenError] }, { status: 400 });
         return envelope({ value: 'fixture-account-token' });
       }
       if (logicalPath === path) {
@@ -133,6 +134,20 @@ function fakeSession(t) {
   });
   return data;
 }
+
+test('setup identifies OAuth account-token scope rejection without exposing upstream error data or writing configuration', async (t) => {
+  fakeSession(t);
+  const f = fixture({ tokenError: { code: 1001, message: 'The OAuth session does not include the scopes required for the requested permission groups: "Account API Tokens Write" fixture-private-value' } });
+  const client = new SetupClient(origin, f.account, f.fetcher, f.verify);
+  await assert.rejects(client.write(owner, user, scopes), (error) => {
+    assert.match(error.message, /Cloudflare OAuth 授权无法授予 Account API Tokens Write/);
+    assert.ok(!error.message.includes('fixture-private-value'));
+    return true;
+  });
+  assert.equal(f.tokenCalls(), 1);
+  assert.equal(f.attempts.length, 0);
+  assert.equal(client.entryLink(owner), undefined);
+});
 
 test('setup retries reuse one owner binding and route key and switch transport before clearing bootstrap', async (t) => {
   const data = fakeSession(t);

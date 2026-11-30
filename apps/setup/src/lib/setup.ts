@@ -337,6 +337,13 @@ type SetupAccount = Pick<CloudflareAccount, 'forward'> & Partial<Pick<Cloudflare
   setEntry?: (segment: string) => Promise<unknown> | unknown;
 };
 
+class AccountTokenScopeError extends Error {
+  constructor() {
+    super('Cloudflare OAuth 授权无法授予 Account API Tokens Write。请由站点所有者确认账户令牌的授权方式后继续初始化。');
+    this.name = 'AccountTokenScopeError';
+  }
+}
+
 export class SetupClient {
   private readonly origin: string;
   private readonly account: SetupAccount;
@@ -375,8 +382,14 @@ export class SetupClient {
   private async api<T>(path: string, signal?: AbortSignal, init?: RequestInit): Promise<T> {
     const request = new Request(new URL(path, this.origin), { ...init, signal: requestSignal(signal, 30_000) });
     const response = await this.account.forward(request, path);
-    const envelope = await response.json() as { success?: boolean; result?: T };
+    const envelope = await response.json() as { success?: boolean; result?: T; errors?: { code?: number; message?: string }[] };
     if (!response.ok || envelope.success !== true || envelope.result === undefined) {
+      if (path.endsWith('/tokens') && response.status === 400 && Array.isArray(envelope.errors) && envelope.errors.some((error) =>
+        error?.code === 1001 && typeof error.message === 'string' &&
+        error.message.includes('The OAuth session does not include the scopes required for the requested permission groups') &&
+        error.message.includes('Account API Tokens Write'))) {
+        throw new AccountTokenScopeError();
+      }
       throw new Error(`Cloudflare Pages 请求失败（HTTP ${response.status}）。`);
     }
     return envelope.result;
@@ -413,8 +426,9 @@ export class SetupClient {
       });
       if (typeof token.value !== 'string' || !token.value.trim()) throw new Error();
       return token.value;
-    } catch {
+    } catch (error) {
       signal?.throwIfAborted();
+      if (error instanceof AccountTokenScopeError) throw error;
       throw new Error('无法创建 Cloudflare 账户令牌。请检查账户的 API 令牌管理权限后重试。');
     }
   }
