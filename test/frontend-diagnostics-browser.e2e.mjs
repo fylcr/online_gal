@@ -32,6 +32,8 @@ const fixture = `
     { ...event('kernel', 'error', 'worker-ready', now, 'startup'), code: 'fixture-private error' },
   ];
   export function recordManagerDiagnostic(event) { state.emit.push(event); }
+  export function recordManagerReady() { recordManagerDiagnostic({ code: 'manager-ready' }); }
+  export function beginEngineDiagnostics() { throw new Error('this frontend fixture does not launch an engine'); }
   export async function openDiagnostics(options = {}) {
     state.open.push(options.install === true);
     if (state.mode === 'disabled') throw new Error('diagnostics-disabled');
