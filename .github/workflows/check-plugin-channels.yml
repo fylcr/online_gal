@@ -50,5 +50,6 @@ jobs:
           assert.equal(r.channels.alpha.plugins['online-gal.diagnostics'].digest, lock.diagnostics.manifestSha256);
           assert(!r.channels.beta);
           assert.match(readFileSync('dist/site/index.html', 'utf8'), /正在启动插件系统/);
-          assert(readFileSync('dist/site/registry/' + manager.path + '/settings/index.html', 'utf8').includes('href="/__kernel/"'));
+          assert(readFileSync('dist/site/registry/' + manager.path + '/settings/index.html', 'utf8').includes('aria-label="设置分类"'));
+          assert(!readFileSync('dist/site/registry/' + manager.path + '/index.html', 'utf8').includes('data-game-add'));
           JS
