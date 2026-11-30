@@ -34,6 +34,11 @@ export function setupConfig(env) {
 }
 
 export async function buildSetup(out) {
+  const compiled = spawnSync(process.execPath, [
+    join(workspace, '../../node_modules/typescript/bin/tsc'),
+    '-b', join(workspace, '../../packages/plugin-system'),
+  ], { cwd: workspace, stdio: 'inherit' });
+  if (compiled.status !== 0) throw new Error('初始化页面依赖编译失败。');
   const child = spawnSync(process.execPath, [join(workspace, 'node_modules/astro/bin/astro.mjs'), 'build'], {
     cwd: workspace,
     stdio: 'inherit',
