@@ -86,12 +86,18 @@ function canonicalName(name: string): string {
 }
 
 /**
- * Decodes DNS JSON presentation text. A TXT RR is one or more quoted
- * character-strings; the strings are concatenated without adding spaces.
- * Decimal DNS escapes (\\DDD) and escaped octets are accepted, but bare text
- * and unterminated/partially escaped strings are rejected.
+ * Decodes DNS JSON presentation text. Cloudflare returns quoted character-strings,
+ * while Google can return the concatenated TXT value without surrounding quotes.
+ * Quoted strings support DNS escapes and retain the 255-octet segment limit.
+ * Unquoted values cannot contain quotes, escapes or control characters.
  */
 function decodeTxtData(data: string): string {
+  if (!data.trimStart().startsWith('"')) {
+    if (!/^[^"\\\u0000-\u001f\u007f]+$/.test(data)) {
+      throw invalid('DNS TXT data has an invalid unquoted value');
+    }
+    return data;
+  }
   let out = '';
   let index = 0;
   let segments = 0;
