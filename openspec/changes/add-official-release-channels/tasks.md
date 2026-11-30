@@ -9,4 +9,4 @@
 ## 2. Production
 
 - [ ] 2.1 完成原 Alpha 验收、管理员签名和站点初始化门禁。通过后仅在主站 Pages 配置 `ONLINE_GAL_ALPHA_LOCK=packages/plugin-system/alpha-channel.lock.json`，保留上一部署；用 BSK 在 `onlinegal.de5.net` 验证首访 Alpha 和插件系统。不要创建 Beta 或正式版。
-  - 主站当前无生产 CA 私钥、构建 token 或信任承诺。保留现行部署；未开放 Alpha。ONS 实机测试等用户选定测试游戏后继续；ONS 候选的 Worker 交付问题和真实 ONS/KRKRSDL3 存读档验收都尚未关闭。
+  - 主站当前无生产 CA 私钥、构建 token 或信任承诺。保留现行部署；未开放 Alpha。用户已提供 ONS 游戏并将两个引擎的实机门槛调整为进入画面。BSK 在本机独立 ONS 测试页用锁定的 ONScripter Yuri 0.7.7 制品看到真实游戏标题画面；Alpha 管理器制品未交付 Worker，也未从本地导入建立游戏索引，不能据此勾选集成验收。此项及主站验收保持待完成。
