@@ -49,5 +49,5 @@ jobs:
           assert.equal(r.channels.alpha.plugins['online-gal.diagnostics'].digest, lock.diagnostics.manifestSha256);
           assert(!r.channels.beta);
           assert.match(readFileSync('dist/site/index.html', 'utf8'), /正在启动插件系统/);
-          assert.match(readFileSync('dist/site/registry/' + manager.path + '/settings/index.html', 'utf8'), /href="/__kernel/"/);
+          assert(readFileSync('dist/site/registry/' + manager.path + '/settings/index.html', 'utf8').includes('href="/__kernel/"'));
           JS
