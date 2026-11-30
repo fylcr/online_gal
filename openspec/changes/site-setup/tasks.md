@@ -2,9 +2,16 @@
 
 设计细节见 design.md，用户决定见 proposal.md。
 
+## 11. 决定 K 的账户令牌回退
+
+- [x] 11.1 OAuth 仍优先。明确缺少或拒绝账户令牌创建权限时提供备用账户令牌密码框。
+- [x] 11.2 同源账户令牌校验覆盖账户、active、单条最小 allow policy。校验后继续自动生成密钥、一次写入和既有发布流程。
+- [x] 11.3 测试覆盖 scope 缺失、权限组查询与创建的明确授权拒绝、备用令牌有效和无效、错误账户、超宽权限，以及响应丢失后复用同一写入。待确认写入显示独立核对重试操作，自动令牌在本地密钥准备后申请。50 项相关回归、初始化类型检查与构建、OpenSpec 严格校验通过。
+- [ ] 11.4 在 `onlinegal.de5.net` 使用所有者账户完成回退校验、两次生产部署和真实发布验签。
+
 - **负责**：管理系统的对话（`cf-account-admin` 的对话）。
 - **配合**：`plugin-system` tasks.md 11.3（撤销内核对 `/__setup` 的放行）与 10.10（发布工作流用 `npm run build:pages`），由插件系统的对话完成。
-- **当前要做**：第 9 节（决定 I，方案 A）与第 10 节（私有 Cloudflare 入口）。第 8 节已完成。9.5 与 10.3 隔离验收通过后，由用户执行 7.6，再记录 9.6 生产验收。
+- **当前要做**：按用户当前授权，在 `onlinegal.de5.net` 完成决定 K 的账户令牌回退和第 9、10 节生产交接验收。自动申请仍优先，既有隔离验收作为历史记录保留。
 - **完成标准**：初始化构建只包含初始化页及其接口。站点构建产物与初始化代码隔离。官方站点按 S13 完成引导部署、签名部署及 DoH 验收。
 
 ## 历史：上一版已完成的工作（v2，按用户决定 F 部分作废）
@@ -96,7 +103,7 @@
   3. `POST /accounts/{accountId}/tokens`，请求体 `name` 为 `online-gal-setup`，`policies` 一条 `allow`，`permission_groups` 只有上面取到的那一项，`resources` 为 `{ "com.cloudflare.api.account.<accountId>": "*" }`。MUST NOT 向 `/user/tokens` 发任何请求。
   4. 响应的 `value` 不显示、不进浏览器存储、URL 或日志，只放进随后 PATCH 的 `CLOUDFLARE_ACCOUNT_TOKEN`（生产环境 `secret_text`）。
   5. 用 `crypto.subtle.generateKey`（ECDSA P-256，`extractable: true`）生成密钥对，导出私钥 JWK，只留 `kty`、`crv`、`x`、`y`、`d`（三者都是 43 字符 base64url，否则重试生成），`JSON.stringify` 后放进 PATCH 的 `ONLINE_GAL_CA_PRIVATE_JWK`（生产环境 `secret_text`）。公钥不写入变量。用 `packages/plugin-system/src/attest.ts` 的 `microCaFingerprint` 算指纹，显示在页面上并写入 `sessionStorage`。私钥与 `d` 不显示、不进存储、URL 或日志，也不发到除这次 PATCH 以外的任何地址。
-  6. 令牌或密钥已生成但 PATCH 失败时，丢弃两者，重试时重新申请、重新生成，不重用。
+  6. 令牌或密钥已生成但 PATCH 结果未知时，保留同一 pendingWrite，先读回配置，确认后复用同轮令牌和密钥。
 - [x] 7.3 `scripts/reinit-pages.mjs`（`npm run reinit:pages -- <project>`）：用已认证的 `cf` CLI 读项目，确认有 Git 来源；PATCH 把生产与预览环境的 `ONLINE_GAL_SITE` 设为 `null`，其他变量不动；读回确认已删除后，用 `cf pages deployments create <project> --branch <production_branch>` 触发生产构建并打印部署 id。支持 `--dry-run`（不写入、不部署）。MUST NOT 打印任何 secret 的值，不接受 token 参数。
 - [x] 7.4 测试：PATCH 请求体的生产环境含 `CLOUDFLARE_ACCOUNT_TOKEN` 与 `ONLINE_GAL_CA_PRIVATE_JWK`，且不含任何 OAuth token；缺 `account_api_tokens:create` 时不发创建请求也不发 PATCH；创建请求只发往 `/accounts/{id}/tokens`，`permission_groups` 只有一项且其 id 来自权限组查询；不向 `/user/tokens` 发请求；生成的私钥 JWK 只有五个字段且 `x`、`y`、`d` 都是 43 字符，页面只出现公钥指纹；`reinit:pages --dry-run` 不写入、不部署，正式运行只把 `ONLINE_GAL_SITE` 设为 `null`。
 - [x] 7.5 验收：`npm run check`、`npm run build:setup`、上一条的测试、`npx openspec validate site-setup --strict` 通过。提交并推送到 `main`。

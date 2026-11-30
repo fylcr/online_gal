@@ -6,7 +6,7 @@
   import { setupItems } from '../lib/setup-items';
   import {
     clearSession, clearSetupSession, isLocalHost, missingScopes, readCaFingerprint, RELOAD_KEY,
-    readSession, safeNext, savedDeployment, SetupClient, SetupRecoveryRequired, unsupportedItems, type SetupConfig, type ReleaseTrust, type ReleaseRunResult, WRITTEN_KEY, writeSession,
+    readSession, safeNext, savedDeployment, AccountTokenScopeError, SetupClient, SetupRecoveryRequired, unsupportedItems, type SetupConfig, type ReleaseTrust, type ReleaseRunResult, WRITTEN_KEY, writeSession,
   } from '../lib/setup';
 
   let { config }: { config: SetupConfig } = $props();
@@ -33,10 +33,11 @@
   let entryLink = $state<string>();
   let requiresEntry = false;
   let scopesMissing = $state<string[]>([]);
-  /**
-   * Items whose value would have to be typed in. Decision G removed the form, so the page stops
-   * here instead of writing a partial configuration; no current item is one.
-   */
+  let tokenFallback = $state(false);
+  let writePending = $state(false);
+  let accountToken = $state('');
+  const tokenSettingsUrl = $derived(admin ? `https://dash.cloudflare.com/${admin.accountId}/api-tokens` : undefined);
+  /** Items outside the supported account, generated and account-token fallback sources block writing. */
   const configuredItems = $derived(setupItems(config.rebuild.kind === 'pages-git'));
   const blocked = $derived(unsupportedItems(configuredItems));
   /** The write needs the Pages scopes and a configuration the page can produce by itself. */
@@ -50,6 +51,9 @@
   }
 
   function complete(): void {
+    accountToken = '';
+    tokenFallback = false;
+    writePending = false;
     account = undefined;
     client.clearEntry();
     clearSetupSession();
@@ -155,8 +159,17 @@
     project = 'idle';
     const missing = status.signedIn ? missingScopes(status.scopes) : [];
     scopesMissing = missing;
+    if (admin?.accountId !== (status.signedIn ? status.siteAdmin?.accountId : undefined)) {
+      accountToken = '';
+      tokenFallback = false;
+      writePending = false;
+      client.clearEntry();
+    }
     admin = status.signedIn ? status.siteAdmin : null;
     if (!status.signedIn) {
+      accountToken = '';
+      tokenFallback = false;
+      writePending = false;
       caFingerprint = undefined;
       client.clearEntry();
     }
@@ -190,8 +203,10 @@
     project = 'writing';
     errorMessage = '';
     try {
-      const result = await client.write(owner, status.user, status.scopes, lifetime.signal, config.rebuild.kind === 'pages-git');
+      const result = await client.write(owner, status.user, status.scopes, lifetime.signal, config.rebuild.kind === 'pages-git', tokenFallback ? accountToken : undefined);
       if (lifetime.signal.aborted) return;
+      accountToken = '';
+      writePending = false;
       if (result === 'switched') complete();
       else if (result === 'already-written') await inspectOwner(status);
       else if (result === 'local') {
@@ -205,6 +220,9 @@
     } catch (error) {
       if (lifetime.signal.aborted) return;
       errorMessage = error instanceof Error ? error.message : '请重试。';
+      if (error instanceof AccountTokenScopeError) tokenFallback = true;
+      writePending = client.hasPendingWrite;
+      if (writePending) accountToken = '';
       if (error instanceof SetupRecoveryRequired) step = 'recovery';
       else project = 'confirm';
     }
@@ -220,6 +238,7 @@
     void checkStatus();
     return () => {
       lifetime.abort();
+      accountToken = '';
       client.clearEntry();
       account = undefined;
       clearTimeout(redirectTimer);
@@ -257,12 +276,12 @@
                 该项需手动填写，初始化页暂不支持：<span class="font-mono">{blocked.map(({ name }) => name).join('、')}</span>。请在 Cloudflare 控制台添加后重新加载。
               </p>
             {:else}
-              <p class="mt-4 text-sm">将一次写入下列配置。页面没有任何 token 输入框，登录凭据只留在当前页面的内存里。</p>
+              <p class="mt-4 text-sm">页面优先通过 OAuth 自动申请账户令牌，并生成所需密钥。登录凭据只留在当前页面内存里。</p>
               <ul class="mt-3 space-y-1.5 text-sm">
                 {#each configuredItems as item (item.name)}
                   <li class="flex flex-wrap items-baseline justify-between gap-2">
                     <span>{item.label}</span>
-                    <span class="font-mono text-xs break-all text-base-content/70">{item.name === 'CLOUDFLARE_ACCOUNT_ID' ? maskId(status.siteAdmin.accountId) : item.source === 'account' ? '当前登录用户' : '保存时生成'} · {item.name} · secret_text · production</span>
+                    <span class="font-mono text-xs break-all text-base-content/70">{item.name === 'CLOUDFLARE_ACCOUNT_ID' ? maskId(status.siteAdmin.accountId) : item.name === 'CLOUDFLARE_ACCOUNT_TOKEN' && tokenFallback ? '校验后保存' : item.source === 'account' ? '当前登录用户' : '保存时生成'} · {item.name} · secret_text · production</span>
                   </li>
                 {/each}
                 <li class="flex flex-wrap items-baseline justify-between gap-2">
@@ -276,9 +295,20 @@
                   </li>
                 {/if}
               </ul>
+              {#if writePending}
+                <p class="mt-4 text-sm">上次配置写入结果尚未确认。继续时会先读取项目并核对同一份配置。</p>
+              {:else if tokenFallback}
+                <div class="mt-4 space-y-3">
+                  <p class="text-sm">在本站所属 Cloudflare 账户创建 API 令牌，权限仅选 Account API Tokens Write（控制台可能显示为 Account API Tokens Edit），账户资源仅选当前账户。</p>
+                  <a class="link text-sm" href={tokenSettingsUrl} target="_blank" rel="noopener noreferrer">打开账户 API 令牌</a>
+                  <label class="block text-sm" for="account-token">备用账户令牌</label>
+                  <input id="account-token" class="input w-full" type="password" autocomplete="off" spellcheck="false" bind:value={accountToken} disabled={busy || project === 'writing'} />
+                  <p class="text-sm text-base-content/70">提交后自动校验账户与权限、写入生产 secret 并继续部署。完成或退出后清空输入。</p>
+                </div>
+              {/if}
               {#if errorMessage}<p role="alert" class="mt-3 text-sm text-error">{errorMessage}</p>{/if}
-              <button class="btn btn-primary mt-4" type="button" disabled={busy || project === 'writing'} onclick={() => void submit(status)}>
-                {project === 'writing' ? '正在写入' : config.rebuild.kind === 'pages-git' ? '写入配置' : '写入并构建'}
+              <button class="btn btn-primary mt-4" type="button" disabled={busy || project === 'writing' || (tokenFallback && !writePending && !accountToken.trim())} onclick={() => void submit(status)}>
+                {project === 'writing' ? '正在写入' : writePending ? '核对并重试配置写入' : tokenFallback ? '校验并继续' : config.rebuild.kind === 'pages-git' ? '写入配置' : '写入并构建'}
               </button>
             {/if}
           {/if}

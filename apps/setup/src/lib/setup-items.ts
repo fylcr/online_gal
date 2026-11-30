@@ -11,8 +11,8 @@ export interface SetupItem {
 /**
  * Required Pages secrets, in the order shown on the setup page.
  *
- * Decision G (`site-setup`) removed the manual token inputs. Decision H adds two generated
- * credentials; the OAuth session itself never becomes a Pages secret.
+ * OAuth creates the account token by default. Decision K permits an owner-supplied account
+ * token after OAuth refuses that permission. OAuth credentials never become Pages secrets.
  * A future `input` item still blocks initialization until its value source is supported.
  */
 export const SETUP_ITEMS: readonly SetupItem[] = [
@@ -22,7 +22,7 @@ export const SETUP_ITEMS: readonly SetupItem[] = [
   },
   {
     name: 'CLOUDFLARE_ACCOUNT_TOKEN', label: 'Cloudflare 账户令牌', source: 'generated', owner: 'site-setup',
-    help: '用 Cloudflare OAuth 申请，只能管理本站所属账户的 API 令牌。',
+    help: '优先用 Cloudflare OAuth 申请；授权受限时校验所有者提供的账户令牌，权限仅限本站账户的 API 令牌管理。',
   },
   {
     name: 'ONLINE_GAL_CA_PRIVATE_JWK', label: '微型 CA 私钥', source: 'generated', owner: 'plugin-system',

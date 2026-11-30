@@ -2,7 +2,7 @@
 
 ## Purpose
 
-定义站点初始化。构建脚本根据 Pages 项目里的初始化记录决定产出初始化构建还是站点构建。初始化构建只有初始化页；所有者只用 Cloudflare OAuth 登录，不手填任何 token，确认所有者后一次写入 Pages 项目，再触发一次新的构建。之后的站点构建不含任何初始化代码，访客无需登录即可正常使用。
+定义站点初始化。构建脚本根据 Pages 项目里的初始化记录决定产出初始化构建还是站点构建。初始化构建只有初始化页。所有者通过 Cloudflare OAuth 登录，优先自动申请账户令牌。OAuth 明确拒绝所需权限时允许账户令牌回退。确认所有者后一次写入 Pages 项目，再自动构建和验签。之后的站点构建不含初始化代码，访客无需登录即可正常使用。
 
 ## ADDED Requirements
 
@@ -81,9 +81,29 @@
 - **WHEN** 登录成功，但 token 响应的 `scope` 里没有 `pages:write`
 - **THEN** 页面说明缺少 `pages:write`，不发出 PATCH，只提供退出并更换账号
 
-### Requirement: Setup is completed with OAuth only and written once
+### Requirement: Setup prefers OAuth and validates an account-token fallback
 
-初始化页 MUST NOT 显示任何 token 输入框或校验步骤，MUST NOT 调用 `POST /__setup/verify`。初始化项清单里出现 `source: "input"` 的项时，页面 MUST 停下说明不支持，不写入。写入 MUST 是一次 PATCH：每项写成生产环境的 `secret_text`，`ONLINE_GAL_SITE` 以 `plain_text` 写入生产与预览环境。项目里已有非空的 `ONLINE_GAL_SITE` 时，页面 MUST 继续已记录的流程并保留其中的密钥。方案 A 在首次站点部署验证后，允许一次单独的 PATCH 清除生产引导标记。在本机地址上，页面 MUST NOT 写入或触发构建，只显示预演。
+初始化页 MUST 优先自动申请账户令牌。只有 OAuth 明确缺少或拒绝账户令牌创建权限时，页面才显示备用令牌密码框和当前账户控制台入口。备用令牌 MUST 通过同源 `POST /__setup/verify` 的 `cloudflare-account` 校验。校验 MUST 确认 active、账户归属、单条 allow policy、唯一 Account API Tokens Write 权限及唯一当前账户资源，失败 MUST NOT 写入。令牌 MUST 只留在页面内存及生产 secret 写入请求中，完成、退出或销毁时 MUST 清空。
+
+#### Scenario: OAuth cannot create the required account token
+
+- **WHEN** OAuth 缺少账户令牌创建 scope，或 Cloudflare 明确拒绝 Account API Tokens Write 授权
+- **THEN** 页面提供账户令牌回退入口，校验通过后继续自动密钥生成、写入、构建及验签
+- **AND** 缺少 Pages 读写权限或所有者核对失败时仍停止
+
+### Requirement: Setup writes configuration once and resumes existing records
+
+写入 MUST 是一次 PATCH，每项保存为生产环境 `secret_text`，`ONLINE_GAL_SITE` 以 `plain_text` 写入生产与预览环境。项目已有非空记录时 MUST 继续已记录流程并保留密钥。方案 A 在首次站点部署验证后允许一次单独 PATCH 清除生产引导标记。其余 `source: "input"` 项仍须停下说明不支持。本机地址只显示预演，MUST NOT 写入或触发构建。
+
+#### Scenario: Existing initialization is resumed
+
+- **WHEN** 项目已有非空 `ONLINE_GAL_SITE`
+- **THEN** 页面保留原密钥并继续记录中的构建流程
+
+#### Scenario: The supplied token has the wrong ownership or permissions
+
+- **WHEN** 令牌属于用户、其他账户，或权限超出当前账户的 Account API Tokens Write
+- **THEN** 校验失败，页面保留可重试步骤，既不写入项目也不触发部署
 
 #### Scenario: Reload after writing
 
@@ -106,12 +126,12 @@
 
 ### Requirement: Setup creates an account-owned token, never a user token
 
-初始化页 MUST 用刚登录的 OAuth access token 调 `POST /accounts/{account_id}/tokens` 申请一个账户所有的 API 令牌，MUST NOT 调 `POST /user/tokens`。令牌的权限组 MUST 只有 `Account API Tokens Write` 一项，资源 MUST 限于已确认的这一个账户。权限组 id MUST 在运行时从 `GET /accounts/{account_id}/tokens/permission_groups` 按名称取得，MUST NOT 写死在代码里。令牌值 MUST 只写入生产环境 secret `CLOUDFLARE_ACCOUNT_TOKEN`，MUST NOT 显示在页面上，也 MUST NOT 进入浏览器存储、URL 或日志。登录的 `scope` 缺少 `account_api_tokens:create` 时，页面 MUST 停下说明，不写入。
+初始化页 MUST 优先用刚登录的 OAuth access token 调 `POST /accounts/{account_id}/tokens` 申请账户所有的 API 令牌。OAuth 明确缺少或拒绝所需权限时，MUST 允许校验所有者提供的账户级令牌并继续。账户令牌校验 MUST 只使用目标账户的 `/accounts/{account_id}/tokens` 接口。初始化流程 MUST NOT 创建用户令牌。令牌权限 MUST 只有 `Account API Tokens Write`，资源 MUST 限于已确认账户。权限组 id MUST 从账户的 permission_groups 接口动态取得。令牌值 MUST 只写入生产 secret `CLOUDFLARE_ACCOUNT_TOKEN`，MUST NOT 进入浏览器存储、URL 或日志。备用令牌输入 MUST 使用密码框。
 
 #### Scenario: Granted scope cannot create account tokens
 
 - **WHEN** 登录成功，但 token 响应的 `scope` 里没有 `account_api_tokens:create`
-- **THEN** 页面说明缺少该权限，不发出创建令牌的请求，也不发出 PATCH
+- **THEN** 页面显示账户令牌回退入口，不发出 OAuth 创建请求。备用令牌通过校验后继续写入
 
 #### Scenario: The created token is account-owned
 
@@ -120,7 +140,7 @@
 
 ### Requirement: Setup generates the CA private key in the browser
 
-初始化页 MUST 在浏览器里用 `crypto.subtle.generateKey` 生成一对 ECDSA P-256 密钥，把私钥 JWK（只含 `kty`、`crv`、`x`、`y`、`d`，且 `x`、`y`、`d` 都是 43 个字符的 base64url）写入生产环境 secret `ONLINE_GAL_CA_PRIVATE_JWK`。公钥 MUST NOT 写入任何变量。页面 MUST 显示公钥指纹（RFC 7638，对规范化公钥 JWK 取 SHA-256 的小写十六进制）并写入 `sessionStorage`，MUST NOT 显示私钥或 `d`，也 MUST NOT 把私钥发到除随后那一次 PATCH 以外的任何地址。创建令牌或生成密钥成功但 PATCH 失败时，MUST 丢弃两者并在重试时重新申请、重新生成。
+初始化页 MUST 在浏览器里用 `crypto.subtle.generateKey` 生成一对 ECDSA P-256 密钥，把私钥 JWK（只含 `kty`、`crv`、`x`、`y`、`d`，且 `x`、`y`、`d` 都是 43 个字符的 base64url）写入生产环境 secret `ONLINE_GAL_CA_PRIVATE_JWK`。公钥 MUST NOT 写入任何变量。页面 MUST 显示公钥指纹（RFC 7638，对规范化公钥 JWK 取 SHA-256 的小写十六进制）并写入 `sessionStorage`，MUST NOT 显示私钥或 `d`，也 MUST NOT 把私钥发到除随后那一次 PATCH 以外的任何地址。创建令牌或生成密钥成功但 PATCH 结果未知时，MUST 保留同一 pendingWrite，在重试时先读回记录，复用同轮令牌和密钥。
 
 #### Scenario: The private key never leaves the write request
 

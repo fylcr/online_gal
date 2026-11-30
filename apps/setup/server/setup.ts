@@ -45,10 +45,8 @@ async function readVerifyBody(request: Request): Promise<Record<string, unknown>
 /**
  * Validates a hand-entered Cloudflare or GitHub token.
  *
- * Currently unused (site-setup decision G): the page signs in with Cloudflare OAuth and writes
- * without a token to verify, so nothing calls this. It stays because design.md S4 still specifies
- * the endpoint and a later change may register a `source: 'input'` item (S7). The route keeps
- * yielding 404 once `ONLINE_GAL_SITE` is written, see `onRequest`.
+ * OAuth is the default. The account-only kind validates the owner-supplied fallback when
+ * Cloudflare refuses OAuth token creation. The route yields 404 after initialization.
  */
 async function verifyToken(request: Request, url: URL, headers: Headers, fetchUpstream: typeof fetch): Promise<Response> {
   const invalid = { ok: false, reason: 'invalid' };
@@ -95,9 +93,37 @@ async function verifyToken(request: Request, url: URL, headers: Headers, fetchUp
         expiresAt: metadata(response.headers.get('github-authentication-token-expiration')) ?? null,
       });
     }
-    if (kind !== 'cloudflare' || typeof accountId !== 'string' || !/^[0-9a-f]{32}$/.test(accountId)) return json({ ok: false }, 400);
+    if ((kind !== 'cloudflare' && kind !== 'cloudflare-account') || typeof accountId !== 'string' || !/^[0-9a-f]{32}$/.test(accountId)) return json({ ok: false }, 400);
 
     const baseUrl = 'https://api.cloudflare.com/client/v4';
+    if (kind === 'cloudflare-account') {
+      const base = `${baseUrl}/accounts/${accountId}/tokens`;
+      const response = await upstream(`${base}/verify`);
+      if (!response.ok) {
+        void response.body?.cancel().catch(() => {});
+        return json(response.status === 429 || response.status >= 500 ? unavailable : invalid);
+      }
+      const verification = await response.json() as { success?: boolean; result?: { id?: string; status?: string } };
+      const id = verification.result?.id;
+      if (verification.success !== true || verification.result?.status !== 'active' || typeof id !== 'string' || !/^[0-9a-f]{32}$/.test(id)) return json(invalid);
+      const [details, groups] = await Promise.all([upstream(`${base}/${id}`), upstream(`${base}/permission_groups`)]);
+      if (!details.ok || !groups.ok) {
+        void details.body?.cancel().catch(() => {});
+        void groups.body?.cancel().catch(() => {});
+        return json([details.status, groups.status].some((status) => status === 429 || status >= 500) ? unavailable : invalid);
+      }
+      const detail = await details.json() as { success?: boolean; result?: { id?: string; status?: string; policies?: { effect?: string; permission_groups?: { id?: string }[]; resources?: Record<string, unknown> }[] } };
+      const permissions = await groups.json() as { success?: boolean; result?: { id?: string; name?: string }[] };
+      const group = Array.isArray(permissions.result) && permissions.result.find(({ name }) => name === 'Account API Tokens Write');
+      const policies = detail.result?.policies;
+      const policy = Array.isArray(policies) && policies.length === 1 ? policies[0] : undefined;
+      const resource = `com.cloudflare.api.account.${accountId}`;
+      const valid = detail.success === true && detail.result?.id === id && detail.result.status === 'active' &&
+        permissions.success === true && group && typeof group.id === 'string' && group.id.length > 0 &&
+        policy?.effect === 'allow' && Array.isArray(policy.permission_groups) && policy.permission_groups.length === 1 &&
+        policy.permission_groups[0]?.id === group.id && policy.resources && Object.keys(policy.resources).length === 1 && policy.resources[resource] === '*';
+      return json(valid ? { ok: true, status: 'active' } : invalid);
+    }
     let upstreamError = false;
     for (const path of ['/user/tokens/verify', `/accounts/${accountId}/tokens/verify`]) {
       const response = await upstream(`${baseUrl}${path}`);
@@ -134,7 +160,6 @@ export function onRequest(
   };
 
   if (url.pathname === '/__setup/verify') {
-    // No caller in the current page (decision G); see `verifyToken`.
     if (env.ONLINE_GAL_SITE) return notFound();
     return request.method === 'POST' ? verifyToken(request, url, headers, fetchUpstream) : methodNotAllowed('POST');
   }

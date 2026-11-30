@@ -53,7 +53,7 @@ export class SetupRecoveryRequired extends Error {
 }
 const P256_FIELD = /^[A-Za-z0-9_-]{43}$/;
 
-const WRITE_SCOPES = ['pages:read', 'pages:write', TOKEN_SCOPE] as const;
+const WRITE_SCOPES = ['pages:read', 'pages:write'] as const;
 
 /**
  * Scopes missing from the token response. An empty list means the response carried no `scope` at
@@ -337,9 +337,9 @@ type SetupAccount = Pick<CloudflareAccount, 'forward'> & Partial<Pick<Cloudflare
   setEntry?: (segment: string) => Promise<unknown> | unknown;
 };
 
-class AccountTokenScopeError extends Error {
+export class AccountTokenScopeError extends Error {
   constructor() {
-    super('Cloudflare OAuth 授权无法授予 Account API Tokens Write。请由站点所有者确认账户令牌的授权方式后继续初始化。');
+    super('Cloudflare OAuth 授权无法授予 Account API Tokens Write。请提供本站所属账户的 API 令牌以继续自动初始化。');
     this.name = 'AccountTokenScopeError';
   }
 }
@@ -382,12 +382,18 @@ export class SetupClient {
   private async api<T>(path: string, signal?: AbortSignal, init?: RequestInit): Promise<T> {
     const request = new Request(new URL(path, this.origin), { ...init, signal: requestSignal(signal, 30_000) });
     const response = await this.account.forward(request, path);
+    const tokenRequest = path.endsWith('/tokens') || path.endsWith('/tokens/permission_groups');
+    if (tokenRequest && response.status === 403) {
+      void response.body?.cancel().catch(() => {});
+      throw new AccountTokenScopeError();
+    }
     const envelope = await response.json() as { success?: boolean; result?: T; errors?: { code?: number; message?: string }[] };
     if (!response.ok || envelope.success !== true || envelope.result === undefined) {
-      if (path.endsWith('/tokens') && response.status === 400 && Array.isArray(envelope.errors) && envelope.errors.some((error) =>
+      const deniedScope = response.status === 400 && Array.isArray(envelope.errors) && envelope.errors.some((error) =>
         error?.code === 1001 && typeof error.message === 'string' &&
         error.message.includes('The OAuth session does not include the scopes required for the requested permission groups') &&
-        error.message.includes('Account API Tokens Write'))) {
+        error.message.includes('Account API Tokens Write'));
+      if (tokenRequest && deniedScope) {
         throw new AccountTokenScopeError();
       }
       throw new Error(`Cloudflare Pages 请求失败（HTTP ${response.status}）。`);
@@ -407,8 +413,9 @@ export class SetupClient {
     try {
       const groups = await this.api<{ name?: string; id?: string }[]>(`${path}/permission_groups`, signal);
       groupId = groups.find(({ name }) => name === TOKEN_GROUP)?.id;
-    } catch {
+    } catch (error) {
       signal?.throwIfAborted();
+      if (error instanceof AccountTokenScopeError) throw error;
       throw new Error('无法读取 Cloudflare 账户令牌权限组。请检查当前账号权限后重试。');
     }
     if (!groupId) throw new Error('找不到 Cloudflare 权限组 Account API Tokens Write。');
@@ -433,18 +440,22 @@ export class SetupClient {
     }
   }
 
-  async write(owner: SiteAdmin, user: CloudflareUser | null, scopes: readonly string[], signal?: AbortSignal, releaseFlow = true) {
+  async write(owner: SiteAdmin, user: CloudflareUser | null, scopes: readonly string[], signal?: AbortSignal, releaseFlow = true, accountToken?: string) {
     const missing = missingScopes(scopes);
     if (missing.length) throw new Error(`这次 Cloudflare 授权缺少 ${missing.join('、')}。请重新授权。`);
     const items = setupItems(releaseFlow);
     if (unsupportedItems(items).length) throw new Error('清单中有初始化页暂不支持的项目。');
     if (isLocalHost(new URL(this.origin).hostname)) return 'local';
-    return this.withProjectLock(owner, signal, () => this.writeAndCheck(owner, user, signal, releaseFlow));
+    return this.withProjectLock(owner, signal, () => this.writeAndCheck(owner, user, signal, releaseFlow, accountToken, scopes));
   }
 
   private async withProjectLock<T>(owner: SiteAdmin, signal: AbortSignal | undefined, run: () => Promise<T>): Promise<T> {
     const locks = globalThis.navigator?.locks;
     return locks ? locks.request('online-gal:setup:' + projectPath(owner), { signal }, run) : run();
+  }
+
+  get hasPendingWrite(): boolean {
+    return this.pendingWrite !== undefined;
   }
 
   entryLink(owner: SiteAdmin): string | undefined {
@@ -478,7 +489,7 @@ export class SetupClient {
     }
   }
 
-  private async writeAndCheck(owner: SiteAdmin, user: CloudflareUser | null, signal?: AbortSignal, releaseFlow = true): Promise<WriteResult> {
+  private async writeAndCheck(owner: SiteAdmin, user: CloudflareUser | null, signal?: AbortSignal, releaseFlow = true, accountToken?: string, scopes: readonly string[] = []): Promise<WriteResult> {
     const status = await this.readStatus(signal);
     if (!status) {
       if (releaseFlow && !this.pendingWrite) throw new SetupRecoveryRequired();
@@ -510,7 +521,8 @@ export class SetupClient {
       if (!pending || pending.record !== project.record) return 'already-written';
       return this.finishWrite(owner, pending, project);
     }
-    const pending = this.pendingWrite ??= await this.prepareWrite(owner, user, ownerId, host, project.branch, signal);
+    if (!this.pendingWrite && !accountToken && scopes.length > 0 && !scopes.includes(TOKEN_SCOPE)) throw new AccountTokenScopeError();
+    const pending = this.pendingWrite ??= await this.prepareWrite(owner, user, ownerId, host, project.branch, signal, accountToken);
     const patch = buildEnvPatch(pending.record, pending.values, setupItems(releaseFlow), { bootstrap: releaseFlow, previewRecord: pending.previewRecord });
     try {
       await this.api(path, signal, {
@@ -529,7 +541,31 @@ export class SetupClient {
     return identity.id;
   }
 
-  private async prepareWrite(owner: SiteAdmin, user: CloudflareUser | null, ownerId: string, host?: string, branch?: string, signal?: AbortSignal): Promise<SetupWrite> {
+  private async verifyAccountToken(owner: SiteAdmin, token: string, signal?: AbortSignal): Promise<string> {
+    const value = token.trim();
+    if (!/^[!-~]{1,512}$/.test(value)) throw new Error('请输入有效的 Cloudflare 账户令牌。');
+    let response: Response;
+    let result: { ok?: boolean; reason?: string };
+    try {
+      response = await this.fetcher(new URL('/__setup/verify', this.origin), {
+        method: 'POST', credentials: 'omit', redirect: 'error', cache: 'no-store',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind: 'cloudflare-account', token: value, accountId: owner.accountId }),
+        signal: requestSignal(signal, 30_000),
+      });
+      result = await response.json();
+    } catch {
+      signal?.throwIfAborted();
+      throw new Error('暂时无法校验账户令牌，请重试。');
+    }
+    if (!response.ok || result?.ok !== true) {
+      throw new Error(result?.reason === 'upstream' ? '暂时无法校验账户令牌，请重试。' : '账户令牌无效，或权限不符合本站账户的 Account API Tokens Write 要求。');
+    }
+    return value;
+  }
+
+  private async prepareWrite(owner: SiteAdmin, user: CloudflareUser | null, ownerId: string, host?: string, branch?: string, signal?: AbortSignal, suppliedToken?: string): Promise<SetupWrite> {
+    const verifiedToken = suppliedToken ? await this.verifyAccountToken(owner, suppliedToken, signal) : undefined;
     const ca = await generateCaKey();
     const trust = host ? await generateReleaseTrust(host, ca.fingerprint) : undefined;
     const buildToken = host ? await generateBuildSecret() : undefined;
@@ -538,8 +574,8 @@ export class SetupClient {
     const cfRoute = route ? { v: 1 as const, host: route.host,
       ownerBinding: await cfRouteOwnerBinding(route.accountId, route.projectName, ownerId) } : undefined;
     signal?.throwIfAborted();
-    const accountToken = await this.createAccountToken(owner, signal);
     const at = new Date().toISOString();
+    const accountToken = verifiedToken ?? await this.createAccountToken(owner, signal);
     return {
       project: projectPath(owner), ownerId, trust, branch, segment: route?.segment,
       fingerprint: ca.fingerprint,

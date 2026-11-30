@@ -7,7 +7,10 @@ const require = createRequire(new URL('../packages/plugin-system/package.json', 
 const { build } = require('esbuild');
 const compiled = await build({ entryPoints: [new URL('../apps/setup/src/lib/setup.ts', import.meta.url).pathname.replace(/^\/(?=[A-Za-z]:\/)/, '')],
   bundle: true, format: 'esm', platform: 'browser', write: false });
-const { SetupClient, clearSetupSession } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].contents).toString('base64')}`);
+const { SetupClient, AccountTokenScopeError, clearSetupSession } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].contents).toString('base64')}`);
+const server = await build({ entryPoints: [new URL('../apps/setup/server/setup.ts', import.meta.url).pathname.replace(/^\/(?=[A-Za-z]:\/)/, '')],
+  bundle: true, format: 'esm', platform: 'browser', write: false });
+const { onRequest } = await import(`data:text/javascript;base64,${Buffer.from(server.outputFiles[0].contents).toString('base64')}`);
 
 const host = 'setup.example.org';
 const origin = `https://${host}`;
@@ -21,7 +24,7 @@ const deploymentOrigin = id => `https://${id.slice(0, 8)}.${owner.projectName}.p
 const envelope = result => Response.json({ success: true, result });
 
 function fixture({ patchLost = false, commitAndSwitch = false, delaySwitch = false, changeBeforeClear = false,
-  changeAfterClear = false, buildResponseLost = false, history = [], actualUser = user, authorize = true, tokenError } = {}) {
+  changeAfterClear = false, buildResponseLost = false, history = [], actualUser = user, authorize = true, tokenError, groupStatus, verifyResult = { ok: true } } = {}) {
   let deployment = 0;
   let switched = false;
   let privateTransport = false;
@@ -51,7 +54,10 @@ function fixture({ patchLost = false, commitAndSwitch = false, delaySwitch = fal
       }
       if (switched) assert.ok(privateTransport, 'fixed transport must stop after first deploy');
       if (logicalPath === '/__cf/api/user') return envelope(actualUser);
-      if (logicalPath === `${tokens}/permission_groups`) return envelope([{ name: 'Account API Tokens Write', id: 'fixture-group' }]);
+      if (logicalPath === `${tokens}/permission_groups`) {
+        if (groupStatus) return new Response('Permission lookup failed', { status: groupStatus });
+        return envelope([{ name: 'Account API Tokens Write', id: 'fixture-group' }]);
+      }
       if (logicalPath === tokens) {
         tokenCalls++;
         if (tokenError) return Response.json({ success: false, errors: [tokenError] }, { status: 400 });
@@ -97,8 +103,15 @@ function fixture({ patchLost = false, commitAndSwitch = false, delaySwitch = fal
       return envelope({ id, url: deploymentOrigin(id), latest_stage: { name: 'deploy', status: 'success' } });
     },
   };
-  const fetcher = async input => {
+  const fetcher = async (input, init) => {
     const url = new URL(input);
+    if (url.pathname === '/__setup/verify') {
+      assert.equal(init.method, 'POST');
+      assert.equal(init.credentials, 'omit');
+      assert.deepEqual(JSON.parse(init.body), { kind: 'cloudflare-account', token: 'fixture-supplied-token', accountId: owner.accountId });
+      events.push('verify-account-token');
+      return Response.json(verifyResult);
+    }
     if (url.pathname === '/__setup/status') {
       if (switched) return new Response('<!DOCTYPE html>', { headers: { 'content-type': 'text/html' } });
       return Response.json({ phase: 'setup', initialized: attempts.length > (patchLost ? 1 : 0) });
@@ -147,6 +160,93 @@ test('setup identifies OAuth account-token scope rejection without exposing upst
   assert.equal(f.tokenCalls(), 1);
   assert.equal(f.attempts.length, 0);
   assert.equal(client.entryLink(owner), undefined);
+});
+
+test('a permission-group denial permits fallback while transient failures remain retryable', async () => {
+  for (const status of [401, 403, 503]) {
+    const f = fixture({ groupStatus: status });
+    const client = new SetupClient(origin, f.account, f.fetcher, f.verify);
+    await assert.rejects(client.write(owner, user, scopes), error => {
+      assert.equal(error instanceof AccountTokenScopeError, status === 403);
+      return true;
+    });
+    assert.equal(f.tokenCalls(), 0);
+    assert.equal(f.attempts.length, 0);
+    assert.equal(client.hasPendingWrite, false);
+  }
+});
+
+test('an explicitly missing token-creation scope offers the fallback without attempting OAuth creation', async () => {
+  const f = fixture();
+  const client = new SetupClient(origin, f.account, f.fetcher, f.verify);
+  await assert.rejects(client.write(owner, user, ['pages:read', 'pages:write']), AccountTokenScopeError);
+  assert.equal(f.tokenCalls(), 0);
+  assert.equal(f.attempts.length, 0);
+});
+
+test('a validated fallback resumes automatic setup and reuses the same write after a lost response', async (t) => {
+  const data = fakeSession(t);
+  const f = fixture({ patchLost: true });
+  const client = new SetupClient(origin, f.account, f.fetcher, f.verify);
+  await assert.rejects(client.write(owner, user, ['pages:read', 'pages:write'], undefined, true, 'fixture-supplied-token'), /无法确认 Pages 配置写入结果/);
+  assert.equal(client.hasPendingWrite, true);
+  const written = await client.write(owner, user, ['pages:read', 'pages:write'], undefined, true);
+  assert.equal(client.hasPendingWrite, false);
+  assert.ok(written.requiresEntry);
+  assert.equal(f.tokenCalls(), 0);
+  assert.deepEqual(f.events, ['verify-account-token']);
+  assert.deepEqual(f.attempts[0], f.attempts[1]);
+  const { production, preview } = f.attempts[0].deployment_configs;
+  assert.deepEqual(production.env_vars.CLOUDFLARE_ACCOUNT_TOKEN, { type: 'secret_text', value: 'fixture-supplied-token' });
+  assert.deepEqual(Object.keys(preview.env_vars), ['ONLINE_GAL_SITE']);
+  assert.ok(!JSON.stringify([...data.values()]).includes('fixture-supplied-token'));
+});
+
+test('an invalid fallback or a missing Pages scope cannot write configuration', async () => {
+  const f = fixture({ verifyResult: { ok: false, reason: 'invalid' } });
+  const client = new SetupClient(origin, f.account, f.fetcher, f.verify);
+  await assert.rejects(client.write(owner, user, scopes, undefined, true, 'fixture-supplied-token'), /账户令牌无效/);
+  await assert.rejects(client.write(owner, user, ['pages:read'], undefined, true, 'fixture-supplied-token'), /pages:write/);
+  assert.equal(f.tokenCalls(), 0);
+  assert.equal(f.attempts.length, 0);
+});
+
+test('account fallback verifies ownership, active status and the single required permission', async () => {
+  const id = '4'.repeat(32);
+  const base = `https://api.cloudflare.com/client/v4/accounts/${owner.accountId}/tokens`;
+  const resource = `com.cloudflare.api.account.${owner.accountId}`;
+  const request = () => new Request(`${origin}/__setup/verify`, { method: 'POST',
+    headers: { origin, 'content-type': 'application/json' },
+    body: JSON.stringify({ kind: 'cloudflare-account', accountId: owner.accountId, token: 'fixture-supplied-token' }) });
+  const policy = { effect: 'allow', permission_groups: [{ id: 'fixture-group' }], resources: { [resource]: '*' } };
+  for (const change of [{}, { effect: 'deny' }, { resources: { 'com.cloudflare.api.account.*': '*' } },
+    { resources: { [`com.cloudflare.api.account.${'5'.repeat(32)}`]: '*' } },
+    { permission_groups: [{ id: 'another-group' }] }, { permission_groups: [{ id: 'fixture-group' }, { id: 'another-group' }] }]) {
+    const calls = [];
+    const response = await onRequest({ request: request(), env: {} }, async (url, init) => {
+      calls.push(url);
+      assert.equal(init.headers.authorization, 'Bearer fixture-supplied-token');
+      if (url === `${base}/verify`) return envelope({ id, status: 'active' });
+      if (url === `${base}/permission_groups`) return envelope([{ id: 'fixture-group', name: 'Account API Tokens Write' }]);
+      assert.equal(url, `${base}/${id}`);
+      return envelope({ id, status: 'active', policies: [{ ...policy, ...change }] });
+    });
+    assert.deepEqual(await response.json(), Object.keys(change).length ? { ok: false, reason: 'invalid' } : { ok: true, status: 'active' });
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(calls.length, 3);
+  }
+  for (const status of [401, 429, 503]) {
+    const response = await onRequest({ request: request(), env: {} }, async url => {
+      assert.equal(url, `${base}/verify`);
+      return new Response('private upstream details', { status });
+    });
+    assert.deepEqual(await response.json(), { ok: false, reason: status === 401 ? 'invalid' : 'upstream' });
+  }
+  const closed = await onRequest({ request: request(), env: { ONLINE_GAL_SITE: 'initialized' } }, () => assert.fail('closed endpoint must not call upstream'));
+  assert.equal(closed.status, 404);
+  const crossOrigin = request();
+  crossOrigin.headers.set('origin', 'https://other.example.org');
+  assert.equal((await onRequest({ request: crossOrigin, env: {} }, () => assert.fail('cross-origin call must not reach upstream'))).status, 403);
 });
 
 test('setup retries reuse one owner binding and route key and switch transport before clearing bootstrap', async (t) => {
