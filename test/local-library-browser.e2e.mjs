@@ -29,7 +29,10 @@ async function loadLibrary(page) {
 }
 
 async function openPicker(page, keyboard = false) {
-  const add = page.locator('[data-game-add]');
+  const toggle = page.getByRole('button', { name: '打开导航菜单' });
+  if (keyboard) await toggle.press('Enter');
+  else await toggle.click();
+  const add = page.locator('[data-site-menu]').getByRole('button', { name: '添加游戏', exact: true });
   if (keyboard) {
     await add.focus();
     await page.keyboard.press('Enter');
@@ -139,25 +142,22 @@ try {
   await loadLibrary(page);
   await page.getByRole('heading', { name: '暂无游戏' }).waitFor();
   assert.equal(await page.evaluate(() => crossOriginIsolated), true);
-  const add = page.locator('[data-game-add]');
-  const initial = await add.boundingBox();
+  assert.equal(await page.locator('[data-game-add]').count(), 0);
   const cdp = await context.newCDPSession(page);
   await cdp.send('Emulation.setSafeAreaInsetsOverride', {
     insets: { right: 12, rightMax: 12, bottom: 20, bottomMax: 20 },
   });
-  const bounds = await add.boundingBox();
-  const dock = await page.getByRole('navigation', { name: '主导航' }).boundingBox();
-  assert(initial && bounds && dock && bounds.x > 200 && bounds.y + bounds.height < dock.y);
-  assert.equal(bounds.width, bounds.height);
-  assert.equal(initial.x - bounds.x, 12);
-  assert.equal(initial.y - bounds.y, 20);
+  const toggle = page.getByRole('button', { name: '打开导航菜单' });
+  const bounds = await toggle.boundingBox();
+  assert(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320 - 12);
   await openPicker(page, true);
   await page.keyboard.press('Escape');
   await page.getByRole('link', { name: '设置', exact: true }).click();
   await page.waitForURL(/\/settings\/?$/);
-  await add.waitFor({ state: 'detached' });
+  await page.locator('[data-site-import-entry]').waitFor({ state: 'hidden' });
   await page.getByRole('link', { name: '游戏库', exact: true }).click();
-  await add.waitFor();
+  await page.waitForURL((url) => url.pathname === '/');
+  assert.equal(await page.locator('[data-site-import-entry]').evaluate((entry) => entry.hidden), false);
   await page.getByRole('heading', { name: '暂无游戏' }).waitFor();
 
   await page.evaluate(async ({ name, files }) => {
@@ -273,8 +273,8 @@ try {
   await confirmation.getByRole('button', { name: '取消' }).click();
   assert.deepEqual(await saveAndRead(page, alphaId), { ...alphaSaves, paths: undefined });
   assert.deepEqual(await saveAndRead(page, betaId), { ...betaSaves, paths: undefined });
-  await page.getByRole('button', { name: `游戏详情 ${alpha.name}` }).tap();
-  await page.getByRole('dialog', { name: alpha.name }).getByRole('button', { name: '从游戏库删除' }).click();
+  await card.click({ button: 'right' });
+  await remove.click();
   await confirmation.getByText(warning).waitFor();
   await confirmation.getByRole('button', { name: '取消' }).click();
   await card.click({ button: 'right' });
@@ -300,7 +300,7 @@ try {
     return values;
   }, Object.keys(alpha.files)), [...Object.values(alpha.files), ...Object.values(alpha.files)]);
   await verifySourceFiles();
-  console.log('4.9: dismiss, cancel, shared confirmation, delete, reload, save/overlay isolation and untouched source bytes passed');
+  console.log('4.9: dismiss, cancel, repeat confirmation, delete, reload, save/overlay isolation and untouched source bytes passed');
   await context.close();
 } finally {
   await browser.close();

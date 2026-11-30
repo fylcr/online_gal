@@ -123,7 +123,7 @@ try {
   await page.keyboard.press('Escape');
   await emptySearch.dialog.waitFor({ state: 'hidden' });
 
-  // The empty library has a single page action in addition to the shell.
+  // The library page exposes its import action through the navigation menu.
   const pageButtons = await page.evaluate(() => {
     const outside = (element) =>
       !element.closest('[data-site-header], [data-site-footer], [data-dock], dialog');
@@ -132,16 +132,13 @@ try {
       .filter((element) => element.getClientRects().length > 0)
       .map((element) => element.getAttribute('aria-label') || element.textContent.trim());
   });
-  assert.deepEqual(pageButtons, ['添加游戏']);
+  assert.deepEqual(pageButtons, []);
 
   await seedGames();
   await hideDevToolbar();
-  // Search stays in the navbar, and the library retains its direct import action.
   assert.equal(await page.locator('#game-search').count(), 0);
-  const floatingAdd = page.locator('[data-game-add]');
-  await floatingAdd.waitFor();
-  const floatingBounds = await floatingAdd.boundingBox();
-  assert(floatingBounds && floatingBounds.width === 56 && floatingBounds.height === 56);
+  assert.equal(await page.locator('[data-game-add]').count(), 0);
+  assert.equal(await page.getByRole('button', { name: '游戏详情', exact: false }).count(), 0);
 
   const toggle = page.getByRole('button', { name: '打开导航菜单' });
   const dropdown = page.locator('[data-site-menu]');
@@ -299,14 +296,14 @@ try {
   assert.equal(await settingsLink.getAttribute('aria-current'), 'page');
   assert.equal(await theme.getAttribute('data-site-theme'), 'light');
   assert.equal(await add.count(), 0);
-  assert.equal(await floatingAdd.count(), 0);
+  assert.equal(await page.locator('[data-game-add]').count(), 0);
   await libraryLink.click();
   await page.waitForURL((url) => url.pathname === '/');
 
   // Swup can still restore scroll after changing the URL. Wait for the visit
   // before opening a context menu, which intentionally dismisses on scroll.
   await page.waitForFunction(() => !document.documentElement.classList.contains('is-changing'));
-  await floatingAdd.waitFor();
+  await page.getByRole('link', { name: '开始 Evening Blossom' }).waitFor();
   const cardLink = page.getByRole('link', { name: '开始 Evening Blossom' });
   const contextMenu = page.locator('[data-card-context-menu]');
   const remove = contextMenu.getByRole('button', { name: '从游戏库删除' });
@@ -391,7 +388,7 @@ try {
   await deleteDialog.waitFor({ state: 'hidden' });
   assert.deepEqual(await deleteCalls(), [deleteId, deleteId]);
   await cardLink.waitFor({ state: 'detached' });
-  assert.equal(await floatingAdd.evaluate((element) => element === document.activeElement), true);
+  assert.equal(await page.locator('section[aria-label="本地游戏"]').evaluate((element) => element === document.activeElement), true);
   await page.reload();
   await hideDevToolbar();
   await page.getByRole('link', { name: '开始 Moonlit Story' }).waitFor();
@@ -445,10 +442,8 @@ try {
   const searchBounds = await mobile.getByRole('button', { name: '搜索游戏' }).boundingBox();
   const dockBounds = await mobile.getByRole('navigation', { name: '主导航' }).boundingBox();
   const footerBoundsMobile = await mobile.locator('[data-site-footer]').boundingBox();
-  const mobileAdd = mobile.locator('[data-game-add]');
-  const mobileAddBounds = await mobileAdd.boundingBox();
-  assert(menuToggleBounds && searchBounds && dockBounds && footerBoundsMobile && mobileAddBounds);
-  assert(mobileAddBounds.x + mobileAddBounds.width <= 320 - 12 && mobileAddBounds.y + mobileAddBounds.height < dockBounds.y);
+  assert.equal(await mobile.locator('[data-game-add]').count(), 0);
+  assert(menuToggleBounds && searchBounds && dockBounds && footerBoundsMobile);
   assert(searchBounds.x + searchBounds.width <= menuToggleBounds.x);
   assert(searchBounds.y + searchBounds.height <= footerBoundsMobile.y);
   assert(footerBoundsMobile.y >= dockBounds.y + dockBounds.height);
@@ -470,7 +465,7 @@ try {
   await mobileSearch.getByRole('button', { name: '关闭', exact: true }).tap();
   await mobileSearch.waitFor({ state: 'hidden' });
 
-  // Use the dock-safe floating add button with a physical folder input selection.
+  // Import from the navigation menu with a physical folder input selection.
   const fixturesDir = await mkdtemp(join(tmpdir(), 'online-gal-import-'));
   try {
     const folder = join(fixturesDir, 'Imported Novel');
@@ -479,7 +474,8 @@ try {
     await mobile.evaluate(() => {
       Object.defineProperty(window, 'showDirectoryPicker', { configurable: true, value: undefined });
     });
-    await mobileAdd.tap();
+    await menuToggle.tap();
+    await mobileMenu.getByRole('button', { name: '添加游戏' }).tap();
     const picker = mobile.getByRole('dialog', { name: '添加游戏' });
     const [chooser] = await Promise.all([
       mobile.waitForEvent('filechooser'), picker.getByRole('button', { name: '本地文件夹' }).tap(),
@@ -536,9 +532,8 @@ try {
   const mobileTail = mobile.locator('#mobile-library-tail');
   await mobileTail.focus();
   await mobile.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-  const [mobileTailBounds, mobileAddAfterScroll] = await Promise.all([mobileTail.boundingBox(), mobileAdd.boundingBox()]);
-  assert(mobileTailBounds && mobileAddAfterScroll && mobileTailBounds.y + mobileTailBounds.height <= mobileAddAfterScroll.y);
-  assert.deepEqual(mobileAddAfterScroll, mobileAddBounds);
+  const [mobileTailBounds, mobileDockAfterScroll] = await Promise.all([mobileTail.boundingBox(), mobile.getByRole('navigation', { name: '主导航' }).boundingBox()]);
+  assert(mobileTailBounds && mobileDockAfterScroll && mobileTailBounds.y + mobileTailBounds.height <= mobileDockAfterScroll.y);
 
   await page.keyboard.press('Control+k');
   await resultCount.getByText('1 项结果').waitFor();

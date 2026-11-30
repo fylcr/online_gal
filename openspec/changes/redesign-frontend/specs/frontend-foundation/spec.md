@@ -36,7 +36,7 @@ Alpha 的颜色、圆角、边框与深度 MUST 使用 daisyUI 内置 `light` / 
 #### Scenario: Scroll a long page in desktop and portrait views
 - **WHEN** 用户在横屏或窄屏竖屏滚动普通页面并以键盘导航至末尾
 - **THEN** 导航栏和页脚仍留在视口边缘，首尾内容和聚焦项不被遮挡
-- **AND** 竖屏 dock 与游戏库的「添加游戏」按钮不会被页脚覆盖或彼此重叠
+- **AND** 竖屏 dock 与末行内容留出页脚和安全区空间
 
 #### Scenario: Enter and leave the full-screen player
 - **WHEN** 用户从游戏库进入 `/play` 再返回
@@ -59,12 +59,12 @@ Alpha 的颜色、圆角、边框与深度 MUST 使用 daisyUI 内置 `light` / 
 
 ### Requirement: Appearance and action surfaces in Alpha
 
-普通页面 MUST 可通过菜单选择亮色、暗色及跟随系统，并使用共享主题令牌渲染导航和卡片浮层。MUST 保留游戏库的圆形添加按钮和已存在的导航与删除入口。
+普通页面 MUST 可通过菜单选择亮色、暗色及跟随系统，并使用共享主题令牌渲染导航和卡片浮层。游戏库导入 MUST 使用汉堡菜单入口，外观遵循 `http://127.0.0.1:4358/`。
 
 #### Scenario: Change theme and revisit the library
 - **WHEN** 用户切换亮色、暗色或跟随系统，再切页、刷新或更改系统外观
 - **THEN** 显式偏好跨切页与刷新保留，跟随系统时响应系统变化
-- **AND** 导航及卡片右键菜单仍可操作、可退出，游戏库仍可从右下角直接打开导入
+- **AND** 导航及卡片右键菜单仍可操作、可退出，游戏库可从汉堡菜单打开导入
 
 ### Requirement: Platform access through the composition root
 组件 MUST 只通过 `src/lib/platform.ts`（或其导出的 `.svelte.ts` 状态模块）访问 `@online-gal/core` 与引擎包。本重构 MUST NOT 修改 `packages/` 下任何包的行为、IndexedDB schema 或 `astro.config.mjs` 中的隔离头与引擎挂载逻辑。

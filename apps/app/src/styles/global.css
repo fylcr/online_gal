@@ -19,21 +19,8 @@
   --site-footer-height: calc(var(--site-footer-row) + var(--site-safe-bottom));
   --site-dock-size: 3rem; /* p-1 (0.5rem) + icon 2.5rem */
   --site-dock-gap: 0.5rem;
-  --site-controls-edge: var(--site-footer-height);
-  --site-add-size: 3.5rem;
-  --site-add-gap: 0.75rem;
-  --site-content-end: calc(var(--site-controls-edge) + 1rem);
+  --site-content-end: calc(var(--site-footer-height) + 1rem);
   scroll-padding-block: calc(var(--site-header-height) + 0.5rem) var(--site-content-end);
-}
-
-/* Reserve enough space to scroll the last library row above the fixed add button. */
-.site-shell:has(#swup [data-game-add]) {
-  --site-content-end: calc(var(--site-controls-edge) + var(--site-add-gap) + var(--site-add-size) + 1rem);
-}
-
-.site-add-game {
-  inset-inline-end: calc(1.5rem + var(--site-safe-right));
-  bottom: calc(var(--site-controls-edge) + var(--site-add-gap));
 }
 
 /*
@@ -160,7 +147,7 @@
 
 @media (orientation: portrait) {
   .site-shell {
-    --site-controls-edge: calc(var(--site-footer-height) + var(--site-dock-gap) + var(--site-dock-size));
+    --site-content-end: calc(var(--site-footer-height) + var(--site-dock-gap) + var(--site-dock-size) + 0.75rem);
   }
 
   .site-dock {

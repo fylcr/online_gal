@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import Diagnostics from '../Diagnostics.svelte';
   import { emitManagerDiagnostic } from '../../lib/manager-diagnostics';
   import { DirectoryPermissionError, getPlatform, pickGameDirectory, playBlockReason, startGame, type GameRecord, type Session } from '../../lib/platform';
 
@@ -124,7 +123,6 @@
   <header class="flex items-center justify-between gap-4 px-4 py-2">
     <a href="/" class="btn btn-sm" onclick={leave} aria-disabled={leaving}>返回游戏库</a>
     {#if record}<h1 class="truncate text-sm font-medium">{record.title || record.name}</h1>{/if}
-    <Diagnostics class="ml-auto shrink-0" />
   </header>
   <main class="relative isolate grid min-h-0 flex-1 place-items-center overflow-hidden bg-black text-white">
     <canvas bind:this={canvas} tabindex="0" aria-label="游戏画面" class="absolute inset-0 m-auto block max-h-full max-w-full object-contain" class:invisible={!playing}></canvas>

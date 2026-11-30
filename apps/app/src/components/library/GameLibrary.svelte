@@ -18,10 +18,9 @@
   let menu = $state<{ game: GameRecord; x: number; y: number } | null>(null);
   let menuPanel = $state<HTMLUListElement>();
   let menuButton = $state<HTMLButtonElement>();
-  let detailsDialog: HTMLDialogElement;
   let deleteDialog: HTMLDialogElement;
   let deleteCancelButton: HTMLButtonElement;
-  let addButton: HTMLButtonElement;
+  let librarySection: HTMLElement;
   let actionOrigin: HTMLElement | null = null;
 
   onMount(() => {
@@ -79,17 +78,6 @@
     if (files.length) void importFolder(files);
   }
 
-  function openImport(): void {
-    if (!importDialog.open) importDialog.showModal();
-  }
-
-  async function openDetails(game: GameRecord, event: MouseEvent): Promise<void> {
-    actionOrigin = event.currentTarget as HTMLElement;
-    selected = game;
-    await tick();
-    if (!detailsDialog.open) detailsDialog.showModal();
-  }
-
   async function openMenu(game: GameRecord, event: MouseEvent): Promise<void> {
     event.preventDefault();
     const card = event.currentTarget as HTMLElement;
@@ -122,7 +110,6 @@
 
   function confirmDelete(game: GameRecord): void {
     menu = null;
-    if (detailsDialog.open) detailsDialog.close();
     selected = game;
     deleteError = '';
     deleteDialog.showModal();
@@ -150,22 +137,18 @@
     if (deleteDialog.open) deleteCancelButton.focus({ preventScroll: true });
   }
 
-  function restoreActionFocus(): void {
+  function onDeleteClose(): void {
     selected = null;
-    const focusTarget = actionOrigin?.isConnected ? actionOrigin : addButton;
+    deleteError = '';
+    const focusTarget = actionOrigin?.isConnected ? actionOrigin : librarySection;
     actionOrigin = null;
     focusTarget?.focus({ preventScroll: true });
-  }
-
-  function onDeleteClose(): void {
-    deleteError = '';
-    restoreActionFocus();
   }
 </script>
 
 <svelte:window onpageshow={(event) => { if (event.persisted) void reload(); }} onpointerdown={closeMenu} onkeydown={onKeydown} onresize={closeMenu} onscroll={closeMenu} />
 
-<section aria-label="本地游戏" class="@container">
+<section bind:this={librarySection} aria-label="本地游戏" tabindex="-1" class="@container">
   <div role="status">{#if notice}<p class="alert alert-info mb-4">{notice}</p>{/if}</div>
   {#if loadError}
     <p role="alert" class="alert alert-error mb-4">{loadError}</p>
@@ -175,7 +158,7 @@
   {:else if games.length > 0}
     <ul class="grid grid-cols-2 gap-3 @lg:grid-cols-3 @2xl:grid-cols-4 @4xl:grid-cols-5 @5xl:grid-cols-6 @7xl:grid-cols-7">
       {#each games as game (game.id)}
-        <GameCard {game} blocked={playBlockReason(game)} onDetails={(event) => openDetails(game, event)} onMenu={(event) => openMenu(game, event)} />
+        <GameCard {game} blocked={playBlockReason(game)} onMenu={(event) => openMenu(game, event)} />
       {/each}
     </ul>
   {/if}
@@ -194,13 +177,6 @@
     </div>
   </div>
 {/if}
-
-<button bind:this={addButton} data-game-add type="button" aria-label="添加游戏" aria-haspopup="dialog" aria-controls="game-import" onclick={openImport}
-  class="site-add-game btn btn-circle btn-primary fixed z-30 size-14 shadow-lg">
-  <svg class="size-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-    <path d="M12 5v14M5 12h14" />
-  </svg>
-</button>
 
 {#if menu}
   <ul bind:this={menuPanel} data-card-context-menu aria-label="游戏操作" class={`${FLOATING_MENU_CLASSES} fixed z-40 w-52`} style:left="{menu.x}px" style:top="{menu.y}px">
@@ -223,21 +199,6 @@
     </div>
   </div>
   <form method="dialog" class="modal-backdrop"><button tabindex="-1" aria-label="点击遮罩关闭添加游戏" disabled={importing}></button></form>
-</dialog>
-
-<dialog bind:this={detailsDialog} class="modal" aria-labelledby="details-heading" onclose={() => { if (!deleteDialog.open) restoreActionFocus(); }}>
-  {#if selected}
-    <div class="modal-box">
-      <h2 id="details-heading" class="break-words text-xl font-semibold">{selected.title || selected.name}</h2>
-      <p class="mt-2">{selected.detection.runtimeName ?? '未识别引擎'}</p>
-      <p class="text-base-content/70">{playBlockReason(selected) ?? '可开始'}</p>
-      <div class="modal-action">
-        <form method="dialog"><button class="btn">关闭</button></form>
-        <button class="btn btn-outline btn-error" type="button" onclick={() => selected && confirmDelete(selected)}>从游戏库删除</button>
-      </div>
-    </div>
-    <form method="dialog" class="modal-backdrop"><button tabindex="-1" aria-label="点击遮罩关闭游戏详情"></button></form>
-  {/if}
 </dialog>
 
 <dialog bind:this={deleteDialog} class="modal" aria-labelledby="delete-heading" aria-describedby="delete-description"

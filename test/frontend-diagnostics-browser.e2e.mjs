@@ -50,6 +50,20 @@ const fixture = `
   }
 `;
 await context.route('**/src/lib/diagnostics.ts*', (route) => route.fulfill({ contentType: 'text/javascript', body: fixture }));
+// Mount the diagnostics component explicitly. The reference frontend has no diagnostics control.
+await context.route('**/*', async (route) => {
+  if (route.request().resourceType() !== 'document') return route.fallback();
+  const response = await route.fetch();
+  const body = (await response.text()).replace('</body>', `<script type="module">
+    import { mount } from '/@id/svelte';
+    import Diagnostics from '/src/components/Diagnostics.svelte';
+    const target = document.createElement('div');
+    target.style.cssText = 'position:fixed;top:96px;right:16px;z-index:30';
+    document.body.append(target);
+    mount(Diagnostics, { target });
+  </script></body>`);
+  await route.fulfill({ response, body });
+});
 const requests = [];
 context.on('request', (request) => requests.push(`${request.method()} ${request.url()} ${request.postData() ?? ''}`));
 
@@ -130,7 +144,8 @@ try {
       value: async () => { throw new Error('fixture-private picker failure'); },
     });
   });
-  await page.locator('[data-game-add]').click();
+  await page.getByRole('button', { name: '打开导航菜单' }).click();
+  await page.locator('[data-site-menu]').getByRole('button', { name: '添加游戏', exact: true }).click();
   const add = page.getByRole('dialog', { name: '添加游戏' });
   await add.getByRole('button', { name: '本地文件夹' }).click();
   await add.getByRole('alert').getByText(/导入失败.*fixture-private picker failure/).waitFor();

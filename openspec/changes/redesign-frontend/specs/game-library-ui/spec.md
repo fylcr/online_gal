@@ -25,7 +25,7 @@
 
 ### Requirement: Delete games from the card context menu
 
-每张游戏卡片 MUST 在右键菜单提供「从游戏库删除」。选择该项 MUST 打开确认窗口，显示游戏名称并说明本站保存的该游戏存档会一并删除。用户确认后，平台 MUST 按游戏 ID 删除所选游戏的库记录、本站存档槽和运行时存档覆层文件。用户磁盘上的原始游戏文件夹和文件 MUST 保持原样。游戏详情 MUST 保留同一个删除流程，供键盘和触屏用户使用。
+每张游戏卡片 MUST 在右键菜单提供「从游戏库删除」。选择该项 MUST 打开确认窗口，显示游戏名称并说明本站保存的该游戏存档会一并删除。用户确认后，平台 MUST 按游戏 ID 删除所选游戏的库记录、本站存档槽和运行时存档覆层文件。用户磁盘上的原始游戏文件夹和文件 MUST 保持原样。删除入口及确认窗口遵循 `http://127.0.0.1:4358/` 的卡片右键菜单设计。
 
 #### Scenario: Remove the right-clicked game
 - **WHEN** 用户右键一张游戏卡片，选择「从游戏库删除」并确认
@@ -36,15 +36,15 @@
 - **WHEN** 用户关闭右键菜单或取消删除确认
 - **THEN** 游戏记录、存档和卡片保持原样
 
-### Requirement: Game library shows real records and an add button
+### Requirement: Game library shows real records and a menu import action
 
-游戏库 MUST 从 platform 显示真实游戏记录。页面 MUST 在游戏库视口右下角提供圆形「添加游戏」按钮，颜色使用当前主题的主要操作和对应文字色令牌。按钮 MUST 支持键盘与触控，并为卡片与移动端安全区留出空间。
+游戏库 MUST 从 platform 显示真实游戏记录。页面 MUST 从导航栏汉堡菜单的「添加游戏」打开导入窗口，支持键盘与触控。游戏库布局、空状态、卡片与操作入口 MUST 与 `http://127.0.0.1:4358/` 一致。
 
 #### Scenario: Open the library with and without games
 
 - **WHEN** 用户打开游戏库
 - **THEN** 空库显示空状态，非空库只显示真实记录
-- **AND** 两种情况下都能用右下角的「添加游戏」打开导入入口
+- **AND** 两种情况下都能用汉堡菜单的「添加游戏」打开导入入口
 
 ### Requirement: Play an extracted local game folder
 
