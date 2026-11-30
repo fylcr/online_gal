@@ -88,3 +88,12 @@ Chromium 156.0.8078.4 在隔离配置中导入两份含松散 `00.txt` 的合成
 - [ ] 7.1 删除 `global.css` 中不再使用的旧变量；检查所有 `<style>` 都有原因注释。验证：`grep -rn "<style" apps/app/src` 每处带注释。
 - [ ] 7.2 【用户】在真实 ONS 与 KiriKiri 游戏上跑一遍游戏库→播放→存读档→返回流程（丢弃一次热身，两次一致）。验证：结果记录在 `docs/current-work.md`。
 - [ ] 7.3 部署到 Cloudflare Pages 预览并检查：首页 200、`crossOriginIsolated === true`、各页面可打开。验证：记录预览 URL 与检查结果。
+
+### v0.0.1alpha 前端同步验收
+
+- [x] 按用户指定的 `http://127.0.0.1:4358/` 同步普通页外壳、游戏卡片、设置入口、播放器外壳与初始化页主题。依用户最新要求更新 3.8 与 4.5 的添加入口约定，删除右下角悬浮按钮，游戏导入由右上角菜单打开。前端提交为 `b706267cee9b2d7e5008d5494ce5e0ddd4aca397`。
+- [x] 继续使用公开版本 `v0.0.1alpha`。Alpha 管理器制品 `manager-v0.0.1-alpha-r5` 经 `b2261a8cbeb61abe3bb21e4ba12d0030911c451c` 锁定，管理器版本 `0.1.0+0f4e8095c3cd`，manifest SHA-256 为 `657ff67fd22c30b9f92baf200b4cfaf5b48b8e9cf28c5888714b0ea172eec961`。
+- [x] `npm run check` 的 app 与 setup 均为 0 error、0 warning、0 hint。Chromium `158.0.4370.45` 通过 `frontend-shell-browser.e2e.mjs`、`local-library-browser.e2e.mjs` 和 `frontend-diagnostics-browser.e2e.mjs`，覆盖桌面与触控、安全区、主题、搜索、菜单导入、目录授权、删除及诊断插件契约。
+- [x] GitHub Linux 完整 portable suite 与 installed-package smoke 通过。官方频道检查经 `1979d95d20ca5b3b4b039f7f23590ad05e963c22` 补齐 Alpha 构建参数后通过。本机 Windows 完整 portable 运行触及原生工具夹具退出码 `3221225794`，并达到命令时间限制，完整套件采用 Linux CI 结果。 [包构建与测试](https://github.com/fylcr/online_gal/actions/runs/46438807602) · [官方频道检查](https://github.com/fylcr/online_gal/actions/runs/46439701129)
+- [x] Pages 自动部署 `e58f768d-2a6f-4ad8-a0da-22a4c5bcfe33` 对应 `1979d95d20ca5b3b4b039f7f23590ad05e963c22`。在正式域名中通过插件系统检查更新，确认加载上述管理器摘要，并用浏览器验证游戏库、搜索、菜单导入窗、设置分类及 logo 图片加载。 [正式站点](https://onlinegal.de5.net/) · [部署标记](https://onlinegal.de5.net/.well-known/online-gal-deployment.json)
+- [x] 证据写入本节后，清理 `.test/frontend-match-channels.log`、`.test/frontend-match-check.log`、`.test/frontend-match-dev.log`、`.test/frontend-match-dev.pid`、`.test/frontend-match-diagnostics.log`、`.test/frontend-match-library.log`、`.test/frontend-match-local.png`、`.test/frontend-match-logo-response.bin`、`.test/frontend-match-packages.log`、`.test/frontend-match-portable.log`、`.test/frontend-match-production-settings.png`、`.test/frontend-match-production.png`、`.test/frontend-match-r5-ci-failed.log`、`.test/frontend-match-shell.log` 和 `.test/frontend-match-r5-assets/`。关闭本次 BrowserSkill 会话及 PID `26584` 的 4360 开发服务。`.test/remove-library-add/` 暂用于提交本记录与核验最后一次自动部署，完成后移除该临时工作树。
