@@ -70,6 +70,8 @@ Chromium 156.0.8078.4 在隔离配置中导入两份含松散 `00.txt` 的合成
 - 同一提交的 Build packages 报告 portable suite 612 项中 580 通过、30 失败、2 跳过。按测试名对照此前主线，29 项已出现。额外一项在 `test/artemis-compat-compact-audio-restore-check.test.mjs:397` 观察到额外的 `census-key` 和 `pull`，待用相同 CI 条件复核。[本次运行](https://github.com/fylcr/online_gal/actions/runs/45543375775) · [主线基线](https://github.com/fylcr/online_gal/actions/runs/45424792679)
 - 同一提交的 Build wasm (Artemis compat) 在 `configure` 阶段退出 1，此前主线也在同一阶段失败。配置错误详情写入构建工作区的 `ports/artemis/compat-web/out/build.log`，公开运行只显示退出码。[本次运行](https://github.com/fylcr/online_gal/actions/runs/45543375939) · [此前运行](https://github.com/fylcr/online_gal/actions/runs/45111953742)
 
+额外回归验证了两种失败都保留已有记录及内容：重选只有空子目录的目录，以及目录 input 的两条路径归一化为同一路径。重导入和删除按两个独立数据库连接测试了两种事务顺序。删除先提交时，重导入分配新 ID，只写入新 ID 的文件。重导入先提交时，删除清除该 ID 的记录和所有文件。用 `game` 与 `game-other` 验证前缀相同的合法 ID 互不影响，并校验拒绝空 ID、含路径分隔符或 NUL 的 ID，以及与存档覆层命名空间冲突的 ID。
+
 ## 5. 设置
 
 - [ ] 5.1 重写设置页，所有设置项与数据管理操作保留，修改即保存。验证：修改音量后刷新页面值仍在。
