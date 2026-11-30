@@ -30,8 +30,8 @@
     "independent runner builds were compared and were byte-identical, so the runner is reproducible",
     "in a way a mixed fleet of dev machines is not.",
     "",
-    "The `krkr-legacy` entry records the last Kirikiroid2 Web release. The active KRKRSDL3 entry",
-    "will be added as `krkr` after its release manifest is available.",
+    "The `krkr-legacy` entry records the retired engine release. The active `krkr` entry",
+    "pins the KRKRSDL3 release bytes emitted by GitHub Actions.",
     "",
     "The legacy KRKR release is pinned to the runner for the same reason, but the two builds are further apart",
     "(~17 KB in the wasm) because the vcpkg host triplets differ: the Windows recipe configures with",
@@ -86,6 +86,21 @@
       { "name": "onsyuri.wasm", "size": 4660610, "sha256": "85419fe5de8a29d812ab6e5291123818981794644b8fd8bb644d0fc72d58421a" },
       { "name": "onsyuri.js", "size": 198947, "sha256": "c88398fe55cd958bb9544091bbc8c16bffd8321866cff254db9c29f07602df9b" },
       { "name": "onsyuri.html", "size": 24399, "sha256": "78d57d847ad8518806e27f93e1240eea5eb3c3a63b09039ad4c049333297b6c6" }
+    ]
+  },
+  "krkr": {
+    "version": "0.2.0-alpha.1+krkrsdl3.23be2f0b2081",
+    "upstream": "https://github.com/krkrsdl3/krkrsdl3_build @ 23be2f0b20810824744dbf3ec8f2f1859b52e33f",
+    "emsdk": "6.0.9",
+    "repository": "https://github.com/fylcr/online_gal",
+    "releaseTag": "engine-krkr-0.2.0-alpha.1+krkrsdl3.23be2f0b2081",
+    "files": [
+      { "name": "LICENSE", "size": 3720, "sha256": "d32f21108f770d0b996fca5f49a892930900f8ca3a33002c48cad96d27aed319" },
+      { "name": "index.data", "size": 7287728, "sha256": "76aafe35ec7b42188704ac45c8e9cdcc023296c9fa1e786c8f14e0fc1b7c048f" },
+      { "name": "index.html", "size": 173960, "sha256": "890f8c0c5cc1d13217f0bcbc244860b5b54358829d3abc9d1d7dcab12a889836" },
+      { "name": "index.js", "size": 333611, "sha256": "b4aa9ff7e6df5ac1d4db0f28acc10907ba2db4dd1807e78dfd32da3a698c2661" },
+      { "name": "index.wasm", "size": 14687792, "sha256": "5c4c5d1483b443d0dde93f9a7d529a7ef0ebb71da6b814f6ec4dc35bc64de5b2" },
+      { "name": "onlinegal-storage.js", "size": 4647, "sha256": "84319cbbf79d4e4bcfe0cd80ee9c4349068d8404487f58c0e11895b30dbd0d23" }
     ]
   },
   "krkr-legacy": {
