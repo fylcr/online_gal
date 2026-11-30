@@ -204,6 +204,8 @@ async function packAlpha(lockPath, out, signing) {
     }
   }
   assertAlphaFiles(manager.package.files, lock.engines);
+  const worker = manager.package.files.find(({ path }) => path === 'ons-host/ons-worker.js');
+  if (!worker || worker.lazy) throw new Error('the Alpha manager requires an eager ONS Worker');
   const staging = await mkdtemp(join(out, 'registry', '.alpha-'));
   try {
     const diagnostics = await stageDiagnosticsArtifact(diagnosticsArchive, join(staging, 'diagnostics'), signing.token ? BUNDLE_FILE : undefined);

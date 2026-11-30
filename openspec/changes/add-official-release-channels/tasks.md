@@ -9,4 +9,5 @@
 ## 2. Production
 
 - [ ] 2.1 完成原 Alpha 验收、管理员签名和站点初始化门禁。通过后仅在主站 Pages 配置 `ONLINE_GAL_ALPHA_LOCK=packages/plugin-system/alpha-channel.lock.json`，保留上一部署；用 BSK 在 `onlinegal.de5.net` 验证首访 Alpha 和插件系统。不要创建 Beta 或正式版。
-  - 主站当前无生产 CA 私钥、构建 token 或信任承诺。保留现行部署；未开放 Alpha。用户已提供 ONS 游戏并将两个引擎的实机门槛调整为进入画面。BSK 在本机独立 ONS 测试页用锁定的 ONScripter Yuri 0.7.7 制品看到真实游戏标题画面；Alpha 管理器制品未交付 Worker，也未从本地导入建立游戏索引，不能据此勾选集成验收。此项及主站验收保持待完成。
+  - 主站仍未开放 Alpha，生产签名和主域验收保持待完成。
+  - ONS：修复 Alpha 归档遗漏 Worker、本地大文件读取和画布尺寸问题，锁更新到 `manager-v0.0.1-alpha-r2`（源码 `a9d20e214511c32269894bbb3482b3de65e65c60`，[Actions 发布](https://github.com/fylcr/online_gal/actions/runs/46362517969)）。BSK 在本地装配候选中从游戏库启动用户提供的 ONS 游戏，看到可辨认的标题及菜单。按调整后的门槛没有要求存读档；此结果不是主站验收。
