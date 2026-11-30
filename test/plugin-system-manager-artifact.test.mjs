@@ -74,7 +74,7 @@ test('site artifact assembly needs no Astro output and preserves registry manife
   const rootHtml = await readFile(join(out, 'index.html'), 'utf8');
   assert.match(rootHtml, /^<body>K21 fixture<script>.*<\/script><\/body>$/s);
   assert.match(rootHtml, /register\('\/sw.js'/);
-  assert.deepEqual(JSON.parse(await readFile(join(out, '_routes.json'), 'utf8')).include, ['/__ca/*', '/__cf/*']);
+  assert.deepEqual(JSON.parse(await readFile(join(out, '_routes.json'), 'utf8')).include, ['/__ca/*']);
 
   const token = randomBytes(32).toString('base64url');
   const signingFailure = build(sha256(archive), token);
