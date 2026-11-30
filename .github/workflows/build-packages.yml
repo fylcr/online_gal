@@ -61,6 +61,7 @@ name: Build packages (no engine build)
 on:
   push:
     branches: [main]
+    tags: ['v*']
     paths:
       - '.github/workflows/build-packages.yml'
       - '.github/scripts/make-package.mjs'

@@ -8,6 +8,7 @@ on:
       - '.github/workflows/check-plugin-channels.yml'
   push:
     branches: ['task/official-alpha-channel', 'main']
+    tags: ['v*']
     paths:
       - 'packages/plugin-system/**'
       - 'test/plugin-system-*.test.mjs'
