@@ -8,6 +8,8 @@ import test from 'node:test';
 import { Kernel, KernelError, kernelPage } from '../packages/plugin-system/dist/index.js';
 import { isPrerelease, parseRegistry } from '../packages/plugin-system/dist/registry.js';
 
+import { fetchManagerArtifact } from '../packages/plugin-system/scripts/manager-artifact.mjs';
+
 const origin = 'https://example.test';
 const manager = 'online-gal.manager';
 const diagnostics = 'online-gal.diagnostics';
@@ -141,6 +143,38 @@ test('channel API and registry validate external input; chooser labels use text 
   assert.throws(() => parseRegistry(registry), { code: 'registry-invalid' });
   assert.match(kernelPage('test'), /textContent='选择 '/);
   assert.match(kernelPage('test'), /检查正式更新/);
+});
+
+test('anonymous Release download can recover from a forbidden API asset without weakening the lock', async (t) => {
+  const tmp = await mkdtemp(join(tmpdir(), 'onlinegal-asset-download-'));
+  t.after(() => rm(tmp, { recursive: true, force: true }));
+  const lockPath = join(tmp, 'lock.json');
+  const asset = 'online-gal.manager-fixture.tar.gz';
+  const releaseTag = 'manager-v0.0.1-alpha-fixture';
+  const bytes = 'fixture bytes';
+  await writeFile(lockPath, JSON.stringify({ format: 1, repository: 'alice/project', releaseTag, asset,
+    archiveSha256: digest(bytes), sourceSha: '0'.repeat(40) }));
+  const url = 'https://github.com/alice/project/releases/download/' + releaseTag + '/' + asset;
+  const signed = 'https://release-assets.githubusercontent.com/fixture';
+  for (const failure of ['api quota', 'asset quota', 'expired redirect']) {
+    const fetcher = async (input, options) => {
+      const u = new URL(input);
+      if (u.pathname.includes('/tags/')) return failure === 'api quota' ? new Response('', { status: 429 }) : Response.json({ tag_name: releaseTag, assets: [{ name: asset, id: 42 }] });
+      if (u.pathname.includes('/assets/')) return failure === 'asset quota' ? new Response('', { status: 403 }) : Response.redirect(signed + '-old', 302);
+      if (String(u) === signed + '-old') return new Response('', { status: 403 });
+      if (String(u) === url) {
+        assert.equal(options.headers, undefined);
+        assert.equal(options.redirect, 'manual');
+        return Response.redirect(signed, 302);
+      }
+      assert.equal(String(u), signed);
+      return new Response(bytes);
+    };
+    assert.equal(String(await fetchManagerArtifact({ lockPath, fetcher })), bytes);
+    await assert.rejects(fetchManagerArtifact({ lockPath, token: 'fixture', fetcher }), /HTTP (403|429)/);
+    await assert.rejects(fetchManagerArtifact({ lockPath, fetcher: (u, o) => String(u) === signed ? new Response('bad bytes') : fetcher(u, o) }), /locked SHA-256/);
+    await assert.rejects(fetchManagerArtifact({ lockPath, fetcher: (u, o) => String(u) === url ? Response.redirect('https://example.test/asset') : fetcher(u, o) }), /outside the allowed download hosts/);
+  }
 });
 
 test('Pages production refuses to publish Alpha without signing', async (t) => {
