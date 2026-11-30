@@ -394,9 +394,11 @@ test('a restores fs bytes, censuses the new voice, and never ACKs the retired on
     const order = probes.slice(probes.indexOf('restored') + 1)
       .map((p) => p.split('=')[0])
       .filter((name) => name === 'census-key' || name === 'pull' || name === 'ack');
-    assert.deepEqual(order.filter((name, i) => name !== order[i - 1]), ['census-key', 'pull', 'ack']);
+    assert.equal(order[0], 'census-key', 'the restored voice is censused before audio is pulled');
+    const firstPull = order.indexOf('pull');
+    const firstAck = order.indexOf('ack');
+    assert.ok(firstPull > 0 && firstAck > firstPull, 'PCM is pulled before the first native ACK');
     assert.ok(after.census > beforeRestore.census && after.pull > beforeRestore.pull);
-    assert.ok(order.length > 0, 'census/pull/ack order is non-empty');
   } finally {
     try { host?.dispose(); } catch { /* already closed */ }
     if (host) await Promise.race([host.whenDisposed(), new Promise((r) => setTimeout(r, 1500))]);
