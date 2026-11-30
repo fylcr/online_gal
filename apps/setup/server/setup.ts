@@ -73,7 +73,7 @@ async function verifyToken(request: Request, url: URL, headers: Headers, fetchUp
       'user-agent': 'online-gal-setup',
       ...(github ? { 'x-github-api-version': '2022-11-28' } : {}),
     },
-    redirect: 'error',
+    redirect: 'manual',
     signal: AbortSignal.timeout(10_000),
   });
 

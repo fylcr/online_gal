@@ -225,6 +225,7 @@ test('account fallback verifies ownership, active status and the single required
     const calls = [];
     const response = await onRequest({ request: request(), env: {} }, async (url, init) => {
       calls.push(url);
+      assert.equal(init.redirect, 'manual', 'verification must work on Workers without fetch_redirect_error');
       assert.equal(init.headers.authorization, 'Bearer fixture-supplied-token');
       if (url === `${base}/verify`) return envelope({ id, status: 'active' });
       if (url === `${base}/permission_groups`) return envelope([{ id: 'fixture-group', name: 'Account API Tokens Write' }]);
