@@ -116,7 +116,10 @@ export async function startGame(record: GameRecord, canvas: HTMLCanvasElement): 
       if (id !== 'onscripter-wasm' && id !== 'krkr2-wasm') return {};
       return {
         diagnostics: beginEngineDiagnostics(id),
-        ...(alphaEngines?.includes(id) && id === 'onscripter-wasm' ? { engineBase: new URL(engineMount(id), location.origin).href } : {}),
+        ...(id === 'onscripter-wasm' ? {
+          workerUrl: '/ons-host/ons-worker.js',
+          ...(alphaEngines?.includes(id) ? { engineBase: new URL(engineMount(id), location.origin).href } : {}),
+        } : {}),
       };
     },
   });

@@ -407,10 +407,7 @@ export class GameLibrary {
           throw error;
         }
         const archives = entries.filter((entry) => isArchivePath(entry));
-        return this.combine(directory, record.name, archives, async (path) => {
-          const bytes = await directory.readFile(path);
-          return new Blob([bytes as BlobPart]);
-        });
+        return this.combine(directory, record.name, archives, (path) => directory.openFile(path));
       }
       case 'files':
         return this.openStoredSource(record.id, this.fileStore(), record.name);

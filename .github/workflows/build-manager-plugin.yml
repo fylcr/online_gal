@@ -32,7 +32,7 @@ jobs:
       - run: >-
           node --test test/plugin-system-diagnostics.test.mjs
           test/plugin-system-manager-artifact.test.mjs test/plugin-system-microca.test.mjs
-          test/ons-diagnostics.test.mjs test/alpha-engines.test.mjs test/build-pages.test.mjs
+          test/ons-alpha-host.test.mjs test/ons-diagnostics.test.mjs test/alpha-engines.test.mjs test/build-pages.test.mjs
   publish:
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
@@ -76,7 +76,7 @@ jobs:
           node packages/plugin-system/scripts/manager-artifact.mjs --verify "${managers[0]}"
           if [[ "$RELEASE_TAG" == manager-v0.0.1-alpha-* ]]; then
             node packages/plugin-system/scripts/diagnostics-artifact.mjs dist/manager-release "$SOURCE_SHA" "$RELEASE_TAG"
-            node --test test/plugin-system-diagnostics.test.mjs test/plugin-system-manager-artifact.test.mjs test/ons-diagnostics.test.mjs test/alpha-engines.test.mjs
+            node --test test/plugin-system-diagnostics.test.mjs test/plugin-system-manager-artifact.test.mjs test/ons-alpha-host.test.mjs test/ons-diagnostics.test.mjs test/alpha-engines.test.mjs
           fi
       - name: Publish and verify the exact release bytes
         env:

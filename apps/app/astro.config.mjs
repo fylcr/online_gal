@@ -1,5 +1,5 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
-import { cp } from 'node:fs/promises';
+import { cp, mkdir } from 'node:fs/promises';
 import { ALPHA_DISPLAY, ALPHA_ENGINES, alphaInputs, assertAlphaStaging } from '../../ports/lib/alpha-build.mjs';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -145,6 +145,25 @@ function kirikiriBuild() {
 // ship bytes it withdrew. A withdrawn engine is a log line, not a failed build: the other engines
 // are unaffected, and a stub would turn "not built here" into a hang in the browser.
 const alpha = process.env.ONLINE_GAL_BUILD_PROFILE === 'alpha';
+// The ONS Worker uses importScripts for Emscripten, so keep it a classic same-origin script.
+const onsWorkerFile = resolve(REPO_ROOT, 'packages/engine/core/onscripter-yuri/src/wasm/ons-worker.js');
+const onsWorker = {
+  name: 'online-gal:ons-worker',
+  hooks: {
+    'astro:server:setup'({ server }) {
+      server.middlewares.use('/ons-host/ons-worker.js', (_req, res) => {
+        res.setHeader('Content-Type', CONTENT_TYPES['.js']);
+        for (const [name, value] of Object.entries(ISOLATION_HEADERS)) res.setHeader(name, value);
+        createReadStream(onsWorkerFile).pipe(res);
+      });
+    },
+    async 'astro:build:done'({ dir }) {
+      const target = new URL('ons-host/', dir);
+      await mkdir(target, { recursive: true });
+      await cp(onsWorkerFile, new URL('ons-worker.js', target));
+    },
+  },
+};
 const stagedEngines = resolve(REPO_ROOT, 'dist/alpha-engines');
 const alphaAssets = {
   name: 'online-gal:alpha-engines',
@@ -167,7 +186,7 @@ export default defineConfig({
   output: 'static',
   // The engine page was folded into settings; keep old links working.
   redirects: { '/engines': '/settings/engines' },
-  integrations: [svelte(), alpha ? alphaAssets : artemisAssetsIntegration(ARTEMIS)],
+  integrations: [svelte(), onsWorker, alpha ? alphaAssets : artemisAssetsIntegration(ARTEMIS)],
   server: {
     host: '127.0.0.1',
     port: 4321,

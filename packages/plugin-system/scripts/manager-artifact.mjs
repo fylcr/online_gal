@@ -157,7 +157,14 @@ export async function buildManagerArtifact({ appDist, manifestPath, packageJsonP
   const packed = await packDirectory({ dir: appDist, manifest, lazy: DEFAULT_LAZY });
   const alpha = releaseTag.startsWith('manager-v0.0.1-alpha-');
   const engines = alpha ? await alphaInputs(repoRoot) : undefined;
-  if (engines) assertAlphaFiles(packed.files, engines);
+  if (engines) {
+    assertAlphaFiles(packed.files, engines);
+    const worker = packed.files.find(({ path }) => path === 'ons-host/ons-worker.js');
+    const expectedWorker = await readFile(join(repoRoot, 'packages/engine/core/onscripter-yuri/src/wasm/ons-worker.js'));
+    if (!worker || worker.lazy || worker.sha256 !== sha256(expectedWorker)) {
+      throw new Error('Alpha manager is missing the exact eager ONS Worker');
+    }
+  }
   const entries = new Map([[PACKAGE_FILE, packed.envelope], [MANIFEST_FILE, packed.bytes]]);
   for (const file of packed.files) entries.set(file.path, await readFile(file.abs));
   const archive = createArchive(entries);

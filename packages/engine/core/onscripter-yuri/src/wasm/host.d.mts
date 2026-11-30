@@ -14,8 +14,13 @@
 export interface OnsHostOptions {
   /** Canvas whose control is transferred to the worker. */
   canvas: HTMLCanvasElement;
-  /** URL of the index describing the game's files. */
-  indexUrl: string;
+  workerUrl?: string;
+  /** Explicit external index; omitted for a game imported in the local library. */
+  indexUrl?: string;
+  source?: {
+    files: readonly { path: string; size: number }[];
+    readRange(path: string, offset: number, length: number): Promise<Uint8Array>;
+  };
   /** URL of the generated Emscripten loader. */
   wasmJsUrl: string;
   /** Base URL the worker resolves engine and game resources against. */

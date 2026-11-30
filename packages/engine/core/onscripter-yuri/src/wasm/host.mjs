@@ -26,6 +26,7 @@ export function startOnsHost(options) {
     canvas,
     workerUrl = './ons-worker.js',
     indexUrl = './onsyuri_index.json',
+    source,
     wasmJsUrl = './onsyuri.js',
     engineBase = './',
     onLog = () => {},
@@ -35,7 +36,40 @@ export function startOnsHost(options) {
     onExited = () => {},
   } = options;
 
+  if (source && (typeof SharedArrayBuffer !== 'function' || !globalThis.crossOriginIsolated)) {
+    throw new Error('local ONS games require a cross-origin isolated page');
+  }
+  if (typeof canvas.transferControlToOffscreen !== 'function') {
+    throw new Error('transferControlToOffscreen is unavailable, so the engine cannot render');
+  }
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  const offscreen = canvas.transferControlToOffscreen();
   const worker = new Worker(workerUrl);
+  const sizes = new Map(source?.files.map(({ path, size }) => [path, size]));
+
+  // A worker doing a synchronous WASM read cannot receive a reply message until it
+  // returns. Publish bytes in its shared buffer, then wake the worker via Atomics.
+  async function readGameBytes({ path, offset, length, buffer }) {
+    if (!source || !(buffer instanceof SharedArrayBuffer) || buffer.byteLength < 4) return;
+    const state = new Int32Array(buffer, 0, 1);
+    let count = -1;
+    try {
+      const size = sizes.get(path);
+      if (size === undefined || !Number.isSafeInteger(offset) || offset < 0 ||
+          !Number.isInteger(length) || length <= 0 || length > 1024 * 1024 ||
+          length > size - offset || buffer.byteLength !== 4 + length) return;
+      const data = await source.readRange(path, offset, length);
+      if (data.byteLength !== length) return;
+      new Uint8Array(buffer, 4).set(data);
+      count = data.byteLength;
+    } catch {
+      // Report an I/O failure without leaking local paths in the error.
+    } finally {
+      Atomics.store(state, 0, count);
+      Atomics.notify(state, 0);
+    }
+  }
 
   /**
    * The engine's own resolution, once it reports one.
@@ -136,10 +170,8 @@ export function startOnsHost(options) {
   /**
    * Records the engine's resolution.
    *
-   * The canvas is pre-sized to the game's own resolution (793x446) in the markup, so the
-   * engine's `alignAspectRatio` has nothing to letterbox, and the page stretches it to fill
-   * the viewport with `object-fit: fill`. There is therefore nothing to size here — only to
-   * remember, for the coordinate mapping and for `viewport()`.
+   * The backing canvas is already sized before transfer. The engine reports the game
+   * resolution separately, so the host only records it here.
    */
   const applyResolution = (width, height) => {
     engineSize = { width, height };
@@ -162,8 +194,8 @@ export function startOnsHost(options) {
       if (ok) onLog('audio: started (user gesture received)');
     });
   };
-  window.addEventListener('pointerdown', resumeAudio, { once: false });
-  window.addEventListener('keydown', resumeAudio, { once: false });
+  window.addEventListener('pointerdown', resumeAudio, { signal });
+  window.addEventListener('keydown', resumeAudio, { signal });
 
   /**
    * `F2` toggles between stretching and preserving the aspect ratio.
@@ -178,16 +210,7 @@ export function startOnsHost(options) {
       event.preventDefault();
       applyScaleMode(scaleMode === 'fill' ? 'contain' : 'fill');
     }
-  });
-
-  // The canvas must be transferred, not shared: once transferred the main thread
-  // can no longer draw to it, which is why nothing else here touches it.
-  let offscreen = null;
-  if (typeof canvas.transferControlToOffscreen === 'function') {
-    offscreen = canvas.transferControlToOffscreen();
-  } else {
-    onError('transferControlToOffscreen is unavailable, so the engine cannot render');
-  }
+  }, { signal });
 
   worker.addEventListener('message', (event) => {
     const data = event.data || {};
@@ -196,6 +219,9 @@ export function startOnsHost(options) {
     // fixes, and guessing between them is what wasted earlier rounds.
     seenKinds[data.kind] = (seenKinds[data.kind] || 0) + 1;
     switch (data.kind) {
+      case 'readGameBytes':
+        void readGameBytes(data);
+        break;
       case 'log':
         onLog(data.text);
         break;
@@ -263,21 +289,22 @@ export function startOnsHost(options) {
   worker.postMessage(
     {
       kind: 'init',
-      indexUrl: new URL(indexUrl, location.href).href,
+      ...(source ? { localFiles: source.files } : { indexUrl: new URL(indexUrl, location.href).href }),
       wasmJsUrl: new URL(wasmJsUrl, location.href).href,
       engineBase: new URL(engineBase, location.href).href,
       canvas: offscreen,
-      // A worker has no window, so the display size has to come from here — it is
-      // the only place that can know it. Emscripten's glue reads it unguarded.
+      // The generated module reads window.innerWidth/innerHeight to choose its SDL
+      // surface. Use the transferred backing size, not the monitor dimensions:
+      // otherwise SDL can center a larger surface partly outside the canvas.
       display: {
-        width: window.screen ? window.screen.width : window.innerWidth,
-        height: window.screen ? window.screen.height : window.innerHeight,
-        devicePixelRatio: window.devicePixelRatio || 1,
+        width: offscreen.width,
+        height: offscreen.height,
+        devicePixelRatio: 1,
         // `?trace` turns on the diagnostic cursor trap in the worker.
         trace: new URLSearchParams(location.search).has('trace'),
       },
     },
-    offscreen ? [offscreen] : [],
+    [offscreen],
   );
 
   /**
@@ -332,15 +359,15 @@ export function startOnsHost(options) {
   };
 
   for (const type of KEY_EVENTS) {
-    window.addEventListener(type, (event) => forward(type, event));
+    window.addEventListener(type, (event) => forward(type, event), { signal });
   }
   for (const type of POINTER_EVENTS) {
-    canvas.addEventListener(type, (event) => forward(type, event));
+    canvas.addEventListener(type, (event) => forward(type, event), { signal });
   }
   for (const type of TOUCH_EVENTS) {
-    canvas.addEventListener(type, (event) => forward(type, event), { passive: true });
+    canvas.addEventListener(type, (event) => forward(type, event), { passive: true, signal });
   }
-  canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+  canvas.addEventListener('contextmenu', (event) => event.preventDefault(), { signal });
 
   return {
     worker,
@@ -399,6 +426,9 @@ export function startOnsHost(options) {
     lastProbe: () => lastPointerProbe,
     /** Message kinds received so far, and the raw last probe message. */
     diagnostics: () => ({ kinds: { ...seenKinds }, lastProbe: lastPointerProbe }),
-    terminate: () => worker.terminate(),
+    terminate() {
+      listeners.abort();
+      worker.terminate();
+    },
   };
 }

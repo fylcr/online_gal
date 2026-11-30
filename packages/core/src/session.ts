@@ -37,6 +37,7 @@ export interface SessionOptions {
   readonly onEnded?: (reason: string) => void;
   readonly diagnostics?: SessionDiagnostics;
   readonly engineBase?: string;
+  readonly workerUrl?: string;
 }
 
 /**
@@ -118,6 +119,7 @@ export class Session {
       mode: 'new',
       ...(options.diagnostics ? { onDiagnostic: options.diagnostics.onDiagnostic } : {}),
       ...(options.engineBase ? { engineBase: options.engineBase } : {}),
+      ...(options.workerUrl ? { workerUrl: options.workerUrl } : {}),
     });
 
     this.detachInput = attachInput(options.canvas, (event) => this.dispatchInput(event));
@@ -387,7 +389,7 @@ export interface LaunchOptions {
   readonly source: GameSource;
   readonly store: WritableStore;
   readonly settings: AppSettings;
-  readonly runtimeSetup?: (runtimeId: string) => Pick<SessionOptions, 'diagnostics' | 'engineBase'>;
+  readonly runtimeSetup?: (runtimeId: string) => Pick<SessionOptions, 'diagnostics' | 'engineBase' | 'workerUrl'>;
 }
 
 /**

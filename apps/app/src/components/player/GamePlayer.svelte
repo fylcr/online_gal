@@ -127,7 +127,7 @@
     <Diagnostics class="ml-auto shrink-0" />
   </header>
   <main class="relative isolate grid min-h-0 flex-1 place-items-center overflow-hidden bg-black text-white">
-    <canvas bind:this={canvas} tabindex="0" aria-label="游戏画面" class="block max-h-full max-w-full object-contain" class:invisible={!playing}></canvas>
+    <canvas bind:this={canvas} tabindex="0" aria-label="游戏画面" class="absolute inset-0 m-auto block max-h-full max-w-full object-contain" class:invisible={!playing}></canvas>
     {#if !playing}
       <div class="absolute inset-0 grid place-items-center px-4 text-center">
         {#if error}

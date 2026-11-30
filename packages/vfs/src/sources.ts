@@ -134,10 +134,14 @@ export class FileSystemDirectorySource implements GameSource {
     return out.sort();
   }
 
+  /** Exposes a lazy file snapshot; callers can slice large archives without copying them. */
+  async openFile(path: string): Promise<File | null> {
+    return (await this.resolveFile(path))?.getFile() ?? null;
+  }
+
   async readFile(path: string): Promise<Uint8Array> {
-    const handle = await this.resolveFile(path);
-    if (!handle) throw new Error(`no such file: "${path}"`);
-    const file = await handle.getFile();
+    const file = await this.openFile(path);
+    if (!file) throw new Error(`no such file: "${path}"`);
     return new Uint8Array(await file.arrayBuffer());
   }
 

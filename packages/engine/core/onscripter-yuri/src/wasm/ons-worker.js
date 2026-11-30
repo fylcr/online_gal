@@ -119,11 +119,14 @@ audioBacklog.leftOffset = 0;
  * The page therefore has no way to learn the aspect ratio from the canvas, and
  * sizing against 300x150 is what made clicks collapse toward the origin.
  *
- * Both sources are tried — the banner, and the canvas in case a future build does
- * resize it — so whichever reports first wins and a change from either is passed on.
+ * The banner takes precedence. The canvas is only a fallback if the engine
+ * itself changes its initial backing size; a host-supplied size is not a boot signal.
  */
 function watchCanvasResolution(canvas, stdout) {
+  const initialWidth = canvas?.width;
+  const initialHeight = canvas?.height;
   let reported = '';
+  let bannerSeen = false;
 
   const announce = (width, height, source) => {
     if (!width || !height) return;
@@ -147,19 +150,20 @@ function watchCanvasResolution(canvas, stdout) {
 
   // The banner is matched loosely: the engine's own log line is the only place the
   // render resolution appears, and its exact wording varies between builds.
-  if (stdout) stdout.onDisplaySize = (width, height) => announce(width, height, 'banner');
+  if (stdout) stdout.onDisplaySize = (width, height) => {
+    bannerSeen = true;
+    announce(width, height, 'banner');
+  };
 
   // The canvas is *not* sized here. The engine owns it — see `announce` for why
   // forcing a size cropped the picture.
   let attempts = 0;
   const timer = setInterval(() => {
     attempts += 1;
-    // Only report a canvas size the engine actually chose, and treat the HTML
-    // default as "not sized yet".
-    if (canvas && !(canvas.width === 300 && canvas.height === 150)) {
+    if (!bannerSeen && canvas && (canvas.width !== initialWidth || canvas.height !== initialHeight)) {
       announce(canvas.width, canvas.height, 'canvas');
     }
-    if (attempts > 300) clearInterval(timer);
+    if (bannerSeen || attempts > 300) clearInterval(timer);
   }, 100);
 }
 
@@ -220,7 +224,28 @@ const files = new Map();
  * because this thread is not the one running the event loop — and it fetches
  * exactly the requested window, which is the whole point.
  */
-function rangeRequest(url, offset, length) {
+function rangeRequest(record, offset, length) {
+  if (record.local) {
+    const size = Math.min(length, record.size - offset);
+    if (size <= 0) return new Uint8Array();
+    const bytes = new Uint8Array(size);
+    for (let read = 0; read < size;) {
+      const count = Math.min(1024 * 1024, size - read);
+      const buffer = new SharedArrayBuffer(4 + count);
+      const state = new Int32Array(buffer, 0, 1);
+      post({ kind: 'readGameBytes', path: record.path, offset: offset + read, length: count, buffer });
+      if (Atomics.wait(state, 0, 0, 10_000) === 'timed-out' || Atomics.load(state, 0) !== count) {
+        throw new Error('local ONS game read failed');
+      }
+      bytes.set(new Uint8Array(buffer, 4), read);
+      read += count;
+      counters.ranges += 1;
+    }
+    counters.bytes += size;
+    return bytes;
+  }
+
+  const { url } = record;
   const xhr = new XMLHttpRequest();
   xhr.open('GET', url, false);
   xhr.responseType = 'arraybuffer';
@@ -823,7 +848,7 @@ function withStyleProperty(canvas) {
 
 self.addEventListener('message', (event) => {
   const data = event.data || {};
-  if (data.kind === 'init') void boot(data);
+  if (data.kind === 'init') void boot(data).catch((error) => post({ kind: 'error', text: String(error) }));
   if (data.kind === 'probe') probeFileSystem();
   if (data.kind === 'readMouseState') {
     const module = self.g_onsyuri_module;
@@ -937,8 +962,13 @@ async function boot(options) {
 
   let index;
   try {
-    const response = await fetch(options.indexUrl);
-    index = await response.json();
+    if (options.localFiles) {
+      index = { files: options.localFiles, gamedir: '/onscript', savedir: '/onsyuri_save/onscript' };
+    } else {
+      const response = await fetch(options.indexUrl);
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      index = await response.json();
+    }
   } catch (error) {
     post({ kind: 'error', text: `could not load index: ${String(error)}` });
     return;
@@ -947,7 +977,7 @@ async function boot(options) {
   for (const entry of index.files) {
     files.set(entry.path.replace(/\\/g, '/').toLowerCase(), {
       path: entry.path.replace(/\\/g, '/'),
-      url: new URL(entry.url, self.location.href).href,
+      ...(options.localFiles ? { local: true } : { url: new URL(entry.url, self.location.href).href }),
       size: entry.size,
     });
   }
@@ -1094,8 +1124,8 @@ const LAZY_FILE_THRESHOLD = 16 * 1024 * 1024;
  * would otherwise fall back to a stock implementation whose position tracking does
  * not match this node.
  */
-function installRangedRead(FS, node, path, url, declaredSize) {
-  const size = declaredSize > 0 ? declaredSize : FS.stat(path).size;
+function installRangedRead(FS, node, path, record) {
+  const size = record.size > 0 ? record.size : FS.stat(path).size;
   let served = 0;
   let requests = 0;
 
@@ -1116,7 +1146,7 @@ function installRangedRead(FS, node, path, url, declaredSize) {
       if (want <= 0) return 0;
       let bytes;
       try {
-        bytes = rangeRequest(url, at, want);
+        bytes = rangeRequest(record, at, want);
       } catch (error) {
         post({ kind: 'warn', text: `lazy read failed at ${at}: ${String(error)}` });
         return -5; // EIO
@@ -1237,6 +1267,14 @@ function prepareFileSystem(moduleOptions, index, gamedir, savedir) {
     const key = full.toLowerCase();
     if (self.g_onsyuri_filemap[key]) continue;
 
+    if (record.local && record.size > LAZY_FILE_THRESHOLD) {
+      // A normal MEMFS node avoids HTTP HEAD. Emscripten's createDataFile does not return its node.
+      const node = FS.create(full, 0o444);
+      node.usedBytes = record.size;
+      installRangedRead(FS, node, full, record);
+      lazy += 1;
+      continue;
+    }
     if (lazyAvailable && record.size > LAZY_FILE_THRESHOLD) {
       // A lazy node: the engine sees a file of the declared size, and reads are
       // served as ranges — but only after {@link installRangedRead} replaces the
@@ -1249,7 +1287,7 @@ function prepareFileSystem(moduleOptions, index, gamedir, savedir) {
           true,
           false,
         );
-        installRangedRead(FS, node, full, record.url, record.size);
+        installRangedRead(FS, node, full, record);
         lazy += 1;
         continue;
       } catch (error) {
@@ -1257,7 +1295,7 @@ function prepareFileSystem(moduleOptions, index, gamedir, savedir) {
       }
     }
 
-    self.g_onsyuri_filemap[key] = { url: record.url, loaded: false };
+    self.g_onsyuri_filemap[key] = { url: record.url, record, loaded: false };
     declared += 1;
   }
 
@@ -1280,9 +1318,7 @@ function fetchFile(FS, path, filemap) {
   const node = filemap[key];
   if (!node) return;
 
-  const record = files.get(key.replace(/^.*?\/onscript\//, ''));
-  const url = node.url;
-  const gamedir = self.g_onsyuri_index ? self.g_onsyuri_index.gamedir : '';
+  const record = node.record ?? { url: node.url, size: -1 };
 
   // Write in windows so peak allocation is one window, not the file.
   const WINDOW = 8 * 1024 * 1024;
@@ -1292,10 +1328,10 @@ function fetchFile(FS, path, filemap) {
 
   // The size is known from the index, so the loop bound does not depend on
   // discovering the end.
-  const declared = record ? record.size : -1;
+  const declared = record.size;
   if (declared < 0) {
     // Unknown size: fall back to one request and take what comes back.
-    const bytes = rangeRequest(url, 0, Number.MAX_SAFE_INTEGER);
+    const bytes = rangeRequest(record, 0, Number.MAX_SAFE_INTEGER);
     total = bytes.byteLength;
     stream = FS.open(path, 'w+');
     FS.write(stream, bytes, 0, total, 0);
@@ -1306,16 +1342,19 @@ function fetchFile(FS, path, filemap) {
   }
 
   stream = FS.open(path, 'w+');
-  while (offset < declared) {
-    const length = Math.min(WINDOW, declared - offset);
-    const bytes = rangeRequest(url, offset, length);
-    if (bytes.byteLength === 0) break;
-    FS.write(stream, bytes, 0, bytes.byteLength, offset);
-    offset += bytes.byteLength;
-    total += bytes.byteLength;
-    if (bytes.byteLength < length) break;
+  try {
+    while (offset < declared) {
+      const length = Math.min(WINDOW, declared - offset);
+      const bytes = rangeRequest(record, offset, length);
+      if (bytes.byteLength === 0) break;
+      FS.write(stream, bytes, 0, bytes.byteLength, offset);
+      offset += bytes.byteLength;
+      total += bytes.byteLength;
+      if (bytes.byteLength < length) break;
+    }
+  } finally {
+    FS.close(stream);
   }
-  FS.close(stream);
   node.loaded = true;
   counters.files += 1;
   log(`## worker: fetched ${path} (${(total / 1024 / 1024).toFixed(2)} MB in ranges)`);

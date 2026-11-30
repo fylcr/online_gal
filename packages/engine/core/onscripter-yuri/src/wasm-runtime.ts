@@ -21,6 +21,7 @@ import type {
   SaveState,
 } from '@online-gal/engine-api';
 import { startOnsHost } from './wasm/host.mjs';
+import { describeOnsSource } from './wasm-source.js';
 import { createOnsDiagnostics, type OnsDiagnostics } from './diagnostics.js';
 
 /**
@@ -32,6 +33,8 @@ import { createOnsDiagnostics, type OnsDiagnostics } from './diagnostics.js';
  */
 const DEFAULT_WIDTH = 793;
 const DEFAULT_HEIGHT = 446;
+// The app supplies a classic worker URL explicitly; don't let its bundler emit a second asset.
+const runtimeModuleUrl = import.meta.url;
 
 /**
  * Extra options this runtime understands, beyond the common ones.
@@ -42,12 +45,11 @@ const DEFAULT_HEIGHT = 446;
 export interface OnsWasmCreateOptions extends RuntimeOptions {
   /** Base URL for `onsyuri.js` / `onsyuri.wasm`. Defaults to the package's `assets/`. */
   readonly engineBase?: string;
+  /** Same-origin URL where the browser application serves the classic worker. */
+  readonly workerUrl?: string;
   /** URL of the index describing the game's files. */
   readonly indexUrl?: string;
 }
-
-/** The game's file index, as the worker expects it. */
-const DEFAULT_INDEX = './onsyuri_index.json';
 
 /**
  * Runs an ONScripter game on the WebAssembly engine.
@@ -83,8 +85,7 @@ export class OnsWasmRuntime implements RuntimeInstance {
 
     const canvas = this.runtimeHost.canvas as HTMLCanvasElement | undefined;
     if (!canvas) {
-      // The reason is that the host handed over no canvas, or no index to read. Both paths
-      // throw the same error they always did, after the sink has been told.
+      // Report a failed attempt even when setup cannot create a worker.
       this.noteStartFailure(loadStartedAt);
       throw new Error('the ONScripter WASM runtime needs a canvas from the host');
     }
@@ -104,20 +105,18 @@ export class OnsWasmRuntime implements RuntimeInstance {
     const engineBase =
       this.options.engineBase ?? (this.fromGameConfig('engineBase') as string | undefined) ?? new URL('../assets/', import.meta.url).href;
 
-    // The game's file index. Read from `gameConfig` first, because that is how the launcher
-    // supplies it — `RuntimeSession` forwards the library record's config into `create()` —
-    // with the explicit option and then a conventional path as fallbacks.
-    const indexUrl =
-      (this.fromGameConfig('indexUrl') as string | undefined) ?? this.options.indexUrl ?? DEFAULT_INDEX;
-    if (!indexUrl) {
-      this.noteStartFailure(loadStartedAt);
-      throw new Error('the ONScripter WASM runtime needs `indexUrl` for the game files');
-    }
-
+    const indexUrl = (this.fromGameConfig('indexUrl') as string | undefined) ?? this.options.indexUrl;
     try {
+      const input = indexUrl ? { indexUrl } : { source: await describeOnsSource(this.runtimeHost.source) };
+      // SDL reads the backing dimensions during initialization. Once control is transferred,
+      // the HTML canvas can only be scaled with CSS; resizing its backing store is too late.
+      canvas.width = this.options.surface?.width || DEFAULT_WIDTH;
+      canvas.height = this.options.surface?.height || DEFAULT_HEIGHT;
+      let startError: string | undefined;
       this.host = startOnsHost({
+        ...input,
         canvas,
-        indexUrl,
+        workerUrl: this.options.workerUrl ?? new URL('./wasm/ons-worker.js', runtimeModuleUrl).href,
         wasmJsUrl: new URL('onsyuri.js', engineBase).href,
         engineBase,
         onLog: (text) => this.absorb(text),
@@ -125,14 +124,16 @@ export class OnsWasmRuntime implements RuntimeInstance {
           // After the session is up, an engine error is a runtime failure rather than a start
           // failure; before that it is part of the start attempt `waitForEngine` reports.
           if (this.started) this.diagnostics.runtimeFailed();
-          this.notes.push(text);
+          else startError = text;
           this.absorb(text);
         },
         onWarn: (text) => this.absorb(text),
       });
 
-      await this.waitForEngine();
+      await this.waitForEngine(() => startError);
     } catch (error) {
+      this.host?.terminate?.();
+      this.host = null;
       this.noteStartFailure(loadStartedAt);
       throw error;
     }
@@ -174,9 +175,11 @@ export class OnsWasmRuntime implements RuntimeInstance {
    * than a fixed delay. The timeout exists so a game that fails to start surfaces as an error
    * instead of hanging the launcher.
    */
-  private async waitForEngine(timeoutMs = 60_000): Promise<void> {
+  private async waitForEngine(startError: () => string | undefined, timeoutMs = 60_000): Promise<void> {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
+      const failure = startError();
+      if (failure) throw new Error(failure);
       const viewport = this.host?.viewport();
       if (viewport?.engine) return;
       await new Promise((resolve) => setTimeout(resolve, 100));
