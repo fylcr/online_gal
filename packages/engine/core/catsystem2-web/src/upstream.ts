@@ -23,9 +23,27 @@ export interface FilesModule {
   GameFiles: new (files: Map<string, RangeFile>) => GameFiles;
 }
 
+export interface PersistedSaveRecord {
+  key: string;
+  namespace: string;
+  slot: string | number;
+  date: number;
+  [field: string]: unknown;
+}
+
+export interface PersistedSaveStore {
+  namespace: string;
+  records: Map<string | number, PersistedSaveRecord>;
+}
+
 export interface Engine {
   readonly game: GameFiles;
   readonly identity: string;
+  readonly saves?: PersistedSaveStore;
+  readonly nativeStorage?: {
+    readonly store: PersistedSaveStore;
+    readonly platformStore: PersistedSaveStore;
+  };
   initialize(options: { signal: AbortSignal }): Promise<void>;
   beginFrameWait(): object | null;
   frameWaitTime(wait: object): number | null;
@@ -57,6 +75,7 @@ export interface Modules extends FilesModule {
     video: HTMLVideoElement;
     audioContext: AudioContext;
     frameSource: { now(): number };
+    storageNamespace: string;
     onClosed(): void;
   }) => Engine;
   serializeCheckpoint(state: unknown, limit: number): Promise<Uint8Array>;

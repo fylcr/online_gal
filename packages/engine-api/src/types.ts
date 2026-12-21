@@ -105,6 +105,8 @@ export interface GameSource {
     offset: number,
     length: number,
   ): Promise<Uint8Array>;
+  /** True when a range read for this path is served without materialising the whole file. */
+  supportsBoundedRangeRead?(path: string): boolean | Promise<boolean>;
   /** Returns the size in bytes, or -1 when unknown without reading. */
   size(path: string): Promise<number>;
   /** Returns true when the path exists and is a regular file. */
@@ -193,6 +195,8 @@ export interface DiagnosticInput {
 /** Options the host passes when constructing a runtime. */
 export interface RuntimeOptions {
   readonly runtimeId: RuntimeId;
+  /** Stable host record ID used to namespace engine-owned persistent saves. */
+  readonly gameId?: string;
   /** Surface size requested by the game, before any user scaling. */
   readonly surface: { width: number; height: number };
   /** Per-game overrides coming from the library entry. */

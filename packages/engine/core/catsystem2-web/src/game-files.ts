@@ -51,6 +51,7 @@ export async function openGame(
 ): Promise<GameFiles> {
   const files = new Map<string, InstanceType<typeof RangeFile>>();
   const headers = new Map<string, Uint8Array>();
+  const boundedPaths = new Set<string>();
   const headersToRead: Array<[string, number]> = [];
   const directories = [""];
   // A sequential source cannot slice. Keep only the last backing, not one
@@ -81,31 +82,35 @@ export async function openGame(
       // installer just to discover its size on a sequential source.
       if (/\.fwp$/i.test(name)) continue;
       const size = await source.size(path);
+      const bounded =
+        size !== -1 &&
+        (await source.supportsBoundedRangeRead?.(path)) === true;
       const backing = size === -1 ? await whole(path) : undefined;
       const length = backing?.length ?? size;
       if (backing)
         captureHeader(headers, path, 0, backing.subarray(0, HEADER_LIMIT));
-      else if (
-        source.capabilities.randomAccess &&
-        source.readRange &&
-        length > 0
-      )
+      else if (bounded && source.readRange && length > 0) {
+        boundedPaths.add(path);
         headersToRead.push([path, Math.min(HEADER_LIMIT, length)]);
+      }
       files.set(
         path,
         new RangeFile(length, async (offset, count, request) => {
           signal.throwIfAborted();
           const prefix = headers.get(path);
           const cached = prefix && offset + count <= prefix.length;
-          const bytes = cached
-            ? prefix.subarray(offset, offset + count)
-            : source.capabilities.randomAccess && source.readRange
-              ? await source.readRange(path, offset, count)
-              : (await whole(path)).subarray(offset, offset + count);
+          let bytes: Uint8Array;
+          if (cached) {
+            bytes = prefix.subarray(offset, offset + count);
+          } else if (boundedPaths.has(path) && source.readRange) {
+            bytes = await source.readRange(path, offset, count);
+          } else {
+            const contents = await whole(path);
+            captureHeader(headers, path, 0, contents.subarray(0, HEADER_LIMIT));
+            bytes = contents.subarray(offset, offset + count);
+          }
           signal.throwIfAborted();
           request?.throwIfAborted();
-          if (offset < HEADER_LIMIT)
-            captureHeader(headers, path, offset, bytes);
           // RangeFile validates length. VFS ranges may alias immutable game data;
           // decoders are allowed to modify or transfer the returned ArrayBuffer.
           return new Uint8Array(bytes);

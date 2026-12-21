@@ -44,28 +44,34 @@ The provider MUST map game files read-only, serialize asynchronous startup, fram
 - **WHEN** the user closes the host session while an upstream open or frame operation is pending
 - **THEN** the upstream runtime is disposed and a late completion cannot update the closed session
 
-### Requirement: CatSystem2 derives mount identity without payload scans
+### Requirement: CatSystem2 derives bounded mount identity
 
-The adapter MUST set the upstream core's game identity to SHA-256 over sorted relative paths, exact file sizes, and up to the first 256 bytes per file. For random-access sources it MUST read these bounded headers during mount and MUST NOT read payloads for identity. For sequential sources it MUST reuse bytes loaded by ordinary game-file reads and MUST NOT load whole files solely for identity. This identity scopes checkpoints and is not a whole-content integrity proof.
+The adapter MUST set the upstream game identity to SHA-256 over sorted relative paths, exact file sizes, and up to the first 256 bytes when each file has a confirmed bounded-read path. It MUST reuse bytes from ordinary reads for other files and MUST NOT read whole files solely for identity. This identity is not a whole-content integrity proof.
 
-#### Scenario: Mount identity reads only bounded file headers
+#### Scenario: Mount identity reads only safe file headers
 
 - **WHEN** CatSystem2 resolves its installed files and opens the game
 - **THEN** the identity includes every relative path and file size
-- **AND** on a random-access source it includes up to the first 256 bytes of every non-installer file
-- **AND** no payload bytes are read solely for hashing
-- **AND** on a sequential source it reuses ordinary file reads without opening whole files solely for hashing
+- **AND** for each file whose source confirms bounded reads, it includes up to the first 256 bytes
+- **AND** it does not pre-read files whose range path would materialize the whole entry
+- **AND** ordinary whole-file reads contribute their first 256 bytes when already loaded
+- **AND** no whole-file payload is read solely for hashing
+
+### Requirement: CatSystem2 migrates verified legacy saves
+
+The provider MUST accept a version 1 checkpoint only after confirming its pinned upstream full-content identity against the selected game. It MUST then migrate engine-owned records to the stable host game-record namespace without replacing newer target records.
 
 #### Scenario: Existing full-content save is restored explicitly
 
 - **WHEN** the user restores a version 1 adapter checkpoint created with the previous upstream full-content hash
 - **THEN** the adapter computes that legacy hash only as part of the explicit restore and caches it for the mounted session
 - **AND** restoration succeeds only when the legacy hash matches the currently selected game
+- **AND** the adapter migrates matching native save records, platform preferences, and settings from the legacy namespace to the stable host game-record namespace without overwriting newer target records
 - **AND** newly written checkpoints use adapter format version 2 and the mount identity
 
 ### Requirement: CatSystem2 uses host saves
 
-The provider MUST write opaque upstream checkpoints using the host's game-scoped save contract. Game files MUST remain local and upstream persistence MUST NOT silently create a separate host-invisible save store.
+The provider MUST write opaque upstream checkpoints using the host's game-scoped save contract. The upstream IndexedDB namespace MUST use a stable host game-record ID, independent of the mount digest. Game files MUST remain local and upstream persistence MUST NOT silently create a separate host-invisible save store.
 
 #### Scenario: Host saves an upstream checkpoint
 

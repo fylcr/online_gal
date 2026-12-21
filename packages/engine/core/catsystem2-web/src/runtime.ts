@@ -7,6 +7,7 @@ import {
 } from "@online-gal/engine-api";
 import { openGame } from "./game-files.js";
 import { readCheckpoint, saveCheckpoint } from "./saves.js";
+import { migrateLegacyStorageNamespace } from "./storage.js";
 import { loadModules, type Engine, type Modules } from "./upstream.js";
 
 export class CatSystem2Runtime implements RuntimeInstance {
@@ -28,10 +29,15 @@ export class CatSystem2Runtime implements RuntimeInstance {
   constructor(
     private readonly host: RuntimeHost,
     private readonly base: string,
+    private readonly gameId: string = host.source.name,
     private readonly moduleLoader: (
       base: string,
     ) => Promise<Modules> = loadModules,
   ) {}
+
+  private get storageNamespace(): string {
+    return `online-gal:catsystem2:${this.gameId}`;
+  }
 
   // Calls from the synchronous host must never enter a half-updated World.
   // In particular, step + render form one dispatch, even if pause arrives midway.
@@ -97,6 +103,7 @@ export class CatSystem2Runtime implements RuntimeInstance {
           video,
           audioContext: audio,
           frameSource: { now: () => this.host.now() },
+          storageNamespace: this.storageNamespace,
           onClosed: () => {
             if (signal.aborted) return;
             void this.dispose();
@@ -257,14 +264,21 @@ export class CatSystem2Runtime implements RuntimeInstance {
         ).fingerprint();
         if (old.sourceIdentity !== this.legacyIdentity)
           throw new Error("旧版 CatSystem2 存档与当前游戏不匹配。");
+        await migrateLegacyStorageNamespace(
+          engine,
+          old.sourceIdentity,
+          this.storageNamespace,
+        );
         checkpoint = { ...old, sourceIdentity: engine.identity };
       }
       this.controller.signal.throwIfAborted();
       await engine.restore(checkpoint, { preserveInput: false });
+      this.controller.signal.throwIfAborted();
       // Old wait tokens belong to the previous World, not to its replacement.
       engine.suspendFramePacing();
       this.elapsed = 0;
       await engine.render();
+      this.controller.signal.throwIfAborted();
       this.wait = this.paused ? null : engine.beginFrameWait();
     });
   }

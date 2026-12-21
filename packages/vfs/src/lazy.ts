@@ -23,6 +23,8 @@ import type { ArchiveReader } from './archives/reader.js';
  * with the bookkeeping needed to prove the reads are actually lazy.
  */
 export interface LazyFile {
+  /** True only when `read(offset, length)` avoids decoding the whole file. */
+  readonly rangeReadsAreBounded?: boolean;
   /** Size in bytes. */
   size(): Promise<number>;
   /**
@@ -66,6 +68,8 @@ export interface LazyFileStats {
 
 /** A `LazyFile` over a range-capable byte source: a Blob, an HTTP resource. */
 export class RangedLazyFile implements LazyFile {
+  readonly rangeReadsAreBounded = true;
+
   constructor(
     private readonly source: ByteSource,
     private readonly knownSize?: number,
@@ -91,6 +95,8 @@ export class RangedLazyFile implements LazyFile {
 
 /** A `LazyFile` over an in-memory buffer; reads slice it without copying. */
 export class BufferLazyFile implements LazyFile {
+  readonly rangeReadsAreBounded = true;
+
   constructor(
     private readonly bytes: Uint8Array,
     private readonly modifiedAt?: number,
@@ -124,6 +130,7 @@ export class BufferLazyFile implements LazyFile {
  * property `Blob.slice` gives loose files.
  */
 export class ArchiveEntryLazyFile implements LazyFile {
+  readonly rangeReadsAreBounded = false;
   private decoded: Uint8Array | null = null;
 
   constructor(
@@ -379,6 +386,11 @@ export class LazyFileSystem implements GameSource {
     const entry = this.resolve(path);
     if (!entry) throw new Error(`no such file: "${path}"`);
     return this.readAt(entry.fileId, offset, length);
+  }
+
+  supportsBoundedRangeRead(path: string): boolean {
+    const entry = this.resolve(path);
+    return entry !== undefined && this.filesById.get(entry.fileId)?.rangeReadsAreBounded === true;
   }
 
   async size(path: string): Promise<number> {

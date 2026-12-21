@@ -157,6 +157,10 @@ export class FileSystemDirectorySource implements GameSource {
     return new Uint8Array(await blob.arrayBuffer());
   }
 
+  async supportsBoundedRangeRead(path: string): Promise<boolean> {
+    return (await this.resolveFile(path)) !== null;
+  }
+
   async size(path: string): Promise<number> {
     const handle = await this.resolveFile(path);
     if (!handle) return -1;
@@ -293,6 +297,10 @@ export class FileListSource implements GameSource {
     const blob = this.files.get(normalisePath(path));
     if (!blob) throw new Error(`no such file: "${path}"`);
     return new Uint8Array(await blob.slice(offset, offset + length).arrayBuffer());
+  }
+
+  supportsBoundedRangeRead(path: string): boolean {
+    return this.files.has(normalisePath(path));
   }
 
   async size(path: string): Promise<number> {

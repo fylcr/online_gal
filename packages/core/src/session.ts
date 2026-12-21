@@ -114,6 +114,7 @@ export class Session {
 
     this.runtime = options.registry.create(options.runtimeId, host, {
       runtimeId: options.runtimeId,
+      gameId: options.record.id,
       surface: options.record.config.surface ?? options.settings.surface,
       gameConfig: options.record.config as unknown as Record<string, unknown>,
       mode: 'new',

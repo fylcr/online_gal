@@ -107,12 +107,16 @@ export const catsystem2Provider: RuntimeProvider = {
     return engineBase ? "runnable" : "unavailable";
   },
   probe,
-  create(host) {
+  create(host, options) {
     if (!engineBase)
       throw new RuntimeError(
         "当前构建未安装 CatSystem2 Web 核心。",
         "catsystem2",
       );
-    return new CatSystem2Runtime(host, engineBase);
+    return new CatSystem2Runtime(
+      host,
+      engineBase,
+      options.gameId ?? host.source.name,
+    );
   },
 };

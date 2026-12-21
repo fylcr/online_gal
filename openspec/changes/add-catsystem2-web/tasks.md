@@ -6,20 +6,20 @@
    - [x] Document CatSystem2 provenance in `THIRD_PARTY_NOTICES.md`.
 2. Host adapter
    - [x] Add `catsystem2` provider/runtime using the existing `GameSource`, session, input and host save interfaces.
-   - [x] Derive the mount SHA-256 from sorted paths, sizes, and up to 256 header bytes per file. Use bounded reads for random-access sources; reuse ordinary reads for sequential sources and never read a whole file solely for identity.
-   - [x] Write version 2 checkpoints with mount identity and lazily verify/rebind legacy version 1 checkpoints only during explicit restore.
+   - [x] Derive the mount SHA-256 from sorted paths, sizes, and up to 256 header bytes where each source path confirms bounded reads. Do not infer safe range access from global random access; for other paths, reuse ordinary loaded bytes and never read a whole file solely for identity.
+   - [x] Write version 2 checkpoints with mount identity and lazily verify legacy version 1 checkpoints only during explicit restore. Keep upstream IndexedDB saves and settings under the stable host game-record ID; after verifying a legacy full-content fingerprint, migrate old save/native/platform records and settings without overwriting newer target records.
 3. Alpha-only release wiring
    - [x] Add CatSystem2 to the Alpha engine/asset inventory and keep the Beta engine allowlist unchanged.
    - [x] Ensure `build:alpha` installs the pinned core before staging and deduplicate the compile-time provider allowlist.
    - [x] Build and verify the initial official manager prerelease `manager-v0.0.2-alpha-r1` from the exact tagged commit; update the initial channel lock from verified release metadata.
    - [x] Push the initial candidate and verify the production Pages build/deployment, channel label `v0.0.2alpha`, and deployed CatSystem2 file hashes.
-   - [ ] Build and verify `manager-v0.0.2-alpha-r2` with the bounded file-header identity, update `alpha-channel.lock.json` from verified workflow metadata, and confirm the production Pages deployment uses the updated artifact.
+   - [ ] Build and verify `manager-v0.0.2-alpha-r3` with per-path bounded header reads, stable game-scoped native storage, verified legacy migration, and cancellation checks after restore/render. Update `alpha-channel.lock.json` only from verified workflow metadata, then confirm the production Pages deployment uses the updated artifact.
 4. Verification and acceptance
-   - [x] Run typecheck, relevant adapter/provider/save/static-asset tests, and the official manager/site build checks.
+   - [x] Run typecheck and the focused CatSystem2 adapter suite (9 tests), including a fixed mount digest with an unopened loose-file header, the pinned upstream v1 fingerprint fixture, sequential-read capture, archive fallback, legacy native-save migration, frame cancellation, and dispose-during-restore. `npm run check` passes after the implementation changes.
    - [x] Exercise synthetic browser lifecycle, checkpoint roundtrip, cancellation and teardown. Keep user-requested local read-only smoke checks separate from personal acceptance; never copy game contents into a release or send them over the network.
    - [ ] User performs the real-game launch in `.test` via the deployed Alpha library: discard one warm-up, then complete two consistent launches to a recognizable screen. Record only the result, not game contents; leave this open until the user supplies evidence.
 
-Preflight: strict OpenSpec validation, adapter TypeScript build, five CatSystem2 adapter tests, full `npm run build:alpha`, `git diff --check`, and layout check passed.
+Preflight: OpenSpec strict validation, `npm run check`, all 9 CatSystem2 adapter tests, and `npm run build:alpha` passed locally. Manager `r3` workflow, verified channel-lock update, and production deployment checks are pending.
 
 Header/open read probe: through the upstream v0.11.0 `GameFiles.open()` against the existing user-owned `.test/test-game/.testgame/`, the adapter mounted 124 files totaling 6,885,889,557 bytes. It read 31,744 bytes total for per-file headers (up to 256 bytes each); upstream game-file resolution then read 9,365,710 additional bytes (8.93 MiB). Detected title: `グリザイアの果実`. This verified actual source read behavior and CatSystem2 file parsing; it did not instantiate the browser runtime or claim visual game acceptance. No game files were copied or changed.
 

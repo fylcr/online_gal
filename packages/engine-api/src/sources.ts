@@ -89,6 +89,10 @@ export class MemoryGameSource implements GameSource {
     return data.subarray(offset, offset + length);
   }
 
+  supportsBoundedRangeRead(path: string): boolean {
+    return this.files.has(normalise(path));
+  }
+
   async size(path: string): Promise<number> {
     const data = this.files.get(normalise(path));
     return data ? data.byteLength : -1;
@@ -150,6 +154,7 @@ export class OverlayGameSource implements GameSource {
   readonly name: string;
   readonly capabilities: GameSource['capabilities'];
   private readonly writePrefix: string;
+  private storedPaths?: Promise<ReadonlySet<string>>;
 
   constructor(
     private readonly base: GameSource,
@@ -203,6 +208,18 @@ export class OverlayGameSource implements GameSource {
     return whole.subarray(offset, offset + length);
   }
 
+  private async storedPathsSet(): Promise<ReadonlySet<string>> {
+    this.storedPaths ??= this.store
+      .list(this.writePrefix)
+      .then((paths) => new Set(paths));
+    return this.storedPaths;
+  }
+
+  async supportsBoundedRangeRead(path: string): Promise<boolean> {
+    if (!(await this.base.supportsBoundedRangeRead?.(path))) return false;
+    return !(await this.storedPathsSet()).has(this.storePath(path));
+  }
+
   async size(path: string): Promise<number> {
     const stored = await this.store.read(this.storePath(path));
     if (stored) return stored.byteLength;
@@ -227,5 +244,6 @@ export class OverlayGameSource implements GameSource {
   /** Writes into the overlay layer only. */
   async writeGameFile(path: string, data: Uint8Array): Promise<void> {
     await this.store.write(this.storePath(path), data);
+    this.storedPaths = undefined;
   }
 }

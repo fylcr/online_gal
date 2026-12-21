@@ -7,6 +7,10 @@ import {
   readCheckpoint,
 } from "../packages/engine/core/catsystem2-web/dist/saves.js";
 import { CatSystem2Runtime } from "../packages/engine/core/catsystem2-web/dist/runtime.js";
+import {
+  GameFiles as PinnedGameFiles,
+  RangeFile as PinnedRangeFile,
+} from "../ports/catsystem2/out/v0.11.0/src/files.mjs";
 
 const bytes = new Map([
   ["config.int", new Uint8Array([1, 2, 3, 4])],
@@ -20,6 +24,7 @@ function sourceFixture() {
     reads,
     source: {
       capabilities: { randomAccess: true },
+      supportsBoundedRangeRead: () => true,
       async list(path) {
         if (path === "") return ["config.int", "kcs/", "setup.fwp"];
         if (path === "kcs") return ["main.kcs"];
@@ -59,6 +64,43 @@ class FakeGameFiles {
 
 const fileModule = { RangeFile: FakeRangeFile, GameFiles: FakeGameFiles };
 
+function inMemoryIndexedDb(initialRecords) {
+  const records = new Map(initialRecords.map((record) => [record.key, record]));
+  const database = {
+    objectStoreNames: { contains: () => true },
+    transaction() {
+      const transaction = {};
+      transaction.objectStore = () => ({
+        getAll() {
+          const request = {};
+          queueMicrotask(() => {
+            request.result = [...records.values()];
+            request.onsuccess?.();
+            queueMicrotask(() => transaction.oncomplete?.());
+          });
+          return request;
+        },
+        put(record) {
+          records.set(record.key, record);
+        },
+      });
+      return transaction;
+    },
+    close() {},
+  };
+  return {
+    records,
+    open() {
+      const request = {};
+      queueMicrotask(() => {
+        request.result = database;
+        request.onsuccess?.();
+      });
+      return request;
+    },
+  };
+}
+
 test("CatSystem2 maps local files by range and omits installers", async () => {
   const { source, reads } = sourceFixture();
   const controller = new AbortController();
@@ -90,6 +132,7 @@ test("CatSystem2 hashes sorted metadata and every file header only", async () =>
     const reads = [];
     const source = {
       capabilities: { randomAccess: true },
+      supportsBoundedRangeRead: () => true,
       async list(dir) {
         assert.equal(dir, "");
         return reverse ? directories.reverse() : directories;
@@ -152,12 +195,124 @@ test("CatSystem2 hashes sorted metadata and every file header only", async () =>
   assert.notEqual(await mount({ size: 8e9 + 1 }), id);
 });
 
-test("CatSystem2 does not read sequential files just for the mount identity", async () => {
-  const { source } = sourceFixture();
-  source.capabilities.randomAccess = false;
-  source.readFile = source.readRange = () =>
-    assert.fail("unexpected identity read");
+test("CatSystem2 mount identity has a fixed digest including unopened loose headers", async () => {
+  const files = new Map([
+    ["config.int", new Uint8Array(512)],
+    ["kcs/main.kcs", new Uint8Array(1024)],
+    ["loose.bin", new Uint8Array(300)],
+  ]);
+  files.get("config.int")[0] = 1;
+  files.get("config.int")[3] = 4;
+  files.get("kcs/main.kcs")[0] = 5;
+  files.get("kcs/main.kcs")[255] = 6;
+  files.get("loose.bin")[1] = 7;
+  files.get("loose.bin")[200] = 8;
+  const reads = [];
+  const source = {
+    capabilities: { randomAccess: true },
+    supportsBoundedRangeRead: () => true,
+    async list(dir) {
+      return dir === "" ? ["loose.bin", "kcs/", "config.int"] : ["main.kcs"];
+    },
+    async size(path) {
+      return files.get(path)?.byteLength ?? -1;
+    },
+    async readFile() {
+      assert.fail("unexpected whole-file read");
+    },
+    async readRange(path, offset, count) {
+      reads.push([path, offset, count]);
+      return files.get(path).subarray(offset, offset + count);
+    },
+  };
   const game = await openGame(source, fileModule, new AbortController().signal);
+  assert.equal(
+    game.identity,
+    "5e14100cc8ab1403bb864ef0779befe5371da1c98f6cb1624e295bbaf3aed6e1",
+  );
+  assert.deepEqual(
+    reads.sort((left, right) => left[0].localeCompare(right[0])),
+    [
+      ["config.int", 0, 256],
+      ["kcs/main.kcs", 0, 256],
+      ["loose.bin", 0, 256],
+    ],
+  );
+});
+
+test("CatSystem2 sequential identity captures the full header from a normal read", async () => {
+  async function mount(changed) {
+    const data = new Uint8Array(512);
+    data[100] = changed;
+    let fileReads = 0;
+    const source = {
+      capabilities: { randomAccess: false },
+      supportsBoundedRangeRead: () => false,
+      async list() {
+        return ["config.int"];
+      },
+      async size() {
+        return data.byteLength;
+      },
+      async readFile() {
+        fileReads++;
+        return data;
+      },
+    };
+    class SequentialMount extends FakeGameFiles {
+      async open() {
+        await this.files.get("config.int").read(8, 8);
+      }
+    }
+    const game = await openGame(
+      source,
+      { ...fileModule, GameFiles: SequentialMount },
+      new AbortController().signal,
+    );
+    return { identity: game.identity, fileReads };
+  }
+
+  const first = await mount(1);
+  const second = await mount(2);
+  assert.equal(first.fileReads, 1);
+  assert.equal(second.fileReads, 1);
+  assert.notEqual(first.identity, second.identity);
+});
+
+test("CatSystem2 does not pre-read archive files whose range path loads the whole entry", async () => {
+  const data = new Uint8Array(1024 * 1024);
+  let wholeReads = 0;
+  let rangeReads = 0;
+  const source = {
+    capabilities: { randomAccess: true },
+    supportsBoundedRangeRead: () => false,
+    async list() {
+      return ["config.int"];
+    },
+    async size() {
+      return data.byteLength;
+    },
+    async readFile() {
+      wholeReads++;
+      return data;
+    },
+    async readRange(_path, offset, count) {
+      rangeReads++;
+      return data.subarray(offset, offset + count);
+    },
+  };
+  class ArchiveMount extends FakeGameFiles {
+    async open() {
+      await this.files.get("config.int").read(0, 8);
+    }
+  }
+  const game = await openGame(
+    source,
+    { ...fileModule, GameFiles: ArchiveMount },
+    new AbortController().signal,
+  );
+  assert.equal(wholeReads, 1);
+  assert.equal(rangeReads, 0);
   assert.match(game.identity, /^[0-9a-f]{64}$/);
 });
 
@@ -194,9 +349,32 @@ test("CatSystem2 checkpoints stay opaque and validate the host save envelope", a
   );
 });
 
+test("legacy v1 fixture matches the pinned CatSystem2 fingerprint implementation", async () => {
+  const data = new Map([
+    ["config.int", new Uint8Array([1, 2, 3, 4])],
+    ["kcs/main.kcs", new Uint8Array([5, 6, 7])],
+  ]);
+  const files = new Map(
+    [...data].map(([path, bytes]) => [
+      path,
+      new PinnedRangeFile(
+        bytes.byteLength,
+        async (offset, count) => bytes.subarray(offset, offset + count),
+      ),
+    ]),
+  );
+  const game = new PinnedGameFiles(files);
+  assert.equal(
+    await game.fingerprint(),
+    "4b7b006dd40f36b9e6d6ff9816dc4d6139be18d0d25c8afc036754bb640b9023",
+  );
+});
+
 test("CatSystem2 serializes async frames and disposes work after host close", async (t) => {
   const oldAudio = Object.getOwnPropertyDescriptor(globalThis, "AudioContext");
   const oldDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const oldIndexedDB = Object.getOwnPropertyDescriptor(globalThis, "indexedDB");
+  const oldLocalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   let audio;
   class FakeAudioContext {
     state = "running";
@@ -257,6 +435,12 @@ test("CatSystem2 serializes async frames and disposes work after host close", as
     else delete globalThis.AudioContext;
     if (oldDocument) Object.defineProperty(globalThis, "document", oldDocument);
     else delete globalThis.document;
+    if (oldIndexedDB)
+      Object.defineProperty(globalThis, "indexedDB", oldIndexedDB);
+    else delete globalThis.indexedDB;
+    if (oldLocalStorage)
+      Object.defineProperty(globalThis, "localStorage", oldLocalStorage);
+    else delete globalThis.localStorage;
   });
 
   let releaseStep;
@@ -271,9 +455,26 @@ test("CatSystem2 serializes async frames and disposes work after host close", as
   let disposeCount = 0;
   let restoreCount = 0;
   let legacyScans = 0;
-  const legacyId = "f".repeat(64);
+  const legacyId =
+    "4b7b006dd40f36b9e6d6ff9816dc4d6139be18d0d25c8afc036754bb640b9023";
   const legacy = { format: "catsystem2-web", sourceIdentity: legacyId };
+  const storageNamespace = "online-gal:catsystem2:game-1";
+  const currentSave = {
+    key: `${storageNamespace}:2`,
+    namespace: storageNamespace,
+    slot: 2,
+    date: 99,
+    data: "current save",
+  };
   const engine = {
+    saves: { namespace: storageNamespace, records: new Map([[2, currentSave]]) },
+    nativeStorage: {
+      store: { namespace: `${storageNamespace}:native-files`, records: new Map() },
+      platformStore: {
+        namespace: `${storageNamespace}:native-platform`,
+        records: new Map(),
+      },
+    },
     onError: () => {},
     checkpointLimit: 64,
     inputBindings: { keyboard() {}, wheel() {}, releaseAll() {} },
@@ -316,12 +517,13 @@ test("CatSystem2 serializes async frames and disposes work after host close", as
       async fingerprint() {
         assert.equal(this.input, engine.game.input);
         legacyScans++;
-        return legacyId;
+        return new PinnedGameFiles(this.input).fingerprint();
       }
     },
     CatSystem2: class {
-      constructor({ game }) {
+      constructor({ game, storageNamespace: actualStorageNamespace }) {
         assert.equal(game.title, "Synthetic CatSystem2");
+        assert.equal(actualStorageNamespace, storageNamespace);
         engine.game = game;
         engine.identity = game.identity;
         return engine;
@@ -351,6 +553,7 @@ test("CatSystem2 serializes async frames and disposes work after host close", as
   const runtime = new CatSystem2Runtime(
     host,
     "/engines/catsystem2/v0.11.0/",
+    "game-1",
     async () => modules,
   );
   await runtime.load();
@@ -362,8 +565,65 @@ test("CatSystem2 serializes async frames and disposes work after host close", as
   assert.equal(renderCount, 2);
   assert.equal(legacyScans, 0);
   const old = { version: 1, data: { ...state.data, checkpoint: btoa("old") } };
+  const legacyRecords = [
+    {
+      key: `${legacyId}:1`,
+      namespace: legacyId,
+      slot: 1,
+      date: 1,
+      data: "legacy upstream save",
+    },
+    currentSave,
+    {
+      key: `${legacyId}:native-files:save1.dat`,
+      namespace: `${legacyId}:native-files`,
+      slot: "save1.dat",
+      date: 1,
+      data: "legacy native file",
+    },
+    {
+      key: `${legacyId}:native-platform:cp932`,
+      namespace: `${legacyId}:native-platform`,
+      slot: "cp932",
+      date: 1,
+      data: "legacy platform file",
+    },
+  ];
+  const fakeDatabase = inMemoryIndexedDb(legacyRecords);
+  const settings = new Map([
+    [`catsystem2:${legacyId}:settings`, '{"volume":0.6}'],
+  ]);
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key) => settings.get(key) ?? null,
+      setItem: (key, value) => settings.set(key, String(value)),
+    },
+  });
+  Object.defineProperty(globalThis, "indexedDB", {
+    configurable: true,
+    value: fakeDatabase,
+  });
   await runtime.restore(old);
   assert.equal(restoreCount, 2);
+  assert.equal(engine.saves.records.get(1).data, "legacy upstream save");
+  assert.equal(engine.saves.records.get(2).data, "current save");
+  assert.equal(
+    engine.nativeStorage.store.records.get("save1.dat").data,
+    "legacy native file",
+  );
+  assert.equal(
+    engine.nativeStorage.platformStore.records.get("cp932").data,
+    "legacy platform file",
+  );
+  assert.equal(
+    fakeDatabase.records.has(`${storageNamespace}:native-files:save1.dat`),
+    true,
+  );
+  assert.equal(
+    settings.get(`catsystem2:${storageNamespace}:settings`),
+    '{"volume":0.6}',
+  );
   assert.equal(
     legacy.sourceIdentity,
     legacyId,
@@ -389,4 +649,136 @@ test("CatSystem2 serializes async frames and disposes work after host close", as
   assert.equal(disposeCount, 1);
   assert.equal(audio.state, "closed");
   assert.equal(layer.removed, true);
+});
+
+test("CatSystem2 does not render after disposal interrupts restore", async (t) => {
+  const oldAudio = Object.getOwnPropertyDescriptor(globalThis, "AudioContext");
+  const oldDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
+  let audio;
+  class FakeAudioContext {
+    state = "running";
+    async resume() {}
+    async close() {
+      this.state = "closed";
+    }
+    constructor() {
+      audio = this;
+    }
+  }
+  const layer = {
+    style: {},
+    append() {},
+    querySelectorAll() {
+      return [];
+    },
+    remove() {},
+  };
+  const video = {
+    tagName: "video",
+    hidden: true,
+    playsInline: true,
+    style: {},
+    pause() {},
+    async play() {},
+  };
+  Object.defineProperty(globalThis, "AudioContext", {
+    configurable: true,
+    value: FakeAudioContext,
+  });
+  Object.defineProperty(globalThis, "document", {
+    configurable: true,
+    value: { createElement: (tag) => (tag === "div" ? layer : video) },
+  });
+  t.after(() => {
+    if (oldAudio) Object.defineProperty(globalThis, "AudioContext", oldAudio);
+    else delete globalThis.AudioContext;
+    if (oldDocument) Object.defineProperty(globalThis, "document", oldDocument);
+    else delete globalThis.document;
+  });
+
+  let releaseRestore;
+  let markRestoreStarted;
+  const restoreGate = new Promise((resolve) => {
+    releaseRestore = resolve;
+  });
+  const restoreStarted = new Promise((resolve) => {
+    markRestoreStarted = resolve;
+  });
+  let renderCount = 0;
+  let beginWaitCount = 0;
+  let disposeCount = 0;
+  const engine = {
+    onError() {},
+    checkpointLimit: 64,
+    inputBindings: { keyboard() {}, wheel() {}, releaseAll() {} },
+    async initialize() {},
+    beginFrameWait() {
+      beginWaitCount++;
+      return {};
+    },
+    frameWaitTime: () => null,
+    suspendFramePacing() {},
+    async step() {},
+    async render() {
+      renderCount++;
+    },
+    hover() {},
+    pointerButton() {},
+    async snapshot() {
+      return { saved: true };
+    },
+    async restore() {
+      markRestoreStarted();
+      await restoreGate;
+    },
+    cancelHostModal() {},
+    async dispose() {
+      disposeCount++;
+    },
+  };
+  const modules = {
+    ...fileModule,
+    CatSystem2: class {
+      constructor({ game }) {
+        engine.game = game;
+        engine.identity = game.identity;
+        return engine;
+      }
+    },
+    async serializeCheckpoint() {
+      return new Uint8Array([1]);
+    },
+    async deserializeCheckpoint() {
+      return { sourceIdentity: engine.identity };
+    },
+  };
+  const host = {
+    source: sourceFixture().source,
+    canvas: { after() {} },
+    now: () => 0,
+    notify() {},
+    log() {},
+  };
+  const runtime = new CatSystem2Runtime(
+    host,
+    "/engines/catsystem2/v0.11.0/",
+    "game-restore",
+    async () => modules,
+  );
+  await runtime.load();
+  const state = await runtime.save();
+  const pendingRestore = runtime.restore(state);
+  const restoreResult = assert.rejects(
+    pendingRestore,
+    (error) => error?.name === "AbortError",
+  );
+  await restoreStarted;
+  const disposing = runtime.dispose();
+  releaseRestore();
+  await restoreResult;
+  await disposing;
+  assert.equal(renderCount, 1);
+  assert.equal(beginWaitCount, 1);
+  assert.equal(disposeCount, 1);
+  assert.equal(audio.state, "closed");
 });
