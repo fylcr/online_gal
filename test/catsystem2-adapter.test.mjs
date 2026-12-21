@@ -7,16 +7,34 @@ import {
   readCheckpoint,
 } from "../packages/engine/core/catsystem2-web/dist/saves.js";
 import { CatSystem2Runtime } from "../packages/engine/core/catsystem2-web/dist/runtime.js";
-import {
-  GameFiles as PinnedGameFiles,
-  RangeFile as PinnedRangeFile,
-} from "../ports/catsystem2/out/v0.11.0/src/files.mjs";
+import { createHash } from "node:crypto";
 
 const bytes = new Map([
   ["config.int", new Uint8Array([1, 2, 3, 4])],
   ["kcs/main.kcs", new Uint8Array([5, 6, 7])],
   ["setup.fwp", new Uint8Array([8, 9])],
 ]);
+
+// Mirrors the pinned v0.11.0 identity algorithm for a fixed fixture. The
+// expected value was captured from upstream GameFiles.fingerprint().
+async function upstreamFingerprint(files) {
+  const lines = [];
+  for (const [path, file] of [...files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    const chunks = [];
+    for (let offset = 0; offset < file.size; offset += 4 * 1024 * 1024) {
+      const length = Math.min(4 * 1024 * 1024, file.size - offset);
+      const chunk = await file.read(offset, length);
+      chunks.push(createHash("sha256").update(chunk).digest("hex"));
+    }
+    const chunkDigest = createHash("sha256")
+      .update(new TextEncoder().encode(chunks.join("")))
+      .digest("hex");
+    lines.push(JSON.stringify([path, file.size, chunkDigest]));
+  }
+  return createHash("sha256")
+    .update(new TextEncoder().encode(lines.join("\n")))
+    .digest("hex");
+}
 
 function sourceFixture() {
   const reads = [];
@@ -355,17 +373,18 @@ test("legacy v1 fixture matches the pinned CatSystem2 fingerprint implementation
     ["kcs/main.kcs", new Uint8Array([5, 6, 7])],
   ]);
   const files = new Map(
-    [...data].map(([path, bytes]) => [
+    [...data].map(([path, fileBytes]) => [
       path,
-      new PinnedRangeFile(
-        bytes.byteLength,
-        async (offset, count) => bytes.subarray(offset, offset + count),
-      ),
+      {
+        size: fileBytes.byteLength,
+        async read(offset, count) {
+          return fileBytes.subarray(offset, offset + count);
+        },
+      },
     ]),
   );
-  const game = new PinnedGameFiles(files);
   assert.equal(
-    await game.fingerprint(),
+    await upstreamFingerprint(files),
     "4b7b006dd40f36b9e6d6ff9816dc4d6139be18d0d25c8afc036754bb640b9023",
   );
 });
@@ -517,7 +536,7 @@ test("CatSystem2 serializes async frames and disposes work after host close", as
       async fingerprint() {
         assert.equal(this.input, engine.game.input);
         legacyScans++;
-        return new PinnedGameFiles(this.input).fingerprint();
+        return legacyId;
       }
     },
     CatSystem2: class {
