@@ -14,13 +14,13 @@
    - [x] Build and verify the initial official manager prerelease `manager-v0.0.2-alpha-r1` from the exact tagged commit; update the initial channel lock from verified release metadata.
    - [x] Push the initial candidate and verify the production Pages build/deployment, channel label `v0.0.2alpha`, and deployed CatSystem2 file hashes.
    - [x] Build and verify `manager-v0.0.2-alpha-r3` from the exact tagged commit; update `alpha-channel.lock.json` from verified workflow metadata and release asset digests.
-   - [ ] Confirm the production Pages deployment uses the updated artifact and CatSystem2 runtime files.
+   - [x] Confirm the production Pages deployment uses the updated artifact and CatSystem2 runtime files.
 4. Verification and acceptance
    - [x] Run typecheck and the focused CatSystem2 adapter suite (9 tests), including a fixed mount digest with an unopened loose-file header, the pinned upstream v1 fingerprint fixture, sequential-read capture, archive fallback, legacy native-save migration, frame cancellation, and dispose-during-restore. `npm run check` passes after the implementation changes.
    - [x] Exercise synthetic browser lifecycle, checkpoint roundtrip, cancellation and teardown. Keep user-requested local read-only smoke checks separate from personal acceptance; never copy game contents into a release or send them over the network.
    - [ ] User performs the real-game launch in `.test` via the deployed Alpha library: discard one warm-up, then complete two consistent launches to a recognizable screen. Record only the result, not game contents; leave this open until the user supplies evidence.
 
-Preflight: OpenSpec strict validation, `npm run check`, all 9 CatSystem2 adapter tests, `npm run build:alpha`, and the official `manager-v0.0.2-alpha-r3` workflow passed. The Alpha channel lock is updated from the workflow's verified commit metadata and release asset digests; production deployment checks are pending.
+Preflight: OpenSpec strict validation, `npm run check`, all 9 CatSystem2 adapter tests, `npm run build:alpha`, the official `manager-v0.0.2-alpha-r3` workflow, and the channel workflow passed. Production Alpha serves manifest `f5fc906164ee11c040b1d4be80bca732ec97f9e9aa6b4aec3a6e9564895f5256`; the live 759-file manager manifest matches the deployed CatSystem2 `build.json`, engine, files and native-storage hashes. Beta remains absent. Real-game visual acceptance is still open.
 
 Header/open read probe: through the upstream v0.11.0 `GameFiles.open()` against the existing user-owned `.test/test-game/.testgame/`, the adapter mounted 124 files totaling 6,885,889,557 bytes. It read 31,744 bytes total for per-file headers (up to 256 bytes each); upstream game-file resolution then read 9,365,710 additional bytes (8.93 MiB). Detected title: `グリザイアの果実`. This verified actual source read behavior and CatSystem2 file parsing; it did not instantiate the browser runtime or claim visual game acceptance. No game files were copied or changed.
 
