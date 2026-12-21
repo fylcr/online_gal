@@ -19,6 +19,7 @@ export class CatSystem2Runtime implements RuntimeInstance {
   private elapsed = 0;
   private wait: object | null = null;
   private engine?: Engine;
+  private legacyIdentity?: string;
   private modules?: Modules;
   private audio?: AudioContext;
   private movies?: HTMLDivElement;
@@ -27,7 +28,9 @@ export class CatSystem2Runtime implements RuntimeInstance {
   constructor(
     private readonly host: RuntimeHost,
     private readonly base: string,
-    private readonly moduleLoader: (base: string) => Promise<Modules> = loadModules,
+    private readonly moduleLoader: (
+      base: string,
+    ) => Promise<Modules> = loadModules,
   ) {}
 
   // Calls from the synchronous host must never enter a half-updated World.
@@ -231,11 +234,32 @@ export class CatSystem2Runtime implements RuntimeInstance {
       const { engine, modules } = this;
       if (!engine || !modules)
         throw new RuntimeError("CatSystem2 not loaded", this.runtimeId);
-      const checkpoint = await readCheckpoint(
+      let checkpoint = await readCheckpoint(
         state,
         modules,
         engine.checkpointLimit,
       );
+      if (state.version === 1) {
+        // Only an explicit restore of a pre-migration slot needs the old
+        // full digest. Never change the live mount or trust a foreign slot.
+        const old = checkpoint as {
+          format?: unknown;
+          sourceIdentity?: unknown;
+        } | null;
+        if (
+          old?.format !== "catsystem2-web" ||
+          typeof old.sourceIdentity !== "string" ||
+          !/^[0-9a-f]{64}$/.test(old.sourceIdentity)
+        )
+          throw new Error("无效的旧版 CatSystem2 存档。");
+        this.legacyIdentity ??= await new modules.GameFiles(
+          engine.game.input,
+        ).fingerprint();
+        if (old.sourceIdentity !== this.legacyIdentity)
+          throw new Error("旧版 CatSystem2 存档与当前游戏不匹配。");
+        checkpoint = { ...old, sourceIdentity: engine.identity };
+      }
+      this.controller.signal.throwIfAborted();
       await engine.restore(checkpoint, { preserveInput: false });
       // Old wait tokens belong to the previous World, not to its replacement.
       engine.suspendFramePacing();

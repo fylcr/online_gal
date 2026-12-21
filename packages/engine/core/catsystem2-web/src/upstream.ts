@@ -13,6 +13,9 @@ interface RangeFile {
 }
 export interface GameFiles {
   title: string;
+  readonly input: Map<string, RangeFile>;
+  identity?: string;
+  fingerprint(): Promise<string>;
   open(): Promise<void>;
 }
 export interface FilesModule {
@@ -21,6 +24,8 @@ export interface FilesModule {
 }
 
 export interface Engine {
+  readonly game: GameFiles;
+  readonly identity: string;
   initialize(options: { signal: AbortSignal }): Promise<void>;
   beginFrameWait(): object | null;
   frameWaitTime(wait: object): number | null;

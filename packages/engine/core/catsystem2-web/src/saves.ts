@@ -17,7 +17,8 @@ export async function saveCheckpoint(
     chunks.push(btoa(String.fromCharCode(...bytes.subarray(i, i + stride))));
   }
   return {
-    version: 1,
+    // v1 used upstream's full-content identity; v2 uses the mount identity.
+    version: 2,
     data: { format: "catsystem2-web", checkpoint: chunks.join("") },
   };
 }
@@ -29,7 +30,7 @@ export async function readCheckpoint(
 ) {
   const data = state.data as { format?: unknown; checkpoint?: unknown } | null;
   if (
-    state.version !== 1 ||
+    (state.version !== 1 && state.version !== 2) ||
     data?.format !== "catsystem2-web" ||
     typeof data.checkpoint !== "string" ||
     !data.checkpoint ||

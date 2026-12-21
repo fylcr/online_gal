@@ -6,24 +6,27 @@
    - [x] Document CatSystem2 provenance in `THIRD_PARTY_NOTICES.md`.
 2. Host adapter
    - [x] Add `catsystem2` provider/runtime using the existing `GameSource`, session, input and host save interfaces.
-   - [x] Bridge upstream asynchronous startup/frame/close lifecycle safely and use host save slots for opaque upstream checkpoints.
-   - [x] Add the local-directory launch action and fail closed for unavailable assets/unsupported content.
+   - [x] Derive the mount SHA-256 from sorted paths, sizes, and up to 256 header bytes per file. Use bounded reads for random-access sources; reuse ordinary reads for sequential sources and never read a whole file solely for identity.
+   - [x] Write version 2 checkpoints with mount identity and lazily verify/rebind legacy version 1 checkpoints only during explicit restore.
 3. Alpha-only release wiring
    - [x] Add CatSystem2 to the Alpha engine/asset inventory and keep the Beta engine allowlist unchanged.
    - [x] Ensure `build:alpha` installs the pinned core before staging and deduplicate the compile-time provider allowlist.
-   - [x] Build and verify official manager prerelease `manager-v0.0.2-alpha-r1` from the exact tagged commit; update `alpha-channel.lock.json` only from verified release metadata.
-   - [x] Push the final candidate and verify the production Pages build/deployment, channel label `v0.0.2alpha`, and deployed CatSystem2 file hashes.
+   - [x] Build and verify the initial official manager prerelease `manager-v0.0.2-alpha-r1` from the exact tagged commit; update the initial channel lock from verified release metadata.
+   - [x] Push the initial candidate and verify the production Pages build/deployment, channel label `v0.0.2alpha`, and deployed CatSystem2 file hashes.
+   - [ ] Build and verify `manager-v0.0.2-alpha-r2` with the bounded file-header identity, update `alpha-channel.lock.json` from verified workflow metadata, and confirm the production Pages deployment uses the updated artifact.
 4. Verification and acceptance
    - [x] Run typecheck, relevant adapter/provider/save/static-asset tests, and the official manager/site build checks.
    - [x] Exercise synthetic browser lifecycle, checkpoint roundtrip, cancellation and teardown. Keep user-requested local read-only smoke checks separate from personal acceptance; never copy game contents into a release or send them over the network.
    - [ ] User performs the real-game launch in `.test` via the deployed Alpha library: discard one warm-up, then complete two consistent launches to a recognizable screen. Record only the result, not game contents; leave this open until the user supplies evidence.
 
-Preflight: strict OpenSpec validation and npm run check passed; portable tests: 705 passed, 2 skipped, 0 failed with the pinned Artemis source and native zlib. Edge loaded the synthetic game, rejected an invalid save, restored a valid checkpoint, resumed and disposed cleanly. The user-requested local read-only game smoke detected CatSystem2 and advanced to frame 386 (397 after resuming) at 1024×576. This is not a visual compatibility verdict. Browser requests were restricted to the local test server.
+Preflight: strict OpenSpec validation, adapter TypeScript build, five CatSystem2 adapter tests, full `npm run build:alpha`, `git diff --check`, and layout check passed.
+
+Header/open read probe: through the upstream v0.11.0 `GameFiles.open()` against the existing user-owned `.test/test-game/.testgame/`, the adapter mounted 124 files totaling 6,885,889,557 bytes. It read 31,744 bytes total for per-file headers (up to 256 bytes each); upstream game-file resolution then read 9,365,710 additional bytes (8.93 MiB). Detected title: `グリザイアの果実`. This verified actual source read behavior and CatSystem2 file parsing; it did not instantiate the browser runtime or claim visual game acceptance. No game files were copied or changed.
 
 Release: GitHub Actions preflight `50860780373` and publish `50860994219` succeeded for `5e60cf212b705d904fa6545e8725029909aaee60`. Both release archives, manifests and source metadata were checked against the tag. The locked Pages build passed its channel checks, including all 573 CatSystem2 files. Edge opened the packaged game library, imported the synthetic directory, and reached `/play` with frames advancing.
 
 Deployment: `75b353fd4330c405393be5b7ce568ec33699be59` reached production Pages deployment `ca3fd4b0-ed9d-4d2a-bcdc-eec2b554faa2`. Package CI `50861977640` and channel CI `50861977685` passed. The separate Artemis compat job `50861977697` failed at configure; that runtime is not part of this Alpha. On https://onlinegal.de5.net/ a fresh Edge session verified the deployment commit, channel, locked manifest digest, 573 runtime inventory entries and sampled file hashes (build metadata, engine, WASM, license and notice). The service worker activated, the empty game library displayed `v0.0.2alpha`, and the same-origin CatSystem2 module loaded successfully.
 
-Local packaged UI: Edge imported a read-only directory handle, identified CatSystem2, opened a visible 1024×576 player canvas without an error, and returned to the game library. An initial 45 s timeout was too short: during the instrumented run the upstream game fingerprint read roughly 6.4 GiB and the canvas was visible at the 46 s sample. The test used the locked manager on loopback, not a remote game upload. No claim about visual fidelity or playthrough.
+Local packaged UI: prior to the v2 identity update, Edge imported the user-owned directory, identified CatSystem2, opened a visible 1024×576 player canvas without an error, and returned to the game library. The follow-up v2 probe read only 31,744 bytes for identity plus 8.93 MiB while the upstream game file parser opened the same 6.89 GB directory. It verified parsing/read volume without starting the browser runtime. No claim about visual fidelity or playthrough.
 
 Cleanup scope: remove only this task's `.test/cs2-alpha/` downloads, generated fixtures, build copies, logs and harnesses and the portable test outputs in `.test/task-catsystem2-alpha/.test/`. Keep `.test/task-catsystem2-alpha/` with its pinned build inputs for reproducibility: the primary checkout has unrelated uncommitted edits and is behind the release. The existing `.test/test-game/` and `.test/test-games/` are user-owned and MUST remain untouched.
