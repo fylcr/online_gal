@@ -1,17 +1,29 @@
 {
   "format": 1,
   "repository": "fylcr/online_gal",
-  "releaseTag": "manager-v0.0.1-alpha-r5",
-  "asset": "online-gal.manager-0.1.0_0f4e8095c3cd.tar.gz",
-  "archiveSha256": "103dad87e4dd540d3cecd958f0a3d168678e6138eaf4cbf9e674e1dded5f3343",
-  "sourceSha": "b706267cee9b2d7e5008d5494ce5e0ddd4aca397",
-  "manifestSha256": "657ff67fd22c30b9f92baf200b4cfaf5b48b8e9cf28c5888714b0ea172eec961",
+  "releaseTag": "manager-v0.0.2-alpha-r1",
+  "asset": "online-gal.manager-0.1.0_729a602c99fd.tar.gz",
+  "archiveSha256": "c8111be4f518b1931346ff667be77e7cb587ce6c2ae04d54f48717137787b9bb",
+  "sourceSha": "5e60cf212b705d904fa6545e8725029909aaee60",
+  "manifestSha256": "4ed3205bf0838aa0e0a7eabd93792b3bbe60ba352227933d39af5bcfe1052a84",
   "diagnostics": {
     "asset": "online-gal.diagnostics-0.0.1-alpha_8d9c3f5be8fd.tar.gz",
     "archiveSha256": "c44108ad080ef9dd11647ebd0ee5a9b58a71288a3d88518a7bbc979316f00f7f",
     "manifestSha256": "96c56db1503cb4176a240d8f0e86aa4d1061b9dfc9336e8aa2f0c29a45dd73da"
   },
   "engines": [
+    {
+      "id": "catsystem2",
+      "releaseTag": "v0.11.0",
+      "upstream": "https://github.com/retrom-project/catsystem2-web @ e7e02a95a630cb47a3ff76e79060b3304b88a004",
+      "files": [
+        {
+          "name": "v0.11.0/build.json",
+          "size": 92613,
+          "sha256": "233f45290634be52407f48015c81a40e26e32003ce4135744506679d217405ff"
+        }
+      ]
+    },
     {
       "id": "onscripter-wasm",
       "releaseTag": "engine-ons-0.7.7beta",

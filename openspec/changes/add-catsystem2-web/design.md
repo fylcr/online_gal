@@ -2,7 +2,7 @@
 
 ## Scope and release boundary
 
-The adapter is an opt-in `@online-gal/engine-core-catsystem2-web` provider. Its runtime ID is `catsystem2`. The normal development app may identify games but only advertises launch availability when a verified upstream runtime mount is configured. The Alpha site bundles the pinned CatSystem2 Web v0.11.0 release under `/engines/catsystem2/v0.11.0/`; only the Alpha compile-time provider allowlist includes it. Beta's allowlist remains exactly the existing ONS/KiriKiri subset.
+The adapter is an opt-in `@online-gal/engine-core-catsystem2-web` provider. Its runtime ID is `catsystem2`. The standalone provider can identify games without its assets, but the app only registers it in the verified Alpha build. The Alpha site bundles the pinned CatSystem2 Web v0.11.0 release under `/engines/catsystem2/v0.11.0/`; only the Alpha compile-time provider allowlist includes it. Beta's allowlist remains exactly the existing ONS/KiriKiri subset.
 
 The site label is `v0.0.2alpha`. The semver-constrained site version field is `0.0.2-alpha`; this does not change the independently versioned app package, diagnostics protocol, or runtime version numbers. The aggregate separately adds a package in 0.1.16.
 
