@@ -1,11 +1,11 @@
 {
   "format": 1,
   "repository": "fylcr/online_gal",
-  "releaseTag": "manager-v0.0.2-alpha-r1",
-  "asset": "online-gal.manager-0.1.0_729a602c99fd.tar.gz",
-  "archiveSha256": "c8111be4f518b1931346ff667be77e7cb587ce6c2ae04d54f48717137787b9bb",
-  "sourceSha": "5e60cf212b705d904fa6545e8725029909aaee60",
-  "manifestSha256": "4ed3205bf0838aa0e0a7eabd93792b3bbe60ba352227933d39af5bcfe1052a84",
+  "releaseTag": "manager-v0.0.2-alpha-r3",
+  "asset": "online-gal.manager-0.1.0_1ce6efd1e91c.tar.gz",
+  "archiveSha256": "02c94392060c729564a76cdee753a067fda38ae9b48015e5dba73c8168733b5c",
+  "sourceSha": "8f396c7829b41b3718d53fe68db7eeaef42c97d1",
+  "manifestSha256": "f5fc906164ee11c040b1d4be80bca732ec97f9e9aa6b4aec3a6e9564895f5256",
   "diagnostics": {
     "asset": "online-gal.diagnostics-0.0.1-alpha_8d9c3f5be8fd.tar.gz",
     "archiveSha256": "c44108ad080ef9dd11647ebd0ee5a9b58a71288a3d88518a7bbc979316f00f7f",
