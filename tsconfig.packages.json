@@ -2,6 +2,7 @@
   "files": [],
   "references": [
     { "path": "packages/engine-api" },
+    { "path": "packages/engine/core/catsystem2-web" },
     { "path": "packages/vfs" },
     { "path": "packages/plugin-host" },
     { "path": "packages/plugin-system" },

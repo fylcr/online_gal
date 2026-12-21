@@ -45,8 +45,11 @@ jobs:
           const lock = JSON.parse(readFileSync(process.env.ONLINE_GAL_ALPHA_LOCK));
           const manager = r.channels.alpha.plugins['online-gal.manager'];
           assert(!r.plugins['online-gal.manager']);
-          assert.equal(r.channels.alpha.label, 'v0.0.1alpha');
+          assert.equal(r.channels.alpha.label, 'v0.0.2alpha');
           assert.equal(manager.digest, lock.manifestSha256);
+          const root = 'dist/site/registry/' + manager.path;
+          assert(readFileSync(root + 'index.html', 'utf8').includes(r.channels.alpha.label));
+          assert(readFileSync(root + 'engines/catsystem2/v0.11.0/src/engine.mjs', 'utf8').length > 0);
           assert.equal(r.channels.alpha.plugins['online-gal.diagnostics'].digest, lock.diagnostics.manifestSha256);
           assert(!r.channels.beta);
           assert.match(readFileSync('dist/site/index.html', 'utf8'), /正在启动插件系统/);

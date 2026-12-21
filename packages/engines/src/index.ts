@@ -33,6 +33,7 @@ import {
   type RuntimeOptions,
   type RuntimeProvider,
 } from '@online-gal/engine-api';
+import { catsystem2Provider } from '@online-gal/engine-core-catsystem2-web';
 import { artemisProvider } from '@online-gal/engine-core-artemis-compat';
 import { kirikiriWasmProvider } from '@online-gal/engine-core-kirikiroid2-web';
 import { kirikiriProvider } from '@online-gal/engine-interpreter-kirikiri-kag3';
@@ -99,6 +100,12 @@ export interface EngineRegistration {
  * specific engine marker.
  */
 export const ENGINE_PACKAGES: readonly EngineRegistration[] = [
+  {
+    runtimeId: 'catsystem2',
+    packageName: '@online-gal/engine-core-catsystem2-web',
+    kind: 'engine',
+    provider: catsystem2Provider,
+  },
   {
     runtimeId: 'krkr2-wasm',
     packageName: '@online-gal/engine-core-kirikiroid2-web',

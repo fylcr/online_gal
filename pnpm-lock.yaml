@@ -32,6 +32,9 @@ importers:
       '@online-gal/engine-core-artemis-compat':
         specifier: workspace:*
         version: link:../../packages/engine/core/artemis-compat
+      '@online-gal/engine-core-catsystem2-web':
+        specifier: workspace:*
+        version: link:../../packages/engine/core/catsystem2-web
       '@online-gal/engine-core-kirikiroid2-web':
         specifier: workspace:*
         version: link:../../packages/engine/core/kirikiroid2-web
@@ -163,6 +166,9 @@ importers:
       '@online-gal/engine-core-artemis-compat':
         specifier: workspace:*
         version: link:../engine/core/artemis-compat
+      '@online-gal/engine-core-catsystem2-web':
+        specifier: workspace:*
+        version: link:../engine/core/catsystem2-web
       '@online-gal/engine-core-kirikiroid2-web':
         specifier: workspace:*
         version: link:../engine/core/kirikiroid2-web
@@ -204,6 +210,12 @@ importers:
       '@online-gal/vfs':
         specifier: workspace:*
         version: link:../../../vfs
+
+  packages/engine/core/catsystem2-web:
+    dependencies:
+      '@online-gal/engine-api':
+        specifier: workspace:*
+        version: link:../../../engine-api
 
   packages/engine/core/kirikiroid2-web:
     dependencies:
@@ -294,6 +306,9 @@ importers:
       '@online-gal/engine-core-artemis-compat':
         specifier: workspace:*
         version: link:../engine/core/artemis-compat
+      '@online-gal/engine-core-catsystem2-web':
+        specifier: workspace:*
+        version: link:../engine/core/catsystem2-web
       '@online-gal/engine-core-kirikiroid2-web':
         specifier: workspace:*
         version: link:../engine/core/kirikiroid2-web

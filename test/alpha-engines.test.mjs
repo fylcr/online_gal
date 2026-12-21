@@ -19,18 +19,20 @@ async function fixture(t) {
     manifest[key] = { upstream: source + ' @ ' + commit, repository, releaseTag: 'engine-' + key + '-fixture',
       files: files.map((name) => ({ name, size: 1, sha256: digest })) };
   }
+  const catSystem2Files = [{ name: 'v0.11.0/build.json', size: 1, sha256: digest },
+    { name: 'v0.11.0/src/engine.mjs', size: 1, sha256: digest }];
   const write = async (path, data) => writeFile(join(root, path), JSON.stringify(data));
   await mkdir(join(root, 'ports/lib'), { recursive: true });
   await mkdir(join(root, '.github'));
   await write('.github/upstream-pins.json', { engines: pins });
   await write('ports/lib/engine-artifacts.json', manifest);
-  return { root, manifest, write };
+  return { root, manifest, write, catSystem2Files };
 }
 
-test('Alpha accepts exactly the two pinned runtime file sets', async (t) => {
-  const { root } = await fixture(t);
-  const inputs = await alphaInputs(root);
-  assert.deepEqual(inputs.map(({ id }) => id), ['onscripter-wasm', 'krkr2-wasm']);
+test('Alpha accepts exactly the three pinned runtime file sets', async (t) => {
+  const { root, catSystem2Files } = await fixture(t);
+  const inputs = await alphaInputs(root, { catSystem2Files });
+  assert.deepEqual(inputs.map(({ id }) => id), ['catsystem2', 'onscripter-wasm', 'krkr2-wasm']);
   const files = inputs.flatMap(({ id, files }) => files.map(({ name, ...file }) => ({ ...file, path: 'engines/' + id + '/' + name })));
   assert.doesNotThrow(() => assertAlphaFiles(files, inputs));
   const withRedirect = [...files, { path: 'engines/index.html', sha256: digest, size: 1 }];
@@ -44,8 +46,8 @@ test('Alpha accepts exactly the two pinned runtime file sets', async (t) => {
 });
 
 test('Alpha refuses the previous Kirikiroid2 executable source before downloading', async (t) => {
-  const { root, manifest, write } = await fixture(t);
+  const { root, manifest, write, catSystem2Files } = await fixture(t);
   manifest.krkr.upstream = 'https://github.com/fenghengzhi/kirikiroid2-web @ ' + commit;
   await write('ports/lib/engine-artifacts.json', manifest);
-  await assert.rejects(alphaInputs(root), /pinned krkrsdl3/);
+  await assert.rejects(alphaInputs(root, { catSystem2Files }), /pinned krkrsdl3/);
 });

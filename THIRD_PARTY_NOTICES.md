@@ -58,6 +58,14 @@ required and applies to the transcribed portions in their original form.
 
 ---
 
+## CatSystem2 Web — browser runtime
+
+**Upstream:** <https://github.com/retrom-project/catsystem2-web>, release `v0.11.0`, source commit `e7e02a95a630cb47a3ff76e79060b3304b88a004` (pinned in `ports/catsystem2/release.mjs`). The upstream project declares **Mozilla Public License 2.0**; its [`LICENSE`](https://github.com/retrom-project/catsystem2-web/blob/e7e02a95a630cb47a3ff76e79060b3304b88a004/LICENSE) and [`NOTICE.md`](https://github.com/retrom-project/catsystem2-web/blob/e7e02a95a630cb47a3ff76e79060b3304b88a004/NOTICE.md) are retained in the installed and served distribution. `NOTICE.md` describes CatSystemKit-derived code, GARbro-derived KIF/HG algorithms, BSD-3-Clause motionplayer translations, zlib, FreeType, Open JTalk, fonts, and other separately licensed components; their bundled license/source files remain with the runtime. Review and preserve those component-specific terms rather than treating the complete archive as uniformly MPL.
+
+The upstream runtime is shipped from a pinned release archive, not built from source in this repository. The host adapter in `packages/engine/core/catsystem2-web/` is project code under the root GPL-3.0-or-later declaration and loads the same-origin runtime. The browser runtime reads game files supplied locally by the user; no game content, native CatSystem2 binaries, or proprietary SDK is included. The app's small launcher wrapper is documented in `ports/catsystem2/README.md`.
+
+---
+
 ## KRKRSDL3 WebAssembly
 
 **Upstream:** <https://github.com/krkrsdl3/krkrsdl3_build>. The checkout and

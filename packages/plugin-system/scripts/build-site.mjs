@@ -38,6 +38,7 @@ import { DEFAULT_LAZY, fetchManagerArtifact, inspectManagerArtifact } from './ma
 import { fileListHash, packDirectory } from './pack-plugin.mjs';
 import { signPlugin } from './sign-plugin.mjs';
 import { siteSigning } from './site-signing.mjs';
+import { manifestName, runtimeInventory } from '../../../ports/catsystem2/release.mjs';
 import { ALPHA_DISPLAY, ALPHA_ENGINES, alphaInputs, assertAlphaFiles } from '../../../ports/lib/alpha-build.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -181,7 +182,7 @@ async function publishOfficialPlugin(packed, out, signing) {
 async function packAlpha(lockPath, staging, out, signing) {
   const lock = await readJson(lockPath);
   const isHash = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
-  if (!lock.releaseTag?.startsWith('manager-v0.0.1-alpha-') ||
+  if (!lock.releaseTag?.startsWith('manager-v0.0.2-alpha-') ||
       !isHash(lock.manifestSha256) || !isHash(lock.diagnostics?.manifestSha256) ||
       !Array.isArray(lock.engines) || lock.engines.length !== Object.keys(ALPHA_ENGINES).length) {
     throw new Error('invalid Alpha channel lock');
@@ -199,7 +200,14 @@ async function packAlpha(lockPath, staging, out, signing) {
   ]);
   const manager = inspectManagerArtifact(archive);
   if (manager.manifestSha256 !== lock.manifestSha256) throw new Error('the Alpha manager manifest does not match the lock');
-  assertAlphaFiles(manager.package.files, lock.engines);
+  // The locked manifest authenticates the entire upstream tree, without
+  // duplicating hundreds of hashes in the channel lock or installing a port on Pages.
+  const cat = lock.engines.find(({ id }) => id === 'catsystem2');
+  const inventory = runtimeInventory(manager.entries.get('engines/catsystem2/' + manifestName));
+  if (cat.files[0].sha256 !== inventory[0].sha256 || cat.files[0].size !== inventory[0].size) {
+    throw new Error('the CatSystem2 manifest does not match the Alpha lock');
+  }
+  assertAlphaFiles(manager.package.files, lock.engines.map(entry => entry === cat ? { ...entry, files: inventory } : entry));
   const worker = manager.package.files.find(({ path }) => path === 'ons-host/ons-worker.js');
   if (!worker || worker.lazy) throw new Error('the Alpha manager requires an eager ONS Worker');
   const bundle = signing.token ? BUNDLE_FILE : undefined;
@@ -444,7 +452,7 @@ async function main() {
         });
         diagnostics = await stageDiagnosticsArtifact(companion, join(staging, 'diagnostics'), bundle);
       }
-      if (lock?.releaseTag?.startsWith('manager-v0.0.1-alpha-') || process.env.ONLINE_GAL_BUILD_PROFILE === 'alpha') {
+      if (lock?.releaseTag?.startsWith('manager-v0.0.2-alpha-') || process.env.ONLINE_GAL_BUILD_PROFILE === 'alpha') {
         if (!diagnostics) throw new Error('Alpha artifact mode requires the locked diagnostics companion');
         assertAlphaFiles(packed.files, await alphaInputs(repoRoot));
       }

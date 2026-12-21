@@ -5,7 +5,7 @@ schema: spec-driven
 context: |
   项目：online_gal，浏览器端多引擎视觉小说（galgame）模拟器。把真实引擎编译成 WebAssembly 在浏览器里运行。
   许可 GPL-3.0-or-later，仓库 private，包均为 private、不发布 npm。部署在 Cloudflare Pages：https://onlinegal.de5.net/（自定义域名，2026-11-23 起；旧地址 onlinegal.cc.cd 只做 301 跳转到这里；Pages 默认地址为 onlinegal.pages.dev）
-  当前范围：只维护 ONScripter（ONS）与 KiriKiri 两个引擎；Artemis、Siglus、Tyrano、web 代码保留但暂停适配，不要改动。
+  当前范围：维护 ONScripter 与 KiriKiri；CatSystem2 仅作为 `add-catsystem2-web` change 中 `v0.0.2alpha` 的实验性 Alpha provider。Beta 仍严格限于 ONS/KiriKiri；Artemis、Siglus、Tyrano、web 代码保留但暂停适配，不要改动。
   主线 change：first-public-beta-ons-kirikiri（首个公开测试版）、redesign-frontend（前端重构）。
   VFS 流式随机解压见 `add-vfs-streaming-archive-decompression`，覆盖 ZIP/Zip64、7z、RAR4/RAR5 的浏览器只读归档挂载、成员流和解压后区间读取。
   其他进行中的 change：
@@ -21,7 +21,7 @@ context: |
     apps/app、functions/、站点构建里不得出现初始化代码。
   目录：
   - apps/app：前端，Astro 7 + Svelte 5（计划接入 Tailwind v4）。技术栈固定，不加其他框架、组件库或状态库。
-  - packages/engine/core/onscripter-yuri、packages/engine/core/kirikiroid2-web：WASM 引擎。
+  - packages/engine/core/onscripter-yuri, packages/engine/core/kirikiroid2-web, packages/engine/core/catsystem2-web：Web 运行时。
   - packages/engine/interpreter/onscripter、packages/engine/interpreter/kirikiri-kag3：解释器回退。
   - packages/core、packages/engines、packages/vfs 等：平台包。ports/：上游移植与构建。docs/：文档。
   - packages/plugin-system（内核 sw.js、打包与建站脚本）、packages/plugin-host（插件规则层）：change plugin-system。
@@ -55,6 +55,7 @@ context: |
   - file-system：负责 integrate-webdav-source 的 VFS 网络挂载、WebDAV 适配器和浏览器联调，以及 add-vfs-streaming-archive-decompression 的选型、实现和验收。
   - krkr-engine：KRKR 引擎专用会话，负责 Kirikiroid2 Web、KAG3 解释器、`ports/krkr/` 的构建维护，以及 XP3 挂载、Range 流播和浏览器测试。按 `first-public-beta-ons-kirikiri` 推进 KRKR 相关任务，跨 VFS 的通用改动与 file-system 协作。源码、构建和制品入口见 `ports/krkr/README.md`。
   - prepare-internal-alpha：当前按正式链路交付 Alpha。frontend 收敛界面，krkr-engine 负责 KRKRSDL3，plugin-system 负责官方日志插件与装配，small-task-operator 核对 ONS 产物及发布操作，admin-system 核对 Pages。真实游戏由用户验收；Beta 稳定后另启。
+  - add-catsystem2-web：基于 catsystem2-web v0.11.0 的可选 Alpha 运行时；只在 v0.0.2alpha 装配，Beta 不开放 CatSystem2。
   - small-task-operator：杂活与一次性操作（Cloudflare / GitHub 操作、部署、核对、跑命令），由 leader 派单。
   - redesign-frontend、establish-architecture-and-release-baseline 及 first-public-beta-ons-kirikiri 的其余部分暂无专人，需要时由 leader 派给现有成员。
   - 实现者只勾选、备注自己 change 的 tasks.md；proposal/design/specs 的改动和新任务发给 leader 写。

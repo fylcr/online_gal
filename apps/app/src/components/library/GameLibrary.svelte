@@ -189,6 +189,9 @@
   <div class="modal-box">
     <h2 id="game-import-heading" class="text-xl font-semibold">添加游戏</h2>
     <p class="mt-2 text-base-content/70">选择已解压的游戏根目录。浏览器不支持目录授权时，文件将保存在本站的浏览器存储中。</p>
+    {#if import.meta.env.ONLINE_GAL_ALPHA_DISPLAY}
+      <p class="mt-2 text-sm text-base-content/70">支持 ONScripter、KiriKiri 和 CatSystem2（实验性）。CatSystem2 请选包含游戏程序与 .int 文件的完整安装目录。</p>
+    {/if}
     <input bind:this={folderInput} type="file" webkitdirectory multiple hidden onchange={onFiles} />
     {#if importError}<p role="alert" class="alert alert-error mt-4">{importError}</p>{/if}
     <div class="modal-action">
