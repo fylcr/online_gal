@@ -20,6 +20,10 @@
    - [x] Exercise synthetic browser lifecycle, checkpoint roundtrip, cancellation and teardown. Keep user-requested local read-only smoke checks separate from personal acceptance; never copy game contents into a release or send them over the network.
    - [ ] User performs the real-game launch in `.test` via the deployed Alpha library: discard one warm-up, then complete two consistent launches to a recognizable screen. Record only the result, not game contents; leave this open until the user supplies evidence.
 
+5. Follow-up TODO — 将轻量挂载指纹推广到其他引擎（仅规划，本轮不改其他引擎）
+   - [ ] 提取 CatSystem2 的挂载 SHA-256 规则供其他引擎复用：按相对路径稳定排序，纳入路径、精确文件大小和每文件至多 256 字节文件头。只对逐文件确认支持有界读取的路径主动读头；顺序源、归档成员和覆层复用正常加载时取得的字节，不为指纹额外整读、整包解压或重复请求。文件系统继续独立负责挂载与存档隔离，不以此替代完整性校验。
+   - [ ] 先评估并接入 ONScripter 与 KiriKiri 的 WASM 和解释器路径；暂停维护的引擎待恢复后逐项评估。保持现有游戏 ID、存档命名空间与旧档兼容；覆盖固定摘要、枚举顺序、大小或文件头变化、读取预算和旧档恢复，确认不会引入启动时全量扫描。
+
 Preflight: OpenSpec strict validation, `npm run check`, all 9 CatSystem2 adapter tests, `npm run build:alpha`, the official `manager-v0.0.2-alpha-r3` workflow, and the channel workflow passed. Production Alpha serves manifest `f5fc906164ee11c040b1d4be80bca732ec97f9e9aa6b4aec3a6e9564895f5256`; the live 759-file manager manifest matches the deployed CatSystem2 `build.json`, engine, files and native-storage hashes. Beta remains absent. Real-game visual acceptance is still open.
 
 Header/open read probe: through the upstream v0.11.0 `GameFiles.open()` against the existing user-owned `.test/test-game/.testgame/`, the adapter mounted 124 files totaling 6,885,889,557 bytes. It read 31,744 bytes total for per-file headers (up to 256 bytes each); upstream game-file resolution then read 9,365,710 additional bytes (8.93 MiB). Detected title: `グリザイアの果実`. This verified actual source read behavior and CatSystem2 file parsing; it did not instantiate the browser runtime or claim visual game acceptance. No game files were copied or changed.

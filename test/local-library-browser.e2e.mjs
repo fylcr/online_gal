@@ -59,6 +59,70 @@ async function play(page, game, id) {
 async function playing(page, game) {
   await page.frameLocator('iframe[title="game"]').getByRole('heading', { name: `Playing ${game.name}` }).waitFor();
   assert.equal(await page.locator('canvas').isVisible(), true);
+  assert.deepEqual(await page.locator('iframe[title="game"]').boundingBox(), { x: 0, y: 0, ...page.viewportSize() });
+}
+
+async function returnToLibrary(page) {
+  // The floating controls must not reserve a row or leave an invisible hit target.
+  const back = page.getByRole('link', { name: '返回游戏库' });
+  const reveal = page.getByRole('button', { name: '显示播放控制栏' });
+  await reveal.waitFor();
+  assert.equal(await back.evaluate((link) => getComputedStyle(link).pointerEvents), 'none');
+  await reveal.tap();
+  await back.click();
+}
+
+async function checkCanvasFit(page) {
+  // Exercise the real player and input translator without loading another engine.
+  await page.route('**/test-presenter.js', (route) => route.fulfill({
+    path: join(root, 'packages/player-host/dist/presenter.js'),
+    contentType: 'text/javascript',
+  }));
+  await page.route('**/src/lib/platform.ts*', (route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: `
+      import { attachInput } from '/test-presenter.js';
+      export class DirectoryPermissionError extends Error {}
+      export const pickGameDirectory = () => null, playBlockReason = () => null;
+      export const getPlatform = () => ({ library: { get: async () => ({ id: 'fit' }), patch: async () => {} } });
+      export async function startGame(record, canvas) {
+        canvas.width = 640;
+        canvas.height = 480;
+        const layer = document.createElement('div');
+        layer.id = 'movie-layer';
+        layer.style.cssText = 'position:absolute;inset:0;pointer-events:none';
+        canvas.after(layer);
+        const detach = attachInput(canvas, event => {
+          if (event.type === 'pointer-down') canvas.dataset.hit = JSON.stringify([event.x, event.y]);
+        });
+        return { stop: async () => detach() };
+      }`,
+  }));
+  await page.goto(origin + '/play?id=fit');
+  const canvas = page.locator('canvas[aria-label="游戏画面"]');
+  await canvas.waitFor();
+  for (const [width, height, w, h] of [[1920, 1080, 640, 480], [390, 844, 640, 480], [844, 390, 1280, 720]]) {
+    await page.setViewportSize({ width, height });
+    await canvas.evaluate((el, [w, h]) => { el.width = w; el.height = h; }, [w, h]);
+    const scale = Math.min(width / w, height / h);
+    const box = await canvas.boundingBox();
+    const expected = { x: (width - w * scale) / 2, y: (height - h * scale) / 2, width: w * scale, height: h * scale };
+    for (const key of Object.keys(expected)) assert(Math.abs(box[key] - expected[key]) < 0.1, key);
+    assert.deepEqual(await page.locator('#movie-layer').boundingBox(), box);
+    assert.deepEqual(await canvas.evaluate((el) => [el.width, el.height]), [w, h]);
+    await canvas.evaluate((el) => { delete el.dataset.hit; });
+    // A centre click would pass even if the translator ignored the letterbox bars.
+    const x = Math.round(expected.x + expected.width / 4);
+    const y = Math.round(expected.y + expected.height * 3 / 4);
+    await page.touchscreen.tap(x, y);
+    const [hitX, hitY] = JSON.parse(await canvas.getAttribute('data-hit'));
+    assert(Math.abs(hitX - (x - expected.x) / scale) < 1);
+    assert(Math.abs(hitY - (y - expected.y) / scale) < 1);
+  }
+  const back = page.getByRole('link', { name: '返回游戏库' });
+  await page.getByRole('button', { name: '显示播放控制栏' }).waitFor();
+  await back.focus();
+  assert.equal(await back.evaluate((el) => getComputedStyle(el).pointerEvents), 'auto');
 }
 
 async function saveAndRead(page, id, overlayText) {
@@ -154,9 +218,12 @@ try {
   await page.keyboard.press('Escape');
   await page.getByRole('link', { name: '设置', exact: true }).click();
   await page.waitForURL(/\/settings\/?$/);
+  // Swup updates the URL before replacing the library and its import dialog.
+  await page.locator('html:not(.is-changing) #page-title').filter({ hasText: '设置' }).waitFor();
   await page.locator('[data-site-import-entry]').waitFor({ state: 'hidden' });
   await page.getByRole('link', { name: '游戏库', exact: true }).click();
   await page.waitForURL((url) => url.pathname === '/');
+  await page.locator('html:not(.is-changing) #page-title').filter({ hasText: '游戏库' }).waitFor();
   assert.equal(await page.locator('[data-site-import-entry]').evaluate((entry) => entry.hidden), false);
   await page.getByRole('heading', { name: '暂无游戏' }).waitFor();
 
@@ -235,7 +302,7 @@ try {
   await playing(page, alpha);
   assert.deepEqual(await saveAndRead(page, alphaId), { ...alphaSaves, paths: undefined });
   assert.equal(new URL(page.url()).searchParams.get('id'), alphaId);
-  await page.getByRole('link', { name: '返回游戏库' }).click();
+  await returnToLibrary(page);
   assert.equal(await gameId(page, alpha), alphaId);
   console.log('4.5 and 4.7–4.8: empty/existing library, Swup, keyboard/touch, retained handle, reauthorization and same-ID reselect passed');
 
@@ -252,7 +319,7 @@ try {
   await page.reload();
   assert.equal(await gameId(page, beta), betaId);
   await play(page, beta, betaId);
-  await page.getByRole('link', { name: '返回游戏库' }).click();
+  await returnToLibrary(page);
   console.log('4.8: physical directory input, exact nested paths, reopen after reload and overlay write passed');
 
   const card = page.getByRole('link', { name: `开始 ${alpha.name}` });
@@ -301,6 +368,8 @@ try {
   }, Object.keys(alpha.files)), [...Object.values(alpha.files), ...Object.values(alpha.files)]);
   await verifySourceFiles();
   console.log('4.9: dismiss, cancel, repeat confirmation, delete, reload, save/overlay isolation and untouched source bytes passed');
+  await checkCanvasFit(page);
+  console.log('6.5: viewport fit, orientation and canvas resolution changes, movie bounds and floating controls passed');
   await context.close();
 } finally {
   await browser.close();

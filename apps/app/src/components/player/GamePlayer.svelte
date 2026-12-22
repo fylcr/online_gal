@@ -4,6 +4,9 @@
   import { DirectoryPermissionError, getPlatform, pickGameDirectory, playBlockReason, startGame, type GameRecord, type Session } from '../../lib/platform';
 
   let canvas: HTMLCanvasElement;
+  let aspect = $state(2);
+  let controlsVisible = $state(true);
+  let hideControls: number | undefined;
   let record = $state<GameRecord | null>(null);
   let status = $state('正在载入…');
   let error = $state('');
@@ -15,9 +18,27 @@
   let disposed = false;
 
   onMount(() => {
+    // Engines own the backing buffer (including transferred OffscreenCanvas).
+    // Only change the display size, never reset the buffer on a window resize.
+    const syncAspect = () => {
+      if (canvas.width && canvas.height) aspect = canvas.width / canvas.height;
+    };
+    const observer = new MutationObserver(syncAspect);
+    observer.observe(canvas, { attributeFilter: ['width', 'height'] });
+    syncAspect();
     void load();
-    return dispose;
+    return () => {
+      observer.disconnect();
+      dispose();
+    };
   });
+
+  function showControls(): void {
+    if (!playing) return;
+    controlsVisible = true;
+    window.clearTimeout(hideControls);
+    hideControls = window.setTimeout(() => { controlsVisible = false; }, 2500);
+  }
 
   async function load(): Promise<void> {
     try {
@@ -53,6 +74,7 @@
       }
       session = instance;
       playing = true;
+      showControls();
       void getPlatform().library.patch(game.id, { lastPlayedAt: Date.now() }).catch(console.error);
     } catch (cause) {
       if (disposed) return;
@@ -91,6 +113,7 @@
 
   function dispose(): void {
     disposed = true;
+    window.clearTimeout(hideControls);
     const instance = session;
     session = null;
     void instance?.stop().catch(console.error);
@@ -119,13 +142,34 @@
 
 <svelte:window onpagehide={dispose} onpageshow={(event) => { if (event.persisted) location.reload(); }} />
 
-<div class="flex h-dvh flex-col bg-neutral text-neutral-content">
-  <header class="flex items-center justify-between gap-4 px-4 py-2">
-    <a href="/" class="btn btn-sm" onclick={leave} aria-disabled={leaving}>返回游戏库</a>
+<div class="relative flex h-dvh flex-col overflow-hidden bg-neutral text-neutral-content">
+  <header
+    class="pointer-events-none z-10 flex items-center justify-between gap-4 bg-neutral/80 pt-[calc(env(safe-area-inset-top)+0.5rem)] pr-[max(env(safe-area-inset-right),1rem)] pb-2 pl-[max(env(safe-area-inset-left),1rem)] transition-opacity focus-within:opacity-100 motion-reduce:transition-none"
+    class:absolute={playing}
+    class:inset-x-0={playing}
+    class:opacity-0={!controlsVisible}
+  >
+    <a
+      href="/" class="btn btn-sm shrink-0 focus:pointer-events-auto" class:pointer-events-auto={controlsVisible}
+      onpointerenter={showControls} onclick={leave} aria-disabled={leaving}
+    >返回游戏库</a>
     {#if record}<h1 class="truncate text-sm font-medium">{record.title || record.name}</h1>{/if}
   </header>
+  {#if !controlsVisible}
+    <button
+      type="button" aria-label="显示播放控制栏" onclick={showControls}
+      class="absolute top-[env(safe-area-inset-top)] left-1/2 z-10 grid h-6 w-12 -translate-x-1/2 place-items-center rounded-b-lg bg-black/40 text-white/70 hover:bg-black/70 hover:text-white"
+    >
+      <span class="h-1 w-6 rounded-full bg-current"></span>
+    </button>
+  {/if}
   <main class="relative isolate grid min-h-0 flex-1 place-items-center overflow-hidden bg-black text-white">
-    <canvas bind:this={canvas} tabindex="0" aria-label="游戏画面" class="absolute inset-0 m-auto block max-h-full max-w-full object-contain" class:invisible={!playing}></canvas>
+    <!-- The wrapper also sizes sibling movie layers. Embedded players own their
+         own aspect ratio and must not be constrained by the unused canvas. -->
+    <div class="relative has-[iframe]:size-full">
+      <canvas bind:this={canvas} tabindex="0" aria-label="游戏画面" class="block h-auto touch-none"
+        style:width="min(100dvw, {100 * aspect}dvh)" class:invisible={!playing}></canvas>
+    </div>
     {#if !playing}
       <div class="absolute inset-0 grid place-items-center px-4 text-center">
         {#if error}
