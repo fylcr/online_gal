@@ -48,8 +48,10 @@ export interface KernelOptions {
   readonly updateIntervalMs?: number;
   /** Parallel file downloads per install. */
   readonly concurrency?: number;
-  /** Whether any page is open; previous generations are kept while one is. */
+  /** Whether any page is open; fallback used when window IDs are unavailable. */
   readonly pagesOpen?: () => Promise<boolean>;
+  /** IDs of open same-origin windows; used to keep old generations only while a window still occupies them. */
+  readonly windowClients?: () => Promise<readonly string[]>;
   /** Tells open pages about changes (installed, updated, removed). */
   readonly notify?: (message: KernelNotice) => void;
   /**
@@ -136,6 +138,13 @@ export interface InstalledPlugin extends Generation {
    * loaded before an update can still fetch the files it references.
    */
   readonly previous?: Generation;
+  /** Older retired generations retained for still-open pages, newest first. */
+  readonly retired?: readonly Generation[];
+}
+
+/** What a live window was served on its last navigation: plugin id to cache generation. */
+interface ClientLease {
+  readonly plugins: Readonly<Record<string, string>>;
 }
 
 interface KernelState {
@@ -144,6 +153,7 @@ interface KernelState {
   readonly lastUpdateCheck: number;
   readonly lastUpdateKernelVersion?: string;
   readonly plugins: Readonly<Record<string, InstalledPlugin>>;
+  readonly clientLeases?: Readonly<Record<string, ClientLease>>;
 }
 
 const EMPTY_STATE: KernelState = Object.freeze({
@@ -658,6 +668,7 @@ export class Kernel {
     }
 
     const lazy = lazyOf(pkg);
+    const oldGenerations = existing === undefined ? [] : retiredOf(existing);
     const record: InstalledPlugin = {
       manifest,
       source: formatSource(source),
@@ -668,7 +679,10 @@ export class Kernel {
       cache,
       files: pkg.files.map((file) => file.path),
       ...(lazy === null ? {} : { lazy, base }),
-      ...(existing === undefined ? {} : { previous: generationOf(existing) }),
+      ...(existing === undefined ? {} : {
+        previous: generationOf(existing),
+        ...(oldGenerations.length === 0 ? {} : { retired: oldGenerations }),
+      }),
       ...(attestation === undefined ? {} : { attestation }),
     };
     const next: KernelState = {
@@ -682,9 +696,6 @@ export class Kernel {
       await this.dropCache(cache);
       throw error;
     }
-    // Only one previous generation is kept; the one before it goes now.
-    if (existing?.previous !== undefined) await this.dropCache(existing.previous.cache);
-
     this.options.notify?.({ type: 'plugin-installed', id: manifest.id, version: manifest.version, updated: existing !== undefined });
     if (activate && state.activeManager !== manifest.id) this.options.notify?.({ type: 'manager-changed', id: manifest.id });
     void this.collectGarbage().catch((error: unknown) => this.options.log?.('cache cleanup failed', error));
@@ -852,9 +863,13 @@ export class Kernel {
       }
       const plugins = { ...state.plugins };
       delete plugins[id];
-      await this.commit({ ...state, plugins });
+      await this.commit({
+        ...state,
+        plugins,
+        ...(state.clientLeases === undefined ? {} : { clientLeases: withoutPluginInLeases(state.clientLeases, id) }),
+      });
       await this.dropCache(plugin.cache);
-      if (plugin.previous !== undefined) await this.dropCache(plugin.previous.cache);
+      for (const generation of retiredOf(plugin)) await this.dropCache(generation.cache);
       this.options.notify?.({ type: 'plugin-removed', id });
     });
   }
@@ -901,26 +916,32 @@ export class Kernel {
   checkUpdates(): Promise<UpdateReport> {
     return this.exclusive(async () => {
       const registry = await this.registry();
-      const updated: string[] = [];
-      const failed: Array<{ id: string; code: string; message: string }> = [];
-      const state = await this.state();
-      for (const plugin of Object.values(state.plugins)) {
-        const source = parseSource(plugin.source);
-        if (source.kind !== 'official') continue;
-        const channel = this.automaticChannel(plugin, registry);
-        if (channel === undefined) continue;
-        const entry = registryEntry(registry, source.id, channel);
-        if (entry === undefined || (channel === 'stable' && isPrerelease(entry.version)) || this.isCurrent(plugin, registry, channel)) continue;
-        try {
-          await this.installLocked(source, false, registry, channel, this.channelPinned(plugin));
-          updated.push(source.id);
-        } catch (error) {
-          failed.push({ id: source.id, code: errorCode(error), message: errorMessage(error) });
-        }
-      }
+      const report = await this.checkUpdatesLocked(registry);
       await this.recordUpdateCheck();
-      return { updated, failed };
+      return report;
     });
+  }
+
+  /** Checks and installs eligible updates using a registry the caller already fetched. */
+  private async checkUpdatesLocked(registry: Registry): Promise<UpdateReport> {
+    const updated: string[] = [];
+    const failed: Array<{ id: string; code: string; message: string }> = [];
+    const state = await this.state();
+    for (const plugin of Object.values(state.plugins)) {
+      const source = parseSource(plugin.source);
+      if (source.kind !== 'official') continue;
+      const channel = this.automaticChannel(plugin, registry);
+      if (channel === undefined) continue;
+      const entry = registryEntry(registry, source.id, channel);
+      if (entry === undefined || (channel === 'stable' && isPrerelease(entry.version)) || this.isCurrent(plugin, registry, channel)) continue;
+      try {
+        await this.installLocked(source, false, registry, channel, this.channelPinned(plugin));
+        updated.push(source.id);
+      } catch (error) {
+        failed.push({ id: source.id, code: errorCode(error), message: errorMessage(error) });
+      }
+    }
+    return { updated, failed };
   }
 
   /** Runs `checkUpdates` when the last check is older than the interval; never throws. */
@@ -946,18 +967,24 @@ export class Kernel {
    */
   ensureManager(): Promise<void> {
     return this.exclusive(async () => {
-      const state = await this.state();
-      if (state.activeManager !== null && state.plugins[state.activeManager] !== undefined) return;
-      const fallback = Object.values(state.plugins).find((plugin) => plugin.manifest.role === 'manager');
-      if (fallback !== undefined) {
-        await this.commit({ ...state, activeManager: fallback.manifest.id });
-        return;
-      }
-      const registry = await this.registry();
-      await this.installLocked({ kind: 'official', id: this.options.defaultManager }, true, registry, this.requireDefaultChannel(registry));
-      // The registry was just read and the newest version installed, so the first navigation need not check again.
-      await this.recordUpdateCheck().catch((error: unknown) => this.options.log?.('could not record the first update check', error));
+      await this.ensureManagerLocked();
     });
+  }
+
+  /** Returns true when the registry was already consulted (fresh install), false when a fallback manager was merely activated. */
+  private async ensureManagerLocked(): Promise<boolean> {
+    const state = await this.state();
+    if (state.activeManager !== null && state.plugins[state.activeManager] !== undefined) return true;
+    const fallback = Object.values(state.plugins).find((plugin) => plugin.manifest.role === 'manager');
+    if (fallback !== undefined) {
+      await this.commit({ ...state, activeManager: fallback.manifest.id });
+      return false;
+    }
+    const registry = await this.registry();
+    await this.installLocked({ kind: 'official', id: this.options.defaultManager }, true, registry, this.requireDefaultChannel(registry));
+    // The registry was just read and the newest version installed, so the first navigation need not check again.
+    await this.recordUpdateCheck().catch((error: unknown) => this.options.log?.('could not record the first update check', error));
+    return true;
   }
 
   private async recordUpdateCheck(): Promise<void> {
@@ -995,38 +1022,82 @@ export class Kernel {
   }
 
   /**
-   * Drops previous generations once no page is open, and plugin caches no
-   * state references (an install interrupted by the worker being stopped).
+   * Drops retired generations once no live window occupies them, and plugin
+   * caches no state references (an install interrupted by the worker stopping).
    */
   collectGarbage(): Promise<void> {
-    return this.exclusive(async () => {
-      let state = await this.state();
-      const pagesOpen = (await this.options.pagesOpen?.()) ?? false;
-      if (!pagesOpen) {
-        const stale = Object.values(state.plugins).filter((plugin) => plugin.previous !== undefined);
-        if (stale.length > 0) {
-          const plugins = { ...state.plugins };
-          for (const plugin of stale) {
-            const { previous: _previous, ...rest } = plugin;
-            plugins[plugin.manifest.id] = rest;
+    return this.exclusive(() => this.collectGarbageLocked());
+  }
+
+  private async collectGarbageLocked(keepClients: readonly string[] = []): Promise<void> {
+    let state = await this.state();
+    const liveIds = await this.windowIds();
+    let leases = state.clientLeases ?? {};
+    let leasesChanged = false;
+    if (liveIds !== undefined) {
+      const liveSet = new Set(liveIds);
+      const keepSet = new Set(keepClients);
+      const nextLeases: Record<string, ClientLease> = {};
+      for (const [id, lease] of Object.entries(leases)) {
+        if (liveSet.has(id) || keepSet.has(id)) nextLeases[id] = lease;
+        else leasesChanged = true;
+      }
+      if (leasesChanged) leases = nextLeases;
+    }
+    const plugins = { ...state.plugins };
+    let pluginsChanged = false;
+    const droppedCaches: string[] = [];
+    const pagesOpen = liveIds === undefined ? ((await this.options.pagesOpen?.()) ?? false) : false;
+    for (const plugin of Object.values(state.plugins)) {
+      const retired = retiredOf(plugin);
+      if (retired.length === 0) continue;
+      const unknownLive = liveIds !== undefined && liveIds.some((id) => leases[id]?.plugins === undefined);
+      const kept: Generation[] = [];
+      for (const generation of retired) {
+        let occupied = false;
+        if (liveIds === undefined) {
+          occupied = pagesOpen;
+        } else if (unknownLive) {
+          occupied = true;
+        } else {
+          for (const id of liveIds) {
+            const mapped = leases[id]?.plugins[plugin.manifest.id];
+            // A window whose lease predates this plugin may still have loaded it;
+            // keep the old generation until that window refreshes or closes.
+            if (mapped === undefined || mapped === generation.cache) {
+              occupied = true;
+              break;
+            }
           }
-          state = { ...state, plugins };
-          await this.commit(state);
-          for (const plugin of stale) if (plugin.previous !== undefined) await this.dropCache(plugin.previous.cache);
         }
+        if (occupied) kept.push(generation);
+        else droppedCaches.push(generation.cache);
       }
-      const referenced = new Set<string>();
-      for (const plugin of Object.values(state.plugins)) {
-        referenced.add(plugin.cache);
-        if (plugin.previous !== undefined) referenced.add(plugin.previous.cache);
+      if (kept.length !== retired.length) {
+        plugins[plugin.manifest.id] = withOldGenerations(plugin, kept);
+        pluginsChanged = true;
       }
-      for (const name of await this.options.caches.keys()) {
-        if (!name.startsWith(PLUGIN_CACHE_PREFIX) || referenced.has(name)) continue;
-        const stamp = /:([0-9a-z]+)-[0-9a-z]*$/.exec(name)?.[1];
-        const created = stamp === undefined ? 0 : parseInt(stamp, 36);
-        if (this.now() - created > ORPHAN_GRACE_MS) await this.dropCache(name);
-      }
-    });
+    }
+    if (leasesChanged || pluginsChanged) {
+      state = {
+        ...state,
+        ...(leasesChanged ? { clientLeases: leases } : {}),
+        ...(pluginsChanged ? { plugins } : {}),
+      };
+      await this.commit(state);
+      for (const name of droppedCaches) await this.dropCache(name);
+    }
+    const referenced = new Set<string>();
+    for (const plugin of Object.values(state.plugins)) {
+      referenced.add(plugin.cache);
+      for (const generation of retiredOf(plugin)) referenced.add(generation.cache);
+    }
+    for (const name of await this.options.caches.keys()) {
+      if (!name.startsWith(PLUGIN_CACHE_PREFIX) || referenced.has(name)) continue;
+      const stamp = /:([0-9a-z]+)-[0-9a-z]*$/.exec(name)?.[1];
+      const created = stamp === undefined ? 0 : parseInt(stamp, 36);
+      if (this.now() - created > ORPHAN_GRACE_MS) await this.dropCache(name);
+    }
   }
 
   private cache(name: string): Promise<Cache> {
@@ -1086,8 +1157,8 @@ export class Kernel {
     return routeRequest(new URL(request.url), request.method, this.origin);
   }
 
-  /** `clientId` is the fetch event's; only account requests read it. */
-  async respond(request: KernelRequest, route: Route, clientId = ''): Promise<Response> {
+  /** `clientId` is the fetch event's; `navigationClientId` is the new page's client id on navigations. */
+  async respond(request: KernelRequest, route: Route, clientId = '', navigationClientId = ''): Promise<Response> {
     try {
       switch (route.kind) {
         case 'api':
@@ -1095,13 +1166,16 @@ export class Kernel {
         case 'cloudflare':
           return await this.relayCloudflare(request, route.path, clientId);
         case 'kernel-page':
+          if (request.mode === 'navigate') {
+            await this.prepareNavigation(clientId, navigationClientId, false).catch((error: unknown) => this.options.log?.('could not prepare navigation', error));
+          }
           return html(200, kernelPage(this.options.kernelVersion));
         case 'not-found':
           return text(404, 'Not found');
         case 'plugin':
           return await this.servePlugin(request, route.id, route.path);
         case 'manager':
-          return await this.serveManager(request);
+          return await this.serveManager(request, clientId, navigationClientId);
       }
     } catch (error) {
       this.options.log?.(`kernel failed to answer ${request.url}`, error);
@@ -1110,8 +1184,61 @@ export class Kernel {
     }
   }
 
-  private async serveManager(request: KernelRequest): Promise<Response> {
+  /**
+   * Runs before a page navigation: checks for official updates, records which
+   * generation the new window is using, and drops generations no window needs.
+   */
+  private prepareNavigation(clientId: string, navigationClientId: string, ensure: boolean): Promise<void> {
+    return this.exclusive(async () => {
+      const targetId = navigationClientId === '' ? clientId : navigationClientId;
+      const state = await this.state();
+      const active = state.activeManager === null ? undefined : state.plugins[state.activeManager];
+      let checkUpdates = active !== undefined;
+      if (active === undefined && ensure) {
+        const registryChecked = await this.ensureManagerLocked();
+        checkUpdates = !registryChecked;
+      }
+      if (checkUpdates) {
+        try {
+          const registry = await this.registry();
+          const report = await this.checkUpdatesLocked(registry);
+          for (const failure of report.failed) this.options.log?.(`update of ${failure.id} failed: ${failure.message}`);
+          await this.recordUpdateCheck();
+        } catch (error) {
+          this.options.log?.('update check failed', error);
+        }
+      }
+      if (targetId !== '') await this.assignLeaseLocked(targetId);
+      await this.collectGarbageLocked(targetId === '' ? [] : [targetId]);
+    });
+  }
+
+  private async assignLeaseLocked(clientId: string): Promise<void> {
+    const state = await this.state();
+    const plugins: Record<string, string> = {};
+    for (const plugin of Object.values(state.plugins)) plugins[plugin.manifest.id] = plugin.cache;
+    const existing = state.clientLeases?.[clientId];
+    if (existing !== undefined && samePluginMap(existing.plugins, plugins)) return;
+    await this.commit({
+      ...state,
+      clientLeases: { ...(state.clientLeases ?? {}), [clientId]: { plugins } },
+    });
+  }
+
+  private async windowIds(): Promise<readonly string[] | undefined> {
+    const hook = this.options.windowClients;
+    if (hook === undefined) return undefined;
+    try {
+      return await hook();
+    } catch (error) {
+      this.options.log?.('could not list open windows', error);
+      return undefined;
+    }
+  }
+
+  private async serveManager(request: KernelRequest, clientId: string, navigationClientId: string): Promise<Response> {
     const navigate = request.mode === 'navigate';
+    if (navigate) await this.prepareNavigation(clientId, navigationClientId, true);
     let state = await this.state();
     if (state.activeManager === null || state.plugins[state.activeManager] === undefined) {
       if (!navigate) return text(503, 'no manager is installed');
@@ -1173,11 +1300,13 @@ export class Kernel {
     }
 
     // A page loaded before an update may still ask for files of the version it came from.
-    if (plugin.previous !== undefined) {
-      const old = resolvePath(this.files(plugin.previous), encodedPath);
-      if (old !== null && old !== 'bad-path' && 'file' in old) {
-        return this.serveFile(request, plugin.previous, old.file, 200);
+    for (const generation of retiredOf(plugin)) {
+      const old = resolvePath(this.files(generation), encodedPath);
+      if (old === 'bad-path') return text(400, 'Bad request path');
+      if (old !== null && 'redirect' in old) {
+        return this.redirect(request, `${prefix}${encodePath(old.redirect.slice(0, -1))}/`);
       }
+      if (old !== null) return this.serveFile(request, generation, old.file, 200);
     }
     if (isManager && this.files(plugin).has('404.html')) {
       return this.serveFile(request, plugin, '404.html', 404);
@@ -1450,6 +1579,40 @@ function generationOf(plugin: Generation): Generation {
     ...(plugin.lazy === undefined ? {} : { lazy: plugin.lazy }),
     ...(plugin.base === undefined ? {} : { base: plugin.base }),
   };
+}
+
+/** Every retired generation of a plugin, newest first. */
+function retiredOf(plugin: InstalledPlugin): readonly Generation[] {
+  return plugin.previous === undefined ? [...(plugin.retired ?? [])] : [plugin.previous, ...(plugin.retired ?? [])];
+}
+
+/** Rebuilds a plugin record with only the retired generations that are still needed. */
+function withOldGenerations(plugin: InstalledPlugin, generations: readonly Generation[]): InstalledPlugin {
+  const { previous: _previous, retired: _retired, ...rest } = plugin;
+  if (generations.length === 0) return rest;
+  const [previous, ...retired] = generations;
+  return { ...rest, previous, ...(retired.length === 0 ? {} : { retired }) };
+}
+
+function samePluginMap(a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>): boolean {
+  const aKeys = Object.keys(a);
+  return aKeys.length === Object.keys(b).length && aKeys.every((key) => a[key] === b[key]);
+}
+
+function withoutPluginInLeases(leases: Readonly<Record<string, ClientLease>>, pluginId: string): Readonly<Record<string, ClientLease>> {
+  let changed = false;
+  const next: Record<string, ClientLease> = {};
+  for (const [clientId, lease] of Object.entries(leases)) {
+    if (lease.plugins[pluginId] === undefined) {
+      next[clientId] = lease;
+      continue;
+    }
+    changed = true;
+    const plugins = { ...lease.plugins };
+    delete plugins[pluginId];
+    next[clientId] = { plugins };
+  }
+  return changed ? next : leases;
 }
 
 function sameOrigin(a: PluginSource, b: PluginSource): boolean {

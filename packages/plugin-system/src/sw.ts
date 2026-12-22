@@ -26,8 +26,10 @@ interface ExtendableEvent extends Event {
 }
 interface FetchEvent extends ExtendableEvent {
   readonly request: Request;
-  /** The client that made the request; empty for navigations. */
+  /** The client that made the request; for navigations, the previous client when replacing one. */
   readonly clientId: string;
+  /** The client that replaces the previous one during a navigation; empty otherwise. */
+  readonly resultingClientId?: string;
   respondWith(response: Promise<Response>): void;
 }
 interface WorkerMessageEvent extends ExtendableEvent {
@@ -36,6 +38,7 @@ interface WorkerMessageEvent extends ExtendableEvent {
   readonly ports: readonly MessagePort[];
 }
 interface Client {
+  readonly id: string;
   readonly url: string;
   postMessage(message: unknown): void;
 }
@@ -76,6 +79,7 @@ const kernel = new Kernel({
     fetchTrustRecord: () => fetchTrustRecord(__ATTESTATION_HOST__, { fetch: (url, init) => self.fetch(url, init) }),
   } : {}),
   pagesOpen: async () => (await self.clients.matchAll({ type: 'window' })).length > 0,
+  windowClients: async () => (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).map((client) => client.id),
   notify: (notice: KernelNotice) => {
     void self.clients.matchAll({ type: 'window' }).then((clients) => {
       for (const client of clients) client.postMessage({ source: 'online-gal-kernel', ...notice });
@@ -113,6 +117,11 @@ self.addEventListener('message', (event) => {
 self.addEventListener('fetch', (event) => {
   const route = kernel.route(event.request);
   if (route === null) return;
-  event.respondWith(kernel.respond(event.request, route, event.clientId));
-  if (event.request.mode === 'navigate') event.waitUntil(kernel.maybeCheckUpdates());
+  const response = kernel.respond(event.request, route, event.clientId, event.resultingClientId ?? '');
+  event.respondWith(response);
+  if (event.request.mode === 'navigate') {
+    // The navigation itself updates plugins before serving; after the response,
+    // prune clients replaced by this navigation and retire generations they no longer occupy.
+    event.waitUntil(response.then(() => kernel.collectGarbage()).catch((error: unknown) => log('navigation cleanup failed', error)));
+  }
 });
