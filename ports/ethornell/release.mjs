@@ -12,6 +12,21 @@ export const archiveHash =
   '9f19090cb81304b0e63eab590f9fbf17cec98fe496df90be0fd1948e03202cab';
 export const port = fileURLToPath(new URL('.', import.meta.url));
 export const installed = join(port, 'out', version);
+const fontSourceCommit = 'ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9';
+export const fontUrl = `https://api.github.com/repos/google/fonts/contents/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf?ref=${fontSourceCommit}`;
+export const fontName = 'NotoSansJP-Variable.ttf';
+export const fontFile = join(port, 'out', fontName);
+
+export const bundledAssets = Object.freeze({
+  [fontName]: {
+    size: 9_589_900,
+    sha256: 'c2f3b4d463500a2ddcd3849cded1fceeb9fd6d1c32e6cbecd568453ba50fc68f',
+  },
+  'NotoSansJP-OFL.txt': {
+    size: 4_388,
+    sha256: '1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9',
+  },
+});
 
 export const expectedAssets = Object.freeze({
   'index.html': {
@@ -66,42 +81,51 @@ function safePath(path) {
   }
 }
 
+function verifiedFile(file, expected) {
+  if (!existsSync(file)) throw new Error(`Ethornell: missing release file: ${file}`);
+  if (realpathSync(file) !== resolve(file) || !lstatSync(file).isFile()) {
+    throw new Error(`Ethornell: invalid release file: ${file}`);
+  }
+  const bytes = readFileSync(file);
+  if (bytes.length !== expected.size || sha256(bytes) !== expected.sha256) {
+    throw new Error(`Ethornell: release integrity mismatch: ${file}`);
+  }
+  return bytes;
+}
+
 // The app serves exactly this allow-list, never a recursive walk of out/.
 export function readRelease(directory = installed) {
   if (!existsSync(directory)) return null;
   const assets = new Map();
   for (const [path, expected] of Object.entries(expectedAssets)) {
     safePath(path);
-    const file = join(directory, path);
-    if (!existsSync(file)) throw new Error(`Ethornell: missing release file: ${path}`);
-    if (realpathSync(file) !== resolve(file) || !lstatSync(file).isFile()) {
-      throw new Error(`Ethornell: invalid release file: ${path}`);
-    }
-    const bytes = readFileSync(file);
-    if (bytes.length !== expected.size || sha256(bytes) !== expected.sha256) {
-      throw new Error(`Ethornell: release integrity mismatch: ${path}`);
-    }
-    assets.set(path, bytes);
+    assets.set(path, verifiedFile(join(directory, path), expected));
   }
   return assets;
 }
 
+export function readFont(file = fontFile) {
+  return verifiedFile(file, bundledAssets[fontName]);
+}
+
 function patchIndex(html) {
-  return html
-    .toString('utf8')
+  // Preserve the elements that main.js binds to, but never paint a standalone
+  // launcher, even before the module loads or when font/worker startup fails.
+  const launcher = '<main id="launcher">';
+  if (!html.includes(launcher)) throw new Error('Ethornell: missing upstream launcher');
+  return html.toString('utf8')
     .replace('<html lang="en">', '<html lang="zh-CN">')
-    .replace('Open game folder…', '打开游戏目录…')
-    .replace('Choose font…', '选择字体…')
-    .replace('<summary>Options</summary>', '<summary>选项</summary>')
-    .replace('Chinese (GBK) script text', '中文（GBK）文本')
-    .replace('HiDPI text', '高清文字')
-    .replace('No sound', '静音');
+    .replace('<body>', '<body style="background:#000;color:#fff">')
+    .replace(launcher, '<p id="host-notice" role="status" hidden></p><main id="launcher" hidden inert>');
 }
 
 // Produce the exact bytes that will be hashed, staged and signed by the manager.
 export function runtimeAssets() {
   const assets = readRelease();
   if (!assets) throw new Error('Alpha requires the pinned Ethornell Web release');
+  assets.set(fontName, readFont());
+  const license = 'NotoSansJP-OFL.txt';
+  assets.set(license, verifiedFile(join(port, license), bundledAssets[license]));
   const bridge = readFileSync(join(port, 'onlinegal-bridge.js'), 'utf8');
   assets.set('index.html', Buffer.from(patchIndex(assets.get('index.html'))));
   assets.set('main.js', Buffer.concat([assets.get('main.js'), Buffer.from(`\n${bridge}\n`)]));

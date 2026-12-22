@@ -62,9 +62,12 @@ required and applies to the transcribed portions in their original form.
 
 [Ethornell Web](https://github.com/xmoezzz/ethornell-rs/tree/28c5294b80d554e6c7e6d49f6d16d9994b6bc66d)
 is used under [MPL-2.0](ports/ethornell/LICENSE). The Alpha build includes its
-license, localizes the launcher in [release.mjs](ports/ethornell/release.mjs)
+license, adapts the launcher in [release.mjs](ports/ethornell/release.mjs)
 and appends the [host bridge](ports/ethornell/onlinegal-bridge.js) to `main.js`.
-The original source is available at the commit linked above. Game files and
+The original source is available at the commit linked above.
+
+The Ethornell adapter also ships the [Noto Sans JP variable font](https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/notosansjp)
+under [SIL OFL 1.1](ports/ethornell/NotoSansJP-OFL.txt). Game files and
 user-supplied fonts are not redistributed.
 
 ## CatSystem2 Web — browser runtime

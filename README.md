@@ -2,7 +2,7 @@
 
 一个**运行在浏览器中**的多引擎视觉小说平台。导入本地游戏文件夹或压缩包，平台识别引擎并选择运行时；是否能启动取决于该运行时及引擎资产是否可用。游戏文件不上传，存档写入浏览器本地数据库。
 
-**v0.0.3alpha** 新增 [Ethornell / BGI](ports/ethornell/README.md) 实验性支持。选择含 `system.arc` 的游戏根目录；首次启动可能需要选择日文字体。引擎按需读取本地游戏数据，存档使用游戏内菜单。用 `npm run build:alpha` 构建包含四个引擎的 Alpha 版本。
+**v0.0.3alpha** 新增 [Ethornell / BGI](ports/ethornell/README.md) 实验性支持。导入含 `system.arc` 的游戏根目录后，可从游戏库直接启动，无需另选字体。引擎按需读取本地游戏数据，存档使用游戏内菜单。用 `npm run build:alpha` 构建包含四个引擎的 Alpha 版本。
 
 ## 源码、构建与当前交付边界
 

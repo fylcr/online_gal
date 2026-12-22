@@ -15,6 +15,9 @@ import {
   archiveHash,
   archiveSize,
   expectedAssets,
+  fontFile,
+  fontUrl,
+  readFont,
   installed,
   port,
   releaseUrl,
@@ -143,7 +146,7 @@ function extractRelease(archive, destination) {
   writeFileSync(join(destination, 'LICENSE'), license, { flag: 'wx' });
 }
 
-function downloadArchive(file) {
+function download(file, url, accept = 'application/octet-stream') {
   execFileSync(
     'curl',
     [
@@ -159,13 +162,30 @@ function downloadArchive(file) {
       '--max-time',
       '900',
       '--header',
-      'Accept: application/octet-stream',
+      `Accept: ${accept}`,
       '--output',
       file,
-      releaseUrl,
+      url,
     ],
     { stdio: 'inherit' },
   );
+}
+
+// Cache the pinned font separately, so an existing engine install can be
+// upgraded without modifying the verified upstream tree or downloading it again.
+mkdirSync(dirname(installed), { recursive: true });
+if (existsSync(fontFile)) {
+  readFont();
+} else {
+  const stage = mkdtempSync(join(dirname(fontFile), 'font-stage-'));
+  try {
+    const candidate = join(stage, 'font.ttf');
+    download(candidate, fontUrl, 'application/vnd.github.raw+json');
+    readFont(candidate);
+    renameSync(candidate, fontFile);
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
+  }
 }
 
 const suppliedArchive = process.argv[2] ? resolve(process.argv[2]) : null;
@@ -177,10 +197,9 @@ if (existsSync(installed)) {
 
 const temporary = mkdtempSync(join(tmpdir(), 'online-gal-ethornell-'));
 const archive = suppliedArchive ?? join(temporary, 'ethornell-web.zip');
-mkdirSync(dirname(installed), { recursive: true });
 const stage = mkdtempSync(join(dirname(installed), `${version}-stage-`));
 try {
-  if (!suppliedArchive) downloadArchive(archive);
+  if (!suppliedArchive) download(archive, releaseUrl);
   extractRelease(archive, stage);
   renameSync(stage, installed);
   console.log(

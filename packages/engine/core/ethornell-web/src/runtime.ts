@@ -56,8 +56,11 @@ export class EthornellRuntime implements RuntimeInstance {
   private frame: HTMLIFrameElement | null = null;
   private started = false;
   private disposed = false;
-  private resolveStart: (() => void) | null = null;
-  private rejectStart: ((error: Error) => void) | null = null;
+  private pending: {
+    expected: 'ready' | 'started';
+    resolve: () => void;
+    reject: (error: Error) => void;
+  } | null = null;
 
   constructor(
     private readonly host: RuntimeHost,
@@ -67,42 +70,33 @@ export class EthornellRuntime implements RuntimeInstance {
 
   private readonly onMessage = (event: MessageEvent<unknown>): void => {
     const frame = this.frame;
-    if (
-      !frame ||
-      event.source !== frame.contentWindow ||
-      event.origin !== window.location.origin
-    ) {
+    if (!frame || event.source !== frame.contentWindow || event.origin !== window.location.origin) {
       return;
     }
     const message = event.data as Partial<BridgeMessage> | null;
     if (!message || message.channel !== CHANNEL) return;
 
     switch (message.type) {
+      case 'ready':
       case 'started':
-        this.started = true;
-        this.resolveStart?.();
-        this.resolveStart = null;
-        this.rejectStart = null;
-        break;
-      case 'font-required':
-        this.host.log(
-          'info',
-          'Ethornell needs a Japanese font. Choose one in the engine frame to continue.',
-        );
+        if (message.type === this.pending?.expected) {
+          this.started = message.type === 'started';
+          this.pending.resolve();
+        }
         break;
       case 'title':
         if (message.title) this.host.notify({ type: 'title', title: message.title });
         break;
       case 'closed':
-        this.host.notify({ type: 'session-end' });
+        if (this.started) this.host.notify({ type: 'session-end' });
+        else this.pending?.reject(new RuntimeError('Ethornell closed during startup.', this.runtimeId));
         break;
       case 'error': {
         const error = new RuntimeError(
-          message.message ?? 'Ethornell Web stopped unexpectedly.',
+          message.message || 'Ethornell Web stopped unexpectedly.',
           this.runtimeId,
         );
-        this.rejectStart?.(error);
-        this.rejectStart = null;
+        this.pending?.reject(error);
         this.host.log('error', error.message);
         if (this.started) this.host.notify({ type: 'fatal', message: error.message });
         break;
@@ -110,7 +104,28 @@ export class EthornellRuntime implements RuntimeInstance {
     }
   };
 
+  // An iframe load event also fires on a 404. Wait for the installed bridge to
+  // acknowledge readiness before sending any game files to the frame.
+  private async waitFor(expected: 'ready' | 'started', send: () => void): Promise<void> {
+    const ready = expected === 'ready';
+    let timer: number | undefined;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        this.pending = { expected, resolve, reject };
+        timer = window.setTimeout(() => {
+          const reason = ready ? 'Ethornell page did not load in time.' : 'Ethornell did not start.';
+          reject(new RuntimeError(reason, this.runtimeId));
+        }, ready ? 30_000 : 300_000);
+        send();
+      });
+    } finally {
+      window.clearTimeout(timer);
+      this.pending = null;
+    }
+  }
+
   async load(): Promise<void> {
+    if (this.disposed) throw new RuntimeError('Ethornell session closed.', this.runtimeId);
     if (this.frame) throw new RuntimeError('Ethornell already started', this.runtimeId);
     if (typeof window === 'undefined') {
       throw new RuntimeError('Ethornell Web requires a browser.', this.runtimeId);
@@ -131,40 +146,12 @@ export class EthornellRuntime implements RuntimeInstance {
     const frame = document.createElement('iframe');
     frame.title = 'Ethornell / BGI';
     frame.src = `${this.base}index.html?online-gal=1`;
-    frame.setAttribute('allow', 'autoplay; local-fonts');
-    frame.style.cssText =
-      // Keep the font picker clickable above the host's loading overlay.
-      'position:absolute;inset:0;z-index:1;width:100%;height:100%;border:0;background:#000';
-
-    const loaded = new Promise<void>((resolve, reject) => {
-      const timer = window.setTimeout(
-        () => reject(new RuntimeError('Ethornell page did not load in time.', this.runtimeId)),
-        30_000,
-      );
-      frame.addEventListener(
-        'load',
-        () => {
-          window.clearTimeout(timer);
-          resolve();
-        },
-        { once: true },
-      );
-      frame.addEventListener(
-        'error',
-        () => {
-          window.clearTimeout(timer);
-          reject(new RuntimeError('Ethornell page could not be loaded.', this.runtimeId));
-        },
-        { once: true },
-      );
-    });
-
+    frame.setAttribute('allow', 'autoplay');
+    frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;background:#000';
     this.frame = frame;
     window.addEventListener('message', this.onMessage);
-    this.host.canvas.after(frame);
-
     try {
-      await loaded;
+      await this.waitFor('ready', () => this.host.canvas.after(frame));
       if (this.disposed) throw new RuntimeError('Ethornell session closed.', this.runtimeId);
       const gameId = String(this.options.gameId ?? this.host.source.name);
       const configured = this.options.gameConfig?.gbk;
@@ -172,37 +159,12 @@ export class EthornellRuntime implements RuntimeInstance {
         ? configured
         : this.host.setting('ethornell.gbk', false);
       const hidpiText = this.host.setting('ethornell.hidpiText', false);
-      const silent = this.host.setting('ethornell.silent', false);
-      const started = new Promise<void>((resolve, reject) => {
-        this.resolveStart = resolve;
-        this.rejectStart = reject;
-      });
-      frame.contentWindow?.postMessage(
-        {
-          channel: CHANNEL,
-          type: 'start',
-          gameId,
-          entries,
-          options: { gbk, hidpiText, silent },
-        },
-        window.location.origin,
-      );
-      let startTimer = 0;
-      try {
-        await Promise.race([
-          started,
-          new Promise<never>((_, reject) =>
-            startTimer = window.setTimeout(
-              () => reject(new RuntimeError('Ethornell did not start.', this.runtimeId)),
-              300_000,
-            ),
-          ),
-        ]);
-      } finally {
-        window.clearTimeout(startTimer);
-      }
+      const silent = this.host.setting('mute', false) || this.host.setting('ethornell.silent', false);
+      await this.waitFor('started', () => this.sendBridge({
+        type: 'start', gameId, entries, options: { gbk, hidpiText, silent },
+      }));
     } catch (error) {
-      await this.dispose();
+      this.dispose();
       throw error;
     }
   }
@@ -238,10 +200,8 @@ export class EthornellRuntime implements RuntimeInstance {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.rejectStart?.(new RuntimeError('Ethornell session closed.', this.runtimeId));
-    this.resolveStart = null;
-    this.rejectStart = null;
-    window.removeEventListener('message', this.onMessage);
+    this.pending?.reject(new RuntimeError('Ethornell session closed.', this.runtimeId));
+    if (this.frame) window.removeEventListener('message', this.onMessage);
     this.frame?.remove();
     this.frame = null;
   }

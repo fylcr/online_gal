@@ -1,90 +1,76 @@
-// Appended to the pinned upstream main.js so it can close over its worker,
-// font chooser and UI state without changing the upstream worker ABI.
+// Appended to the pinned upstream ES module. The library owns file selection,
+// permission recovery and loading UI; only the game stage and dialogs are shown.
 const onlineGalChannel = 'online-gal:ethornell';
-let onlineGalPendingStart = null;
+let onlineGalStarting = false;
 
 function onlineGalPost(type, detail = {}) {
-  if (window.parent !== window) {
-    window.parent.postMessage(
-      { channel: onlineGalChannel, type, ...detail },
-      window.location.origin,
-    );
-  }
+  window.parent.postMessage({ channel: onlineGalChannel, type, ...detail }, window.location.origin);
 }
 
-async function onlineGalStart(message) {
-  const entries = Array.isArray(message.entries) ? message.entries : [];
-  const gameId = String(message.gameId || 'Ethornell game');
-  if (!entries.some(({ path }) => path.toLowerCase() === 'system.arc')) {
-    throw new Error('The selected game folder has no system.arc at its root.');
-  }
-
-  await restoreHidpiText;
+async function onlineGalFont(entries) {
+  // Keep an existing user preference, but never call queryLocalFonts: loading
+  // a saved record is not a user gesture and cannot request that permission.
   await showFont();
-  const options = message.options || {};
-  if (typeof options.gbk === 'boolean') $('gbk').checked = options.gbk;
-  if (typeof options.hidpiText === 'boolean') $('hidpi-text').checked = options.hidpiText;
-  if (typeof options.silent === 'boolean') $('silent').checked = options.silent;
-
-  const font = await chooseFont(entries);
-  if (font) {
-    await start(gameId, entries, font);
-    return;
+  if (storedFont?.bytes?.byteLength) return storedFont;
+  const own = entries.find(({ path }) => !path.includes('/') && /\.(ttf|otf|ttc)$/i.test(path));
+  if (own) {
+    const bytes = await own.file.arrayBuffer().catch(() => null);
+    if (bytes?.byteLength) return { name: own.path, bytes };
   }
-
-  onlineGalPendingStart = { gameId, entries };
-  const folder = $('folder').closest('label');
-  if (folder) folder.hidden = true;
-  status('请选择支持日文的字体文件以启动游戏。');
-  onlineGalPost('font-required');
+  const response = await fetch(new URL('NotoSansJP-Variable.ttf', document.baseURI));
+  if (!response.ok) throw new Error(`无法加载内置日文字体（HTTP ${response.status}）`);
+  const bytes = await response.arrayBuffer();
+  if (!bytes.byteLength) throw new Error('内置日文字体为空');
+  return { name: 'Noto Sans JP', bytes };
 }
 
-$('font').addEventListener('change', async (event) => {
-  const pending = onlineGalPendingStart;
-  const file = event.target.files && event.target.files[0];
-  if (!pending || !file) return;
-  onlineGalPendingStart = null;
-  try {
-    await start(pending.gameId, pending.entries, {
-      name: file.name,
-      bytes: await file.arrayBuffer(),
-    });
-  } catch (error) {
-    onlineGalPost('error', { message: String(error) });
-  }
-});
+async function onlineGalStart({ gameId, entries, options }) {
+  await restoreHidpiText;
+  $('gbk').checked = options.gbk;
+  $('hidpi-text').checked = options.hidpiText;
+  $('silent').checked = options.silent;
+  await start(gameId, entries, await onlineGalFont(entries));
+}
 
+// Upstream fail() reopens the standalone launcher, and 'closed' reloads it.
+// Neither belongs in a hosted session. Also catch worker.onerror, which does
+// not go through onWorkerMessage (e.g. a missing worker module).
+function onlineGalStop(type, message) {
+  worker?.terminate();
+  if (audio) void audio.context.close().catch(() => {});
+  $('stage').hidden = true;
+  const notice = $('host-notice');
+  notice.textContent = message;
+  notice.hidden = false;
+  onlineGalPost(type, { message });
+}
+
+fail = (message) => onlineGalStop('error', message || 'Ethornell 运行失败');
 const onlineGalOriginalMessageHandler = onWorkerMessage;
 onWorkerMessage = (event) => {
-  const message = event.data || {};
+  const message = event.data;
+  if (message.type === 'closed') return onlineGalStop('closed', '游戏已退出');
   if (message.type === 'started') onlineGalPost('started');
-  else if (message.type === 'title') onlineGalPost('title', { title: message.text || '' });
-  else if (message.type === 'error') onlineGalPost('error', { message: message.message });
-  else if (message.type === 'closed') onlineGalPost('closed');
+  if (message.type === 'title') onlineGalPost('title', { title: message.text });
   onlineGalOriginalMessageHandler(event);
 };
 
 window.addEventListener('message', (event) => {
   if (event.source !== window.parent || event.origin !== window.location.origin) return;
   const message = event.data;
-  if (!message || message.channel !== onlineGalChannel) return;
-  if (message.type === 'start') {
-    onlineGalStart(message).catch((error) =>
-      onlineGalPost('error', { message: error instanceof Error ? error.message : String(error) }),
-    );
+  if (message?.channel !== onlineGalChannel) return;
+  if (message.type === 'start' && !onlineGalStarting) {
+    onlineGalStarting = true;
+    onlineGalStart(message).catch((error) => fail(error instanceof Error ? error.message : String(error)));
   } else if (message.type === 'pause' && worker) {
     worker.postMessage({ type: 'pause', mask: message.mask ? 1 : 0 });
-  } else if (message.type === 'close' && worker) {
-    worker.postMessage({ type: 'close' });
   }
 });
 
-// The worker page is created outside a user gesture. Resume its audio context
-// after the first actual interaction inside the game frame.
+// AudioContext may be suspended until the first interaction in the game.
 const onlineGalResumeAudio = () => {
-  if (audio && audio.context.state === 'suspended') {
-    void audio.context.resume().catch(() => {});
-  }
+  if (audio?.context.state === 'suspended') void audio.context.resume().catch(() => {});
 };
 window.addEventListener('pointerdown', onlineGalResumeAudio);
 window.addEventListener('keydown', onlineGalResumeAudio);
+if (window.parent !== window) onlineGalPost('ready');

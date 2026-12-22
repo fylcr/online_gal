@@ -21,7 +21,10 @@ export function checkBrowserSupport(): BrowserSupport {
     decompressionStream: typeof scope.DecompressionStream === 'function',
     audioContext:
       typeof scope.AudioContext === 'function' || typeof scope.webkitAudioContext === 'function',
-    offscreenCanvas: typeof scope.OffscreenCanvas === 'function',
+    offscreenCanvas:
+      typeof scope.OffscreenCanvas === 'function' &&
+      typeof scope.HTMLCanvasElement === 'function' &&
+      typeof HTMLCanvasElement.prototype.transferControlToOffscreen === 'function',
     webAssembly: typeof scope.WebAssembly === 'object',
   };
 }
@@ -44,6 +47,10 @@ export function unsupportedReason(
 ): string | null {
   if (!support.indexedDb) return '此浏览器不支持 IndexedDB，无法保存游戏库与存档。';
   switch (runtimeId) {
+    case 'ethornell':
+      if (!support.webAssembly) return 'Ethornell 需要 WebAssembly，请升级浏览器。';
+      if (!support.offscreenCanvas) return 'Ethornell 需要 OffscreenCanvas，请升级浏览器。';
+      return null;
     case 'krkr2':
       if (!support.decompressionStream) {
         return 'KiriKiri 需要 DecompressionStream 来解包 XP3 资源，请升级浏览器。';

@@ -26,12 +26,9 @@ async function probe(game: ProbeContext): Promise<ProbeResult | null> {
     const blob = await game.source.getBlob?.(systemArc);
     if (!blob) return null;
 
-    let header: Uint8Array;
-    if (game.source.readRange) {
-      header = await game.source.readRange(systemArc, 0, 12);
-    } else {
-      header = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
-    }
+    // A direct Blob already provides bounded reads, even on sources whose
+    // readRange implementation has to materialise a whole archive.
+    const header = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
     const magic = new TextDecoder('ascii').decode(header);
     if (magic !== 'BURIKO ARC20') return null;
 

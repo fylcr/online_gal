@@ -35,17 +35,19 @@ runtime.
 ## Upstream host bridge
 
 The release page's `main.js` is extended at build time with
-[`onlinegal-bridge.js`](onlinegal-bridge.js). The bridge calls the upstream
-`start(gameId, entries, font)` and forwards start, title, error, close, and pause
-messages between the host and the worker. It preserves the upstream worker
-ABI. When no game or system font can be selected automatically, the upstream
-font button remains available in the frame.
+[`onlinegal-bridge.js`](onlinegal-bridge.js). The standalone launcher stays
+hidden from first paint. After a same-origin `ready` handshake the host sends
+the existing library ID, game files and settings once. The bridge invokes
+`start(gameId, entries, font)` without changing the worker ABI. Errors and
+game close events go back to the host instead of reopening the launcher.
+Only the library handles recovery of expired directory permissions.
 
-The upstream release ZIP does not contain its license file. The pinned MPL-2.0
-license is kept here as [`LICENSE`](LICENSE) and included beside the installed
-WebAssembly assets. The upstream repository at the pinned commit provides the
-source corresponding to the release; the bridge source remains in this
-repository.
+Font selection prefers a previously saved font, then a font in the game's
+root directory, then the bundled Noto Sans JP. It does not prompt for local
+font access. The installer verifies and caches the fallback font separately
+in `ports/ethornell/out/`; the Alpha manifest includes `NotoSansJP-Variable.ttf`,
+its [OFL license](NotoSansJP-OFL.txt), and the upstream [MPL license](LICENSE).
+See [third-party notices](../../THIRD_PARTY_NOTICES.md) for pinned sources.
 
 ## Test fixture
 

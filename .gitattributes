@@ -18,6 +18,10 @@
 *.otf binary
 *.zip binary
 
+# Keep the pinned upstream license byte-identical, including its line endings
+# and the trailing space in the original OFL text.
+ports/ethornell/NotoSansJP-OFL.txt -text whitespace=-blank-at-eol
+
 # The vendored official SDK is committed byte-for-byte, because the recipes under
 # `ports/artemis/reverse/` assert byte-identity and export-surface equality against
 # exactly these files.  `Copyright.txt` in that tree is CRLF, so the blanket

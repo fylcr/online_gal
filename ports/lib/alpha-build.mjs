@@ -3,7 +3,7 @@ import { readFile, readdir, lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { manifestName, readRelease, version } from '../catsystem2/release.mjs';
 
-import { expectedAssets, runtimeInventory, sourceCommit, version as ethornellVersion } from '../ethornell/release.mjs';
+import { bundledAssets, expectedAssets, runtimeInventory, sourceCommit, version as ethornellVersion } from '../ethornell/release.mjs';
 
 export const ALPHA_DISPLAY = 'v0.0.3alpha';
 export const ALPHA_VERSION = '0.0.3-alpha';
@@ -11,7 +11,7 @@ export const ALPHA_MANIFEST = 'ports/lib/engine-artifacts.json';
 export const ALPHA_ENGINES = Object.freeze({
   'ethornell': {
     key: 'ethornell', upstream: 'xmoezzz/ethornell-rs',
-    files: Object.keys(expectedAssets).map((name) => ethornellVersion + '/' + name),
+    files: Object.keys({ ...expectedAssets, ...bundledAssets }).map((name) => ethornellVersion + '/' + name),
   },
   'catsystem2': { key: 'catsystem2', upstream: 'retrom-project/catsystem2-web', files: [manifestName] },
   'onscripter-wasm': { key: 'ons', upstream: 'YuriSizuku/OnscripterYuri', files: ['onsyuri.js', 'onsyuri.wasm', 'onsyuri.html'] },
