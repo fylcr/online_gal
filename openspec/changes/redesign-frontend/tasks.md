@@ -86,6 +86,8 @@ Chromium 156.0.8078.4 在隔离配置中导入两份含松散 `00.txt` 的合成
 
 6.5 验证：`test/local-library-browser.e2e.mjs` 在 Chromium 159 使用合成画布，覆盖 1920×1080、390×844、844×390 三个窗口，640×480 → 1280×720 画面切换、视频层边界、触控坐标和控制栏隐藏与恢复。独立 HTML 夹具验证 iframe 覆盖全窗及返回游戏库。仅验证播放页布局与输入，不替代真实游戏验收。
 
+6.5 Alpha 交付：`3155bdebebc3ac8760155b80b75315b147041628` 通过[预检](https://github.com/fylcr/online_gal/actions/runs/50939592832)和[正式制品校验](https://github.com/fylcr/online_gal/actions/runs/50939809007)，使用 [manager-v0.0.2-alpha-r4](https://github.com/fylcr/online_gal/releases/tag/manager-v0.0.2-alpha-r4)。管理器 manifest 为 `be54fb789e7bb612209224a916741177a17ab915b561da49bb6d93c2a5ea7914`；引擎制品和诊断插件与 r3 一致，站点仍为 `v0.0.2alpha`。
+
 ## 7. 收尾与验收
 
 - [ ] 7.1 删除 `global.css` 中不再使用的旧变量；检查所有 `<style>` 都有原因注释。验证：`grep -rn "<style" apps/app/src` 每处带注释。
