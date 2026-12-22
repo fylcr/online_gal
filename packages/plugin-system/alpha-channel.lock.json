@@ -1,17 +1,64 @@
 {
   "format": 1,
   "repository": "fylcr/online_gal",
-  "releaseTag": "manager-v0.0.2-alpha-r5",
-  "asset": "online-gal.manager-0.1.0_54d53ffca5b6.tar.gz",
-  "archiveSha256": "89c7d577b27aae9f9be8d62b29d8be5e6454859b137912eea54ac15ffa7c4d0a",
-  "sourceSha": "c6956780682ea6bdfdd9a8efb2390382eafbf7e9",
-  "manifestSha256": "3a789eecc4565c7a6f8d59b6158b5009f6820e87d384aaa1aa1505443be3b755",
+  "releaseTag": "manager-v0.0.3-alpha-r1",
+  "asset": "online-gal.manager-0.1.0_c68fe320d313.tar.gz",
+  "archiveSha256": "5544c811a388643e033d7f4ea1525d14a494ecdcbadf81d864033ebeefaabaf2",
+  "sourceSha": "29a641ffca4fda5170b1b171a13e8dad3142d250",
+  "manifestSha256": "ce1ef8b03830e0e7a5c121711d0cec75fed659454b0cfb4029fe7823d017514d",
   "diagnostics": {
     "asset": "online-gal.diagnostics-0.0.1-alpha_8d9c3f5be8fd.tar.gz",
     "archiveSha256": "c44108ad080ef9dd11647ebd0ee5a9b58a71288a3d88518a7bbc979316f00f7f",
     "manifestSha256": "96c56db1503cb4176a240d8f0e86aa4d1061b9dfc9336e8aa2f0c29a45dd73da"
   },
   "engines": [
+    {
+      "id": "ethornell",
+      "releaseTag": "pre-release",
+      "upstream": "https://github.com/xmoezzz/ethornell-rs @ 28c5294b80d554e6c7e6d49f6d16d9994b6bc66d",
+      "files": [
+        {
+          "name": "pre-release/index.html",
+          "size": 1591,
+          "sha256": "f58697bc886fd99f9e683279edfdd3a9c788a24b74f4b7622c08ef5033e73da1"
+        },
+        {
+          "name": "pre-release/main.js",
+          "size": 16901,
+          "sha256": "75dd4b326371c423c305f55637039581c58ef821fecf71181921f7d41a2fcad9"
+        },
+        {
+          "name": "pre-release/worker.js",
+          "size": 5586,
+          "sha256": "61d82490a8bae08602980d32db51a4000b9c5ded3e0e5af25703649ec6d09989"
+        },
+        {
+          "name": "pre-release/audio-worklet.js",
+          "size": 1545,
+          "sha256": "fbddeac9b96851a4ab64c47e7e6aaa2a8da843b15fec6897065e125ed708e57c"
+        },
+        {
+          "name": "pre-release/style.css",
+          "size": 2439,
+          "sha256": "98070cffb114fbe9a6a7802f194c70d8cd1645186d9ba8a7413c8ca3b045022a"
+        },
+        {
+          "name": "pre-release/pkg/ethornell_web.js",
+          "size": 137380,
+          "sha256": "8144d1c454e56f29517d9192b11b3ad0b94d8c938ac9e41e30f4988f3853bcbc"
+        },
+        {
+          "name": "pre-release/pkg/ethornell_web_bg.wasm",
+          "size": 24123776,
+          "sha256": "44600cd84bade968f9ac6de8bd2d5a72aba1f48650e6d165641d7541baafd3f0"
+        },
+        {
+          "name": "pre-release/LICENSE",
+          "size": 16726,
+          "sha256": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04"
+        }
+      ]
+    },
     {
       "id": "catsystem2",
       "releaseTag": "v0.11.0",
