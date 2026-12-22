@@ -38,9 +38,9 @@
  *      a value: a criterion that prints a blank is worse than no criterion)
  *   2. the consumer's top level has exactly one `@online-gal` package: `engines`
  *   3. the installed manifest declares no `dependencies`
- *   4. `listEngines()`, `engineProviders()` and `ENGINE_PACKAGES` each report 9
- *   5. every vendored package (13 of them) resolves *and* imports, from inside the archive
- *   6. none of those 13 resolves from the consumer's top level -- the executable proof that the
+ *   4. `listEngines()`, `engineProviders()` and `ENGINE_PACKAGES` each report 10
+ *   5. every vendored package (14 of them) resolves *and* imports, from inside the archive
+ *   6. none of those 14 resolves from the consumer's top level -- the executable proof that the
  *      vendored tree is the only tree, and that dropping `dependencies` is not a latent break
  *   7. `engine-core-artemis-compat`'s `dist/host/{boot,eh,runtime,asyncify,fd,bridge}.js` deep-import
  *   8. the repository did not change during any of it
@@ -95,10 +95,10 @@ const repoRoot = resolve(here, '..', '..');
 /** The values that make the aggregate what it is; a change to any of them is a deliberate act. */
 const EXPECTED = {
   topLevelPackages: ['engines'],
-  vendoredPackageCount: 13,
-  listEngines: 9,
-  engineProviders: 9,
-  enginePackages: 9,
+  vendoredPackageCount: 14,
+  listEngines: 10,
+  engineProviders: 10,
+  enginePackages: 10,
 };
 const ARTEMIS_HOST_MODULES = ['boot', 'eh', 'runtime', 'asyncify', 'fd', 'bridge'];
 
