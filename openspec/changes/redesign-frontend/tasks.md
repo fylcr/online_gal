@@ -88,6 +88,8 @@ Chromium 156.0.8078.4 在隔离配置中导入两份含松散 `00.txt` 的合成
 
 6.5 Alpha 交付：`3155bdebebc3ac8760155b80b75315b147041628` 通过[预检](https://github.com/fylcr/online_gal/actions/runs/50939592832)和[正式制品校验](https://github.com/fylcr/online_gal/actions/runs/50939809007)，使用 [manager-v0.0.2-alpha-r4](https://github.com/fylcr/online_gal/releases/tag/manager-v0.0.2-alpha-r4)。管理器 manifest 为 `be54fb789e7bb612209224a916741177a17ab915b561da49bb6d93c2a5ea7914`；引擎制品和诊断插件与 r3 一致，站点仍为 `v0.0.2alpha`。
 
+6.5 生产复测（BSK / Edge）：在 `onlinegal.de5.net` 上用已有的自动频道配置打开 CatSystem2 游戏，发现注册表是 r4，浏览器却仍装有 r3（`0.1.0+1ce6efd1e91c`）。在 1920×1080 视口中，标题画面只占 1024×576，顶部栏占 48 px。通过 `/__kernel/` 的「检查更新」更新到 r4（`0.1.0+8278e23efb80`），重新打开同一游戏后，内部分辨率仍为 1024×576，画面铺满 1920×1080；调为 1536×824 时画面约 1465×824，恢复 847×885 时约 847×476，均居中且无裁剪。以后复测既有浏览器时先核对已安装版本，不能只看站点版本号或服务器注册表。此记录只验证标题页缩放，不代替用户游玩验收。已关闭 BSK 会话并清理本轮 `.test/fit-edge/` 内的 7 张临时截图。
+
 ## 7. 收尾与验收
 
 - [ ] 7.1 删除 `global.css` 中不再使用的旧变量；检查所有 `<style>` 都有原因注释。验证：`grep -rn "<style" apps/app/src` 每处带注释。
