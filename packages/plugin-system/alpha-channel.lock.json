@@ -1,11 +1,11 @@
 {
   "format": 1,
   "repository": "fylcr/online_gal",
-  "releaseTag": "manager-v0.0.3-alpha-r1",
-  "asset": "online-gal.manager-0.1.0_c68fe320d313.tar.gz",
-  "archiveSha256": "5544c811a388643e033d7f4ea1525d14a494ecdcbadf81d864033ebeefaabaf2",
-  "sourceSha": "29a641ffca4fda5170b1b171a13e8dad3142d250",
-  "manifestSha256": "ce1ef8b03830e0e7a5c121711d0cec75fed659454b0cfb4029fe7823d017514d",
+  "releaseTag": "manager-v0.0.3-alpha-r2",
+  "asset": "online-gal.manager-0.1.0_3976a0c5ca4a.tar.gz",
+  "archiveSha256": "fb40c4f2a1158f27e1bc391cddb4fce7a76bb2929f050427e77adf92b9f24220",
+  "sourceSha": "2c93e192d387086169819f445c649dbdfe9e2896",
+  "manifestSha256": "759d3b0a1767f417858c45f4b93347ec691c565e496554109f3b4bea05b0ad74",
   "diagnostics": {
     "asset": "online-gal.diagnostics-0.0.1-alpha_8d9c3f5be8fd.tar.gz",
     "archiveSha256": "c44108ad080ef9dd11647ebd0ee5a9b58a71288a3d88518a7bbc979316f00f7f",
@@ -19,13 +19,13 @@
       "files": [
         {
           "name": "pre-release/index.html",
-          "size": 1591,
-          "sha256": "f58697bc886fd99f9e683279edfdd3a9c788a24b74f4b7622c08ef5033e73da1"
+          "size": 1686,
+          "sha256": "284d6116ac56d4b20d24abfd270a533567715eba384e9cdfe414648838646106"
         },
         {
           "name": "pre-release/main.js",
-          "size": 16901,
-          "sha256": "75dd4b326371c423c305f55637039581c58ef821fecf71181921f7d41a2fcad9"
+          "size": 16906,
+          "sha256": "5aa00c27128b3d5b126efb5a37482b3592a14fb94e4d6c7f6a89cf59c381bab6"
         },
         {
           "name": "pre-release/worker.js",
@@ -56,6 +56,16 @@
           "name": "pre-release/LICENSE",
           "size": 16726,
           "sha256": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04"
+        },
+        {
+          "name": "pre-release/NotoSansJP-Variable.ttf",
+          "size": 9589900,
+          "sha256": "c2f3b4d463500a2ddcd3849cded1fceeb9fd6d1c32e6cbecd568453ba50fc68f"
+        },
+        {
+          "name": "pre-release/NotoSansJP-OFL.txt",
+          "size": 4388,
+          "sha256": "1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9"
         }
       ]
     },
