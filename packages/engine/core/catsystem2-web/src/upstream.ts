@@ -38,6 +38,11 @@ export interface PersistedSaveStore {
 
 export interface Engine {
   readonly game: GameFiles;
+  readonly narrowEncoding?: string;
+  readonly startup?: { value(...path: string[]): string | undefined };
+  readonly host: {
+    nativeTitleChanged(title: string, world: unknown): void;
+  };
   readonly identity: string;
   readonly saves?: PersistedSaveStore;
   readonly nativeStorage?: {
@@ -66,6 +71,29 @@ export interface Engine {
   cancelHostModal(): void;
   dispose(): Promise<void>;
   onError: (error: unknown) => void;
+}
+
+/** Install before initialize(), which may replace GameFiles for loose startup.xml. */
+export function bindWindowTitle(engine: Engine, signal: AbortSignal): () => string {
+  const startupTitle = engine.game.title;
+  // v0.11 can re-decode a Shift_JIS window title as GBK after sampling
+  // Chinese dialogue. Only correct the raw title when the file opener
+  // and the selected startup XML agree. Keep localized titles and the
+  // upstream active-world check, including on restore and UI changes.
+  const displayTitle = (title: string) =>
+    engine.narrowEncoding === "gbk" &&
+    title === engine.game.title &&
+    title !== startupTitle &&
+    startupTitle &&
+    !startupTitle.includes("\uFFFD") &&
+    engine.startup?.value("APP", "title") === startupTitle
+      ? startupTitle
+      : title;
+  const setTitle = engine.host.nativeTitleChanged.bind(engine.host);
+  engine.host.nativeTitleChanged = (title, world) => {
+    if (!signal.aborted) setTitle(displayTitle(title), world);
+  };
+  return () => displayTitle(engine.game.title);
 }
 
 export interface Modules extends FilesModule {

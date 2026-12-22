@@ -6,6 +6,7 @@ import {
   saveCheckpoint,
   readCheckpoint,
 } from "../packages/engine/core/catsystem2-web/dist/saves.js";
+import { bindWindowTitle } from "../packages/engine/core/catsystem2-web/dist/upstream.js";
 import { CatSystem2Runtime } from "../packages/engine/core/catsystem2-web/dist/runtime.js";
 import { createHash } from "node:crypto";
 
@@ -389,6 +390,51 @@ test("legacy v1 fixture matches the pinned CatSystem2 fingerprint implementation
   );
 });
 
+test("CatSystem2 keeps the startup title independent of GBK dialogue", () => {
+  let tabTitle;
+  // A translated game can use GBK for dialogue but Shift_JIS in startup.xml.
+  const titleBytes = Uint8Array.of(0x83, 0x65, 0x83, 0x58, 0x83, 0x67);
+  const startupTitle = new TextDecoder("shift_jis").decode(titleBytes);
+  const misreadTitle = new TextDecoder("gbk").decode(titleBytes);
+  const activeWorld = {};
+  const engine = {
+    host: {
+      nativeTitleChanged(title, world) {
+        if (world === activeWorld) tabTitle = title;
+      },
+    },
+    startup: {
+      value(...path) {
+        assert.deepEqual(path, ["APP", "title"]);
+        return startupTitle;
+      },
+    },
+    game: { title: startupTitle },
+  };
+  const controller = new AbortController();
+  const windowTitle = bindWindowTitle(engine, controller.signal);
+  engine.narrowEncoding = "gbk";
+  engine.game = { title: misreadTitle };
+  engine.host.nativeTitleChanged(misreadTitle, activeWorld);
+  assert.equal(tabTitle, "テスト");
+  assert.equal(windowTitle(), tabTitle);
+  assert.equal(engine.game.title, misreadTitle);
+  assert.equal(engine.narrowEncoding, "gbk");
+
+  engine.host.nativeTitleChanged("本地化标题", activeWorld);
+  engine.host.nativeTitleChanged(misreadTitle, {});
+  assert.equal(tabTitle, "本地化标题");
+  engine.host.nativeTitleChanged(misreadTitle, activeWorld);
+  assert.equal(tabTitle, startupTitle);
+  engine.startup.value = () => "Different startup.xml";
+  engine.game.title = "中文标题";
+  engine.host.nativeTitleChanged(engine.game.title, activeWorld);
+  assert.equal(tabTitle, "中文标题");
+  controller.abort();
+  engine.host.nativeTitleChanged("stale", activeWorld);
+  assert.equal(tabTitle, "中文标题");
+});
+
 test("CatSystem2 serializes async frames and disposes work after host close", async (t) => {
   const oldAudio = Object.getOwnPropertyDescriptor(globalThis, "AudioContext");
   const oldDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
@@ -486,6 +532,7 @@ test("CatSystem2 serializes async frames and disposes work after host close", as
     data: "current save",
   };
   const engine = {
+    host: { nativeTitleChanged() {} },
     saves: { namespace: storageNamespace, records: new Map([[2, currentSave]]) },
     nativeStorage: {
       store: { namespace: `${storageNamespace}:native-files`, records: new Map() },
@@ -577,7 +624,7 @@ test("CatSystem2 serializes async frames and disposes work after host close", as
   );
   await runtime.load();
   assert.equal(renderCount, 1);
-  assert(hostEvents.some((event) => event.type === "title"));
+  assert.deepEqual(hostEvents, [{ type: "title", title: "Synthetic CatSystem2" }]);
   const state = await runtime.save();
   await runtime.restore(state);
   assert.equal(restoreCount, 1);
@@ -727,6 +774,7 @@ test("CatSystem2 does not render after disposal interrupts restore", async (t) =
   let beginWaitCount = 0;
   let disposeCount = 0;
   const engine = {
+    host: { nativeTitleChanged() {} },
     onError() {},
     checkpointLimit: 64,
     inputBindings: { keyboard() {}, wheel() {}, releaseAll() {} },

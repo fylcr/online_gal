@@ -6,6 +6,7 @@
    - [x] Document CatSystem2 provenance in `THIRD_PARTY_NOTICES.md`.
 2. Host adapter
    - [x] Add `catsystem2` provider/runtime using the existing `GameSource`, session, input and host save interfaces.
+   - [x] Keep the browser tab title independent of GBK scene detection when the initial game title and selected startup XML agree. Forward translated titles and preserve upstream world checks. Edge reproduced the mixed-encoding issue on Alpha r4; a local read-only Edge run verified `グリザイアの果実` on initial load and native title refresh with GBK dialogue and a 1024×576 canvas. All 10 adapter tests passed.
    - [x] Derive the mount SHA-256 from sorted paths, sizes, and up to 256 header bytes where each source path confirms bounded reads. Do not infer safe range access from global random access; for other paths, reuse ordinary loaded bytes and never read a whole file solely for identity.
    - [x] Write version 2 checkpoints with mount identity and lazily verify legacy version 1 checkpoints only during explicit restore. Keep upstream IndexedDB saves and settings under the stable host game-record ID; after verifying a legacy full-content fingerprint, migrate old save/native/platform records and settings without overwriting newer target records.
 3. Alpha-only release wiring

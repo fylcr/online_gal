@@ -8,7 +8,7 @@ import {
 import { openGame } from "./game-files.js";
 import { readCheckpoint, saveCheckpoint } from "./saves.js";
 import { migrateLegacyStorageNamespace } from "./storage.js";
-import { loadModules, type Engine, type Modules } from "./upstream.js";
+import { bindWindowTitle, loadModules, type Engine, type Modules } from "./upstream.js";
 
 export class CatSystem2Runtime implements RuntimeInstance {
   readonly runtimeId = "catsystem2";
@@ -111,15 +111,17 @@ export class CatSystem2Runtime implements RuntimeInstance {
           },
         }));
         engine.onError = this.fail;
+        const windowTitle = bindWindowTitle(engine, signal);
         await engine.initialize({ signal });
         signal.throwIfAborted();
         await engine.render();
         signal.throwIfAborted();
         this.wait = engine.beginFrameWait();
-        if (game.title)
+        const title = windowTitle();
+        if (title)
           this.host.notify({
             type: "title",
-            title: game.title.replace(/^\$[^$]+\$/, ""),
+            title: title.replace(/^\$[^$]+\$/, ""),
           });
       });
     } catch (error) {
