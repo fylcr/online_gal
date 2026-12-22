@@ -5,8 +5,8 @@
 - `apps/app` 现状：Astro 7.3、`@astrojs/svelte` 9、Svelte 5.43，静态输出，部署在 Cloudflare Pages（`https://onlinegal.de5.net/`，2026-11-23 起为官方地址，旧地址 `onlinegal.cc.cd` 301 跳转；默认地址 `onlinegal.pages.dev`）。
 - 重构基线为 `Library.svelte`、`Player.svelte`、`Settings.svelte` 与 `Engines.svelte`。早期原型使用占位数据与播放外壳；正式基线已接入真实游戏库、本地目录及播放，见 Decision 17 和 `tasks.md` 4.5–4.9。
 - `src/lib/platform.ts` 是唯一组合根：`getPlatform()`、`browserSupport()`、`defaultSettings`、`formatPlayTime/formatDate/relativeTime`，并按编译期常量配置 KiriKiri 与 Artemis 引擎。
-- 组件实际调用的 API：`platform.importDirectory/importFileList/importDataTransfer`、`library.list/get/patch/remove/redetect/openSource`、`saves.list/get/put/remove/exportAll/importAll/fileStore`、`settings.save/patch`、`loadSettings`、`registry.list`、`probeFailures`；`Session` 的 `start/stop/pause/resume/isPaused/save/restore/captureThumbnail/applySettings`；`@online-gal/core` 的 `runtimeLabel`、`unsupportedReason`、`isPlayable`。
-- 设置字段：`mute`、`volumes`、`textSpeed`、`surface`、`showDiagnostics`。播放器已有全屏（`requestFullscreen`）、键盘处理、存档导入/导出、缩略图。
+- 重构前组件使用的 API（不是当前播放页的功能清单）：`platform.importDirectory/importFileList/importDataTransfer`、`library.list/get/patch/remove/redetect/openSource`、`saves.list/get/put/remove/exportAll/importAll/fileStore`、`settings.save/patch`、`loadSettings`、`registry.list`、`probeFailures`；`Session` 的 `start/stop/pause/resume/isPaused/save/restore/captureThumbnail/applySettings`；`@online-gal/core` 的 `runtimeLabel`、`unsupportedReason`、`isPlayable`。
+- 旧版播放器的设置字段：`mute`、`volumes`、`textSpeed`、`surface`、`showDiagnostics`。旧版的全屏（`requestFullscreen`）、键盘处理、存档导入/导出、缩略图是功能对等目标。当前播放页以 [Decision 20](#20-游戏界面基线) 为准。
 - 用户习惯：纯 Astro + Tailwind；Svelte 不冲突即保留。游戏库 4.5–4.9 按 `tasks.md` 的分工由 `frontend` 和 `file-system` 实施。
 
 ## Goals / Non-Goals
@@ -49,7 +49,7 @@
     - 「本地文件夹」在用户手势内调用 `showDirectoryPicker({ mode: "read" })`，得到句柄后经 `Platform.importDirectory` 交给 `FileSystemDirectorySource`。浏览器不提供可用的目录句柄时，从目录 input 的 `webkitRelativePath` 获得 `FileList`，经 `Platform.importFileList` 交给现有文件源。路径相对于所选根目录。同名文件按完整相对路径定位，保留原文件名和子目录。
     - 句柄路径持久化句柄及游戏记录，检测和游玩按需读取，`readRange` 只读取指定片段。目录 input 回退使用现有浏览器文件存储，选择前说明会占用本地站点存储。游戏文件一直由浏览器读取，源目录保持只读，运行时写入进入每个游戏的存档覆层。归档、WebDAV 等来源沿用各自流程。
     - 刷新后使用既有记录恢复挂载。权限未授予或目录移动时，在对应卡片、详情或播放器提供「重新授权」或「重新选择文件夹」。权限申请由用户手势触发。成功恢复该记录的来源后沿用原游戏 ID 和存档。取消选择、读不到文件和存储失败各有对应反馈，已有条目可以再次尝试。
-    - 识别结果来自 platform。可启动游戏沿用 `/play?id=`，以持久化的游戏 ID 恢复源并进入现有会话。当前播放页只有外壳，若目标分支仍缺此接线，交付范围包含从本地目录条目到 `library.openSource` 与引擎会话的最小完整路径，播放器其余重构按第 6 节推进。
+    - 识别结果来自 platform。可启动游戏沿用 `/play?id=`，以持久化的游戏 ID 恢复源并进入现有会话。本地目录条目已通过 `library.openSource` 接入引擎会话。当前播放页见 Decision 20，其余重构按 `tasks.md` 第 6 节推进。
     - 右键卡片时，菜单操作绑定该卡片的游戏 ID。右键菜单和游戏详情共用删除确认流程。确认后经 `getPlatform().library.remove(id)` 按 ID 删除库记录、存档槽及运行时覆层文件。成功后刷新列表，失败时提示原因。源目录保持只读。
 
 18. **固定导航栏、固定页脚与右上角操作**
@@ -66,6 +66,41 @@
     - 搜索采用当前普通页打开的 daisyUI modal；按钮及 Ctrl/⌘+K 聚焦输入，在设置页也不跳转。按名称、标题、标签与已有的开发商字段做本地匹配，分清空库与无匹配，方向键、Enter、Escape、触控及焦点恢复可用。搜索词不进入 URL 或网络，基础筛选不依赖 Orama。普通弹窗与搜索内容样式独立，复用 daisyUI 结构，不引入新 UI 库。
     - 导航和卡片右键浮层沿用同一语义令牌；多次切页后仍能关闭并恢复焦点。卡片可展示游玩时长、最近游玩、可用的开发商元数据及真实可运行状态，不新增必填字段，也不以 UI 名单判定可玩。
     - 按发布后的用户要求，以 `http://127.0.0.1:4358/` 为前端基准，导入使用汉堡菜单，卡片使用右键删除确认，页脚仅显示许可证。普通页面、播放器操作栏及初始化页主题同步该参考。此决定更新 Decision 17、18 的控件安排，版本沿用 `v0.0.1alpha`。
+
+### 20. 游戏界面基线
+
+**范围**：`v0.0.2alpha` 管理器 r4 的 `/play?id=<游戏 ID>`。这里记录宿主页面如何展示游戏、接收输入和退出，不规定游戏内部的标题菜单、文本框或选项样式。后续专门设计游戏界面时，以此节为起点，按 [player-ui](specs/player-ui/spec.md) 和 [任务 6](tasks.md#6-播放器) 核对变更。
+
+**页面与会话**
+
+- [play.astro](../../../apps/app/src/pages/play.astro) 使用 `Layout bare` 和 `GamePlayer client:load`。进出播放页均整页导航，不走 swup，不渲染站点导航、dock 或页脚。播放时窗口不滚动。
+- [GamePlayer.svelte](../../../apps/app/src/components/player/GamePlayer.svelte) 按 ID 读取库记录，由 [platform.ts](../../../apps/app/src/lib/platform.ts) 的 `playBlockReason` 判定能否启动。`startGame` 重开游戏源、读取已有设置，将画布和按游戏 ID 隔离的存档覆层交给会话。启动成功后记录最近游玩时间。
+- 载入与启动期间，顶部保留返回入口，中央显示「正在载入…」或「正在启动…」。缺少记录、平台不支持、读取或启动失败分别显示原因。原目录不可读时提供「重新授权」和「重选文件夹」，成功后沿用原 ID 重试，不新建游戏。
+- 正常点击「返回游戏库」时先停止会话、向仍存在的记录累计游玩时长，再回到 `/`。页面离开或组件卸载时清理计时器并停止会话；若启动结果晚于页面销毁，也要停止该实例。从往返缓存恢复时重新载入，不复用已停止的会话。
+
+**显示与输入**
+
+播放时以浏览器内容区的动态视口 `W × H` 为边界，不扣除控制栏高度；这不是调用浏览器全屏 API。对有效的引擎画布尺寸 `w × h`，按 CSS 像素计算：
+
+```text
+s = min(W / w, H / h)
+显示尺寸 = (w × s, h × s)
+左上偏移 = ((W - w × s) / 2, (H - h × s) / 2)
+```
+
+- 可以放大也可以缩小。完整画面居中，空余区域为黑色，不拉伸、不裁剪。窗口、横竖屏或游戏分辨率变化时重新适配。只改变显示尺寸，不重设引擎的画布缓冲区，也不重启会话。
+- 画布和同级视频层共用显示矩形。鼠标及触控以实际画面左上角为原点，扣除偏移后按显示比例换算，不把黑边算作游戏画面。自带布局的 iframe 使用整个视口，由内部播放器负责比例，不套用占位画布的尺寸。
+- 顶部控制栏浮在画面之上，避开顶部和左右安全区；左侧「返回游戏库」，右侧显示游戏标题（缺省用名称，超长截断）。播放开始时显示，2.5 秒后淡出。点击顶部居中的「显示播放控制栏」把手可再次显示；指针进入返回链接时重新计时。键盘聚焦返回链接时控制栏保持可见。除可操作控件外，浮层不拦截游戏输入。
+
+**回归基准**：以 1024×576 画面为例，以下是 Edge 标题页的实测值（CSS 像素，四舍五入），不是固定断点或引擎分辨率要求。
+
+| 可视窗口 | 显示画面 | 剩余空间 |
+| --- | --- | --- |
+| 1920×1080 | 1920×1080 | 无黑边 |
+| 1536×824 | 1465×824 | 左右各约 36 px |
+| 847×885 | 847×476 | 上下各约 204 px |
+
+复测既有浏览器时，先核对已安装的管理器及页面实际加载的播放器，不能只看站点版本号。测试路径与证据见任务 6.5。浏览器全屏按钮、暂停/继续、快捷键、宿主存档面板和播放设置面板属于后续界面设计，不是本版浮栏已提供的功能。
 
 ## Risks / Trade-offs
 

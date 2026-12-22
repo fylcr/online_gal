@@ -30,7 +30,7 @@
 
 - `frontend-foundation`：技术栈、Tailwind 设计令牌、Astro/Svelte 分工、组合根与构建约束。
 - `game-library-ui`：游戏库的导入、展示、筛选、详情与可运行状态呈现。
-- `player-ui`：播放器外壳、控制、存档与错误呈现。
+- [`player-ui`](specs/player-ui/spec.md)：播放器外壳、控制、存档与错误呈现。单独设计游戏界面前，先读[当前播放页基线](design.md#20-游戏界面基线)与[任务 6](tasks.md#6-播放器)。
 - `info-pages`：设置、引擎/支持说明、已知限制页。
 
 ### Modified Capabilities
