@@ -1,6 +1,7 @@
 import { RuntimeRegistry, type GameSource, type RuntimeProvider } from '@online-gal/engine-api';
 import { FileListSource, fromDataTransfer, fromFileList, type ImportedFile } from '@online-gal/vfs';
 import { catsystem2Provider } from '@online-gal/engine-core-catsystem2-web';
+import { ethornellProvider } from '@online-gal/engine-core-ethornell-web';
 import { kirikiriWasmProvider } from '@online-gal/engine-core-kirikiroid2-web';
 import { kirikiriProvider } from '@online-gal/engine-interpreter-kirikiri-kag3';
 import { onscripterWasmProvider } from '@online-gal/engine-core-onscripter-yuri';
@@ -26,6 +27,7 @@ const alphaEngines = typeof __ALPHA_ENGINE_IDS__ === 'undefined' ? null : __ALPH
 
 export const BUILTIN_PROVIDERS: readonly RuntimeProvider[] = alphaEngines ? [
   catsystem2Provider,
+  ethornellProvider,
   kirikiriWasmProvider,
   onscripterWasmProvider,
 ].filter(({ runtimeId }) => alphaEngines.includes(runtimeId)) : [

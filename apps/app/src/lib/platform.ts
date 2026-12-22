@@ -11,6 +11,7 @@ import { DEFAULT_SETTINGS, DirectoryPermissionError, launchSession, unsupportedR
 import type { AppSettings, GameRecord, SaveSlotRecord } from '@online-gal/core';
 import { configureKirikiriWasm } from '@online-gal/engine-core-kirikiroid2-web';
 import { configureArtemisCompat } from '@online-gal/engine-core-artemis-compat';
+import { configureEthornell } from '@online-gal/engine-core-ethornell-web';
 import { configureCatSystem2 } from '@online-gal/engine-core-catsystem2-web';
 import { beginEngineDiagnostics, recordManagerReady } from './diagnostics';
 
@@ -64,6 +65,10 @@ if (alphaEngines?.includes('krkr2-wasm')) {
   configureKirikiriWasm({ pageUrl: engineMount('krkr2-wasm') + 'index.html' });
 } else if (import.meta.env.DEV) {
   configureKirikiriWasm({ pageUrl: KIRIKIRI_PAGE_URL });
+}
+
+if (alphaEngines?.includes('ethornell')) {
+  configureEthornell('/engines/ethornell/pre-release/');
 }
 
 if (alphaEngines?.includes('catsystem2')) {

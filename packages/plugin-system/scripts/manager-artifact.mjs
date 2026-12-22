@@ -155,7 +155,7 @@ export async function buildManagerArtifact({ appDist, manifestPath, packageJsonP
   const probe = await packDirectory({ dir: appDist, manifest: { ...base, version }, lazy: DEFAULT_LAZY });
   const manifest = { ...base, version: `${version}+${fileListHash(probe.files).slice(0, 12)}` };
   const packed = await packDirectory({ dir: appDist, manifest, lazy: DEFAULT_LAZY });
-  const alpha = releaseTag.startsWith('manager-v0.0.2-alpha-');
+  const alpha = releaseTag.startsWith('manager-v' + ALPHA_VERSION + '-');
   const engines = alpha ? await alphaInputs(repoRoot) : undefined;
   if (engines) {
     assertAlphaFiles(packed.files, engines);

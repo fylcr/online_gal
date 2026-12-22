@@ -8,6 +8,7 @@
   "references": [
     { "path": "../engine-api" },
     { "path": "../engine/core/catsystem2-web" },
+    { "path": "../engine/core/ethornell-web" },
     { "path": "../engine/core/kirikiroid2-web" },
     { "path": "../engine/interpreter/kirikiri-kag3" },
     { "path": "../engine/core/onscripter-yuri" },

@@ -34,6 +34,7 @@ import {
   type RuntimeProvider,
 } from '@online-gal/engine-api';
 import { catsystem2Provider } from '@online-gal/engine-core-catsystem2-web';
+import { ethornellProvider } from '@online-gal/engine-core-ethornell-web';
 import { artemisProvider } from '@online-gal/engine-core-artemis-compat';
 import { kirikiriWasmProvider } from '@online-gal/engine-core-kirikiroid2-web';
 import { kirikiriProvider } from '@online-gal/engine-interpreter-kirikiri-kag3';
@@ -105,6 +106,12 @@ export const ENGINE_PACKAGES: readonly EngineRegistration[] = [
     packageName: '@online-gal/engine-core-catsystem2-web',
     kind: 'engine',
     provider: catsystem2Provider,
+  },
+  {
+    runtimeId: 'ethornell',
+    packageName: '@online-gal/engine-core-ethornell-web',
+    kind: 'engine',
+    provider: ethornellProvider,
   },
   {
     runtimeId: 'krkr2-wasm',

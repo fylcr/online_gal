@@ -157,6 +157,10 @@ export class FileSystemDirectorySource implements GameSource {
     return new Uint8Array(await blob.arrayBuffer());
   }
 
+  async getBlob(path: string): Promise<Blob | undefined> {
+    return (await this.openFile(path)) ?? undefined;
+  }
+
   async supportsBoundedRangeRead(path: string): Promise<boolean> {
     return (await this.resolveFile(path)) !== null;
   }
@@ -299,6 +303,10 @@ export class FileListSource implements GameSource {
     return new Uint8Array(await blob.slice(offset, offset + length).arrayBuffer());
   }
 
+  async getBlob(path: string): Promise<Blob | undefined> {
+    return this.files.get(normalisePath(path));
+  }
+
   supportsBoundedRangeRead(path: string): boolean {
     return this.files.has(normalisePath(path));
   }
@@ -439,6 +447,16 @@ export class IndexedDbStore implements WritableStore {
     );
     if (value instanceof Uint8Array) return value;
     if (value instanceof ArrayBuffer) return new Uint8Array(value);
+    if (value instanceof Blob) return new Uint8Array(await value.arrayBuffer());
+    return undefined;
+  }
+
+  async readBlob(path: string): Promise<Blob | undefined> {
+    const value = await this.run<unknown>('readonly', (store) => store.get(this.key(path)));
+    if (value instanceof Blob) return value;
+    // Games imported by previous releases are byte arrays.
+    if (value instanceof Uint8Array) return new Blob([value as BlobPart]);
+    if (value instanceof ArrayBuffer) return new Blob([value]);
     return undefined;
   }
 

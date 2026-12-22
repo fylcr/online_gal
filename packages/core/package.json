@@ -18,6 +18,7 @@
   "dependencies": {
     "@online-gal/engine-api": "workspace:*",
     "@online-gal/engine-core-catsystem2-web": "workspace:*",
+    "@online-gal/engine-core-ethornell-web": "workspace:*",
     "@online-gal/vfs": "workspace:*",
     "@online-gal/image-codec": "workspace:*",
     "@online-gal/player-host": "workspace:*",

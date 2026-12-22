@@ -3,21 +3,35 @@ import { readFile, readdir, lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { manifestName, readRelease, version } from '../catsystem2/release.mjs';
 
-export const ALPHA_DISPLAY = 'v0.0.2alpha';
-export const ALPHA_VERSION = '0.0.2-alpha';
+import { expectedAssets, runtimeInventory, sourceCommit, version as ethornellVersion } from '../ethornell/release.mjs';
+
+export const ALPHA_DISPLAY = 'v0.0.3alpha';
+export const ALPHA_VERSION = '0.0.3-alpha';
 export const ALPHA_MANIFEST = 'ports/lib/engine-artifacts.json';
 export const ALPHA_ENGINES = Object.freeze({
+  'ethornell': {
+    key: 'ethornell', upstream: 'xmoezzz/ethornell-rs',
+    files: Object.keys(expectedAssets).map((name) => ethornellVersion + '/' + name),
+  },
   'catsystem2': { key: 'catsystem2', upstream: 'retrom-project/catsystem2-web', files: [manifestName] },
   'onscripter-wasm': { key: 'ons', upstream: 'YuriSizuku/OnscripterYuri', files: ['onsyuri.js', 'onsyuri.wasm', 'onsyuri.html'] },
   'krkr2-wasm': { key: 'krkr', upstream: 'krkrsdl3/krkrsdl3_build', files: ['index.html', 'index.js', 'index.wasm', 'index.data', 'onlinegal-storage.js', 'LICENSE'] },
 });
 
-export async function alphaInputs(root, { catSystem2Files } = {}) {
+export async function alphaInputs(root, { catSystem2Files, ethornellFiles } = {}) {
   const read = async (path) => JSON.parse(await readFile(join(root, path), 'utf8'));
   const manifest = await read(ALPHA_MANIFEST);
   const pins = (await read('.github/upstream-pins.json')).engines;
   const results = [];
   for (const [id, { key, upstream, files }] of Object.entries(ALPHA_ENGINES)) {
+    if (id === 'ethornell') {
+      const repository = 'https://github.com/' + upstream;
+      results.push({
+        id, key, repository, releaseTag: ethornellVersion,
+        upstream: repository + ' @ ' + sourceCommit, files: ethornellFiles ?? runtimeInventory(),
+      });
+      continue;
+    }
     if (id === 'catsystem2') {
       const releaseDir = join(root, 'ports/catsystem2/out', version);
       const expected = catSystem2Files ?? readRelease(releaseDir);

@@ -258,7 +258,7 @@ jobs:
           # rather than a `packages/*` glob: a glob would sweep in `core` and `tjs2-bytecode` on
           # the day somebody adds a package, and would pack a package with no `dist/` on a partial
           # build.
-          PACKAGE_DIRS: packages/engines packages/engine/core/catsystem2-web packages/engine/core/onscripter-yuri packages/engine/interpreter/onscripter packages/engine/core/kirikiroid2-web packages/engine/interpreter/kirikiri-kag3 packages/engine/shell/siglus packages/engine/core/artemis-compat packages/engine/core/tyranobuilder packages/engine/core/web-html5
+          PACKAGE_DIRS: packages/engines packages/engine/core/catsystem2-web packages/engine/core/ethornell-web packages/engine/core/onscripter-yuri packages/engine/interpreter/onscripter packages/engine/core/kirikiroid2-web packages/engine/interpreter/kirikiri-kag3 packages/engine/shell/siglus packages/engine/core/artemis-compat packages/engine/core/tyranobuilder packages/engine/core/web-html5
         run: |
           set -eu
           rm -rf dist/packages

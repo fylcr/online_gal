@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { cp, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { runtimeAssets, version as ethornellVersion } from '../../../ports/ethornell/release.mjs';
 import { fileURLToPath } from 'node:url';
 import { installed, version } from '../../../ports/catsystem2/release.mjs';
 import { ALPHA_MANIFEST, alphaInputs, assertAlphaStaging } from '../../../ports/lib/alpha-build.mjs';
@@ -24,7 +25,13 @@ async function fetchIntoStaging() {
   try {
     for (const { key, id } of inputs) {
       const target = join(staging, id);
-      if (id === 'catsystem2') {
+      if (id === 'ethornell') {
+        for (const [path, data] of runtimeAssets()) {
+          const file = join(target, ethornellVersion, path);
+          await mkdir(dirname(file), { recursive: true });
+          await writeFile(file, data);
+        }
+      } else if (id === 'catsystem2') {
         await cp(installed, join(target, version), { recursive: true });
       } else {
         execFileSync(process.execPath, ['ports/lib/fetch-engine.mjs', key, '--manifest', ALPHA_MANIFEST,

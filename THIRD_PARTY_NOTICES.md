@@ -58,6 +58,15 @@ required and applies to the transcribed portions in their original form.
 
 ---
 
+## Ethornell / BGI — browser runtime
+
+[Ethornell Web](https://github.com/xmoezzz/ethornell-rs/tree/28c5294b80d554e6c7e6d49f6d16d9994b6bc66d)
+is used under [MPL-2.0](ports/ethornell/LICENSE). The Alpha build includes its
+license, localizes the launcher in [release.mjs](ports/ethornell/release.mjs)
+and appends the [host bridge](ports/ethornell/onlinegal-bridge.js) to `main.js`.
+The original source is available at the commit linked above. Game files and
+user-supplied fonts are not redistributed.
+
 ## CatSystem2 Web — browser runtime
 
 **Upstream:** <https://github.com/retrom-project/catsystem2-web>, release `v0.11.0`, source commit `e7e02a95a630cb47a3ff76e79060b3304b88a004` (pinned in `ports/catsystem2/release.mjs`). The upstream project declares **Mozilla Public License 2.0**; its [`LICENSE`](https://github.com/retrom-project/catsystem2-web/blob/e7e02a95a630cb47a3ff76e79060b3304b88a004/LICENSE) and [`NOTICE.md`](https://github.com/retrom-project/catsystem2-web/blob/e7e02a95a630cb47a3ff76e79060b3304b88a004/NOTICE.md) are retained in the installed and served distribution. `NOTICE.md` describes CatSystemKit-derived code, GARbro-derived KIF/HG algorithms, BSD-3-Clause motionplayer translations, zlib, FreeType, Open JTalk, fonts, and other separately licensed components; their bundled license/source files remain with the runtime. Review and preserve those component-specific terms rather than treating the complete archive as uniformly MPL.

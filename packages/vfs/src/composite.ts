@@ -76,6 +76,11 @@ export class CompositeGameSource implements GameSource {
     return whole.subarray(offset, offset + length);
   }
 
+  async getBlob(path: string): Promise<Blob | undefined> {
+    const layer = await this.find(path);
+    return layer?.getBlob?.(path);
+  }
+
   async supportsBoundedRangeRead(path: string): Promise<boolean> {
     const layer = await this.find(path);
     return (await layer?.supportsBoundedRangeRead?.(path)) ?? false;

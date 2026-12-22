@@ -89,6 +89,11 @@ export class MemoryGameSource implements GameSource {
     return data.subarray(offset, offset + length);
   }
 
+  async getBlob(path: string): Promise<Blob | undefined> {
+    const data = this.files.get(normalise(path));
+    return data ? new Blob([data as BlobPart]) : undefined;
+  }
+
   supportsBoundedRangeRead(path: string): boolean {
     return this.files.has(normalise(path));
   }
@@ -206,6 +211,11 @@ export class OverlayGameSource implements GameSource {
     if (this.base.readRange) return this.base.readRange(path, offset, length);
     const whole = await this.base.readFile(path);
     return whole.subarray(offset, offset + length);
+  }
+
+  async getBlob(path: string): Promise<Blob | undefined> {
+    const stored = await this.store.read(this.storePath(path));
+    return stored ? new Blob([stored as BlobPart]) : this.base.getBlob?.(path);
   }
 
   private async storedPathsSet(): Promise<ReadonlySet<string>> {

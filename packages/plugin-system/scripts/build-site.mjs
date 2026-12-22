@@ -39,7 +39,7 @@ import { fileListHash, packDirectory } from './pack-plugin.mjs';
 import { signPlugin } from './sign-plugin.mjs';
 import { siteSigning } from './site-signing.mjs';
 import { manifestName, runtimeInventory } from '../../../ports/catsystem2/release.mjs';
-import { ALPHA_DISPLAY, ALPHA_ENGINES, alphaInputs, assertAlphaFiles } from '../../../ports/lib/alpha-build.mjs';
+import { ALPHA_DISPLAY, ALPHA_VERSION, ALPHA_ENGINES, alphaInputs, assertAlphaFiles } from '../../../ports/lib/alpha-build.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pkgRoot = resolve(here, '..');
@@ -182,7 +182,7 @@ async function publishOfficialPlugin(packed, out, signing) {
 async function packAlpha(lockPath, staging, out, signing) {
   const lock = await readJson(lockPath);
   const isHash = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
-  if (!lock.releaseTag?.startsWith('manager-v0.0.2-alpha-') ||
+  if (!lock.releaseTag?.startsWith('manager-v' + ALPHA_VERSION + '-') ||
       !isHash(lock.manifestSha256) || !isHash(lock.diagnostics?.manifestSha256) ||
       !Array.isArray(lock.engines) || lock.engines.length !== Object.keys(ALPHA_ENGINES).length) {
     throw new Error('invalid Alpha channel lock');
@@ -452,7 +452,7 @@ async function main() {
         });
         diagnostics = await stageDiagnosticsArtifact(companion, join(staging, 'diagnostics'), bundle);
       }
-      if (lock?.releaseTag?.startsWith('manager-v0.0.2-alpha-') || process.env.ONLINE_GAL_BUILD_PROFILE === 'alpha') {
+      if (lock?.releaseTag?.startsWith('manager-v' + ALPHA_VERSION + '-') || process.env.ONLINE_GAL_BUILD_PROFILE === 'alpha') {
         if (!diagnostics) throw new Error('Alpha artifact mode requires the locked diagnostics companion');
         assertAlphaFiles(packed.files, await alphaInputs(repoRoot));
       }

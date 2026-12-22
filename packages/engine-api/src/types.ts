@@ -16,6 +16,7 @@ export const WellKnownRuntime = {
   TYRANO: 'tyrano',
   SIGLUS: 'siglus',
   ARTEMIS: 'artemis',
+  ETHORNELL: 'ethornell',
   RPG_MAKER_MV: 'rpgmaker-mv',
   RPG_MAKER_MZ: 'rpgmaker-mz',
   RENPY: 'renpy',
@@ -105,6 +106,8 @@ export interface GameSource {
     offset: number,
     length: number,
   ): Promise<Uint8Array>;
+  /** A browser file reference for workers that perform synchronous ranged reads. */
+  getBlob?(path: string): Promise<Blob | undefined>;
   /** True when a range read for this path is served without materialising the whole file. */
   supportsBoundedRangeRead?(path: string): boolean | Promise<boolean>;
   /** Returns the size in bytes, or -1 when unknown without reading. */

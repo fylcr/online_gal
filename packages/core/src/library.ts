@@ -158,10 +158,11 @@ export class GameLibrary {
     const id = createId();
     const { source, descriptor, files = [] } = await this.materialise(request_);
     const detection = await this.detect(source);
-    // Finish reading the selected files before opening the IndexedDB transaction.
+    // BGI archives can exceed the ArrayBuffer limit. IndexedDB clones Blobs
+    // directly, without turning the entire game into JS heap allocations.
     const contents = await Promise.all(files.map(async ({ path, file }) => ({
       path,
-      bytes: await blobToBytes(file),
+      bytes: detection.runtimeId === 'ethornell' ? file : await blobToBytes(file),
     })));
     const name = request_.name.toLowerCase();
 
@@ -282,7 +283,7 @@ export class GameLibrary {
     const paths = (await store.list(prefix)).filter((path) => path.startsWith(prefix));
     if (paths.length === 0) throw new Error('the stored files for this game are missing; re-import it');
     const loose = paths.map((path) => path.slice(prefix.length));
-    const memory = new MemoryGameSource(name);
+    const entries: ImportedFile[] = [];
     const archives: string[] = [];
 
     for (const path of loose) {
@@ -290,16 +291,13 @@ export class GameLibrary {
         archives.push(path);
         continue;
       }
-      const data = await store.read(`${id}/${path}`);
-      if (data) memory.addFile(path, data);
+      const file = await store.readBlob(prefix + path);
+      if (file) entries.push({ path, file });
     }
 
-    return this.combine(memory, name, archives, async (archivePath) => {
-      const data = await store.read(`${id}/${archivePath}`);
-      if (!data) return null;
-      const blob = new Blob([data as BlobPart]);
-      return blob;
-    });
+    return this.combine(new FileListSource(name, entries), name, archives, async (archivePath) =>
+      (await store.readBlob(prefix + archivePath)) ?? null,
+    );
   }
 
   /**

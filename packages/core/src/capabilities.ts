@@ -61,6 +61,7 @@ export function unsupportedReason(
 /** Default engine display names, so the UI can label a record without a probe. */
 export const RUNTIME_LABELS: Readonly<Record<string, string>> = {
   catsystem2: 'CatSystem2',
+  ethornell: 'Ethornell / BGI',
   krkr2: 'KiriKiri / KAG3',
   onscripter: 'ONScripter',
   tyrano: 'TyranoBuilder',
