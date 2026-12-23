@@ -161,6 +161,14 @@ const bootstrap = String.raw`
     removeEventListener('message', start);
     const { assets, files, desktop, cacheId, bytecode } = event.data;
     const urls = new Map();
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      try { return await nativeFetch(input, init); }
+      catch (error) {
+        const target = typeof input === 'string' ? input : input?.url || String(input);
+        throw new Error('RenPy iframe fetch failed: ' + target, { cause: error });
+      }
+    };
     function url(name) {
       if (!urls.has(name)) {
         const file = assets.get(name) || files.get(name);
@@ -190,7 +198,10 @@ const bootstrap = String.raw`
       const engineData = assets.get('renpy.data');
       if (!engineData) throw new Error('Missing RenPy engine data');
       const engineDataBuffer = await engineData.arrayBuffer();
-      module.getPreloadedPackage = (name, _size) => name === url('renpy.data') ? engineDataBuffer : undefined;
+      module.getPreloadedPackage = (name, _size) => {
+        if (name === url('renpy.data')) return engineDataBuffer;
+        return undefined;
+      };
       module.locateFile = name => url(name);
       // IDBFS is unavailable in an opaque sandbox. Keep saves in MEMFS; the upstream
       // import/export controls remain available without granting manager-origin privileges.
