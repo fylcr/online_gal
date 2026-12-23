@@ -1,6 +1,8 @@
 # Ren'Py Web runtime
 
-The Alpha build stages the official Ren'Py Web runtime `8.6.2` for the lazy `renpy` engine. It accepts the pinned Web zip from [renpy.org](https://www.renpy.org/dl/8.6.2/renpy-8.6.2-web.zip), verifies the archive SHA-256 and each selected file, then installs only `index.html`, `renpy-pre.js`, `renpy.data`, `renpy.js` and `renpy.wasm` under `ports/renpy/out/8.6.2/`.
+The Alpha build stages the official Ren'Py Web runtime `8.6.2` for the lazy `renpy` engine. It accepts the pinned Web zip from [renpy.org](https://www.renpy.org/dl/8.6.2/renpy-8.6.2-web.zip), verifies the archive SHA-256 and each selected file, then installs `index.html`, `renpy-pre.js`, `renpy.js`, `renpy.data.deflate`, `renpy.wasm.deflate` and the license under `ports/renpy/out/8.6.2-web/`.
+
+The two large binaries retain the upstream ZIP's raw DEFLATE streams. This reduces their combined transfer from 37.9 MB to 11.7 MB. The installer checks both compressed and decoded sizes and SHA-256 digests. Only the desktop adapter inflates these engine assets with `DecompressionStream('deflate-raw')`; local game files are paged separately.
 
 Run the reproducible installer or Alpha build from the repository root:
 

@@ -14,7 +14,7 @@ import { join, resolve } from 'node:path';
 import {
   archiveHash,
   archiveSize,
-  expectedAssets,
+  upstreamAssets,
   installed,
   port,
   readRelease,
@@ -92,7 +92,7 @@ function extractRelease(archive, destination) {
     fail('archive length or SHA-256 does not match the pinned release');
   }
   const entries = centralEntries(archive);
-  for (const [path, expected] of Object.entries(expectedAssets)) {
+  for (const [path, expected] of Object.entries(upstreamAssets)) {
     if (path === 'LICENSE.txt') {
       writeFileSync(join(destination, path), readFileSync(join(port, path)), { flag: 'wx' });
       continue;
@@ -119,7 +119,9 @@ function extractRelease(archive, destination) {
     if (bytes.length !== expected.size || sha256(bytes) !== expected.sha256) {
       fail(`runtime file integrity mismatch: web/${path}`);
     }
-    writeFileSync(join(destination, path), bytes, { flag: 'wx' });
+    if (expected.deflate && entry.method !== 8) fail(`expected a DEFLATE stream: web/${path}`);
+    const target = expected.deflate ? path + '.deflate' : path;
+    writeFileSync(join(destination, target), expected.deflate ? compressed : bytes, { flag: 'wx' });
   }
 }
 

@@ -42,7 +42,7 @@ test('Alpha accepts exactly the five pinned runtime file sets', async (t) => {
   assert.equal(renpy.sourceUrl, renpySourceUrl);
   assert.equal(renpy.upstream, `${renpyReleaseUrl} @ SHA-256 ${renpyArchiveHash}`);
   assert.deepEqual(renpy.files, renpyRuntimeInventory());
-  assert.deepEqual(renpy.files.map(({ name }) => name), ['LICENSE.txt', 'index.html', 'renpy-pre.js', 'renpy.data', 'renpy.js', 'renpy.wasm']);
+  assert.deepEqual(renpy.files.map(({ name }) => name), ['LICENSE.txt', 'index.html', 'renpy-pre.js', 'renpy.data.deflate', 'renpy.js', 'renpy.wasm.deflate']);
   const files = inputs.flatMap(({ id, files }) => files.map(({ name, ...file }) => ({ ...file, path: 'engines/' + id + '/' + name })));
   assert.doesNotThrow(() => assertAlphaFiles(files, inputs));
   const withRedirect = [...files, { path: 'engines/index.html', sha256: digest, size: 1 }];
@@ -60,9 +60,9 @@ test('Alpha verifies Ren\'Py runtime staging with the accompanying license', asy
   t.after(() => rm(directory, { recursive: true, force: true }));
   const content = Buffer.from('pinned Ren\'Py test asset');
   await mkdir(join(directory, 'renpy'));
-  await writeFile(join(directory, 'renpy', 'renpy.wasm'), content);
+  await writeFile(join(directory, 'renpy', 'renpy.wasm.deflate'), content);
   const input = { id: 'renpy', files: [{
-    name: 'renpy.wasm', size: content.length, sha256: createHash('sha256').update(content).digest('hex'),
+    name: 'renpy.wasm.deflate', size: content.length, sha256: createHash('sha256').update(content).digest('hex'),
   }, renpyRuntimeInventory().find(file => file.name === 'LICENSE.txt')] };
   await assert.rejects(assertAlphaStaging(directory, [input]), /missing Alpha runtime files/);
   await writeFile(join(directory, 'renpy', 'LICENSE.txt'), await readFile(new URL('../ports/renpy/LICENSE.txt', import.meta.url)));

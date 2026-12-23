@@ -48,9 +48,13 @@ export async function prepareRenpy(source: GameSource, engineBase?: string) {
   if (desktop && (!engineBase || !launcher)) throw new Error("Ren'Py desktop folders require the Alpha Web engine and Python launcher");
   const asset = async (name: string) => {
     if (!desktop) return blobAt(source, name);
-    const response = await fetch(new URL(name, engineBase));
-    if (!response.ok) throw new Error(`Ren'Py: ${name} (${response.status})`);
-    return response.blob();
+    // Only the pinned Alpha engine uses raw DEFLATE transport. Do not inflate
+    // user-supplied exports or touch the game's RPA data here.
+    const compressed = name === 'renpy.data' || name === 'renpy.wasm';
+    const response = await fetch(new URL(compressed ? name + '.deflate' : name, engineBase));
+    if (!response.ok || !response.body) throw new Error(`Ren'Py: ${name} (${response.status})`);
+    if (!compressed) return response.blob();
+    return new Response(response.body.pipeThrough(new DecompressionStream('deflate-raw'))).blob();
   };
   const [index, assets, files] = await Promise.all([
     asset('index.html'),

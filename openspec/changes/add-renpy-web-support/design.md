@@ -22,6 +22,10 @@ The Alpha manager verifies the official Web 8.6.2 assets. Only the game/ and ren
 
 Read-only Emscripten FS nodes retain file sizes and normal seek behavior. Each read copies only the requested span from 128 KiB pages. A shared 64-page LRU limits retained page data to 8 MiB. Python requires synchronous reads: use a frame-local synchronous XHR to a short-lived Blob URL, not a synchronous network request. A sentinel preserves BOM-like bytes. Revoke the URL even on failure. This trade-off avoids a second copy of the installation but may cause latency during many small reads.
 
+### Transport the pinned engine
+
+Keep the exact raw DEFLATE streams for renpy.data and renpy.wasm from the pinned Web ZIP. The installer verifies compressed and original hashes. This reduces lazy engine transfer from 37.9 MB to 11.7 MB and avoids shipping Python's _Printer.__setup symbol as plain bytes, which would conflict with the site-setup S6 marker check. No relaxation of the site scan. The desktop adapter inflates the two streams into engine Blobs, not the game's RPAs. Extracted Web exports still supply their own original asset names.
+
 ### Isolate the game
 
 The sandbox omits allow-same-origin. The parent verifies the source window and channel, and sends the payload once. Blob URLs are created in the frame, whose resource policy disallows remote fetches. Saves use session memory, not the manager origin's IndexedDB; export before leaving. Users should open trusted games only.

@@ -5,6 +5,7 @@ import { GameLibrary } from '../packages/core/dist/library.js';
 import { launchSession } from '../packages/core/dist/session.js';
 import { FileListSource, FileSystemDirectorySource } from '../packages/vfs/dist/index.js';
 import { runInNewContext } from 'node:vm';
+import { deflateRawSync } from 'node:zlib';
 import { renpyWebProvider } from '../packages/engine/core/web-html5/dist/index.js';
 import { mountSource, prepareRenpy, renpyAssets } from '../packages/engine/core/web-html5/dist/renpy.js';
 
@@ -72,10 +73,15 @@ test("Ren'Py desktop detection and preparation take file references, not RPA byt
   const requested = [];
   t.mock.method(globalThis, 'fetch', async url => {
     requested.push(url.pathname);
+    if (url.pathname.endsWith('.deflate')) return new Response(deflateRawSync(Buffer.from(url.pathname)));
     return new Response('<html><body><script src="original.js"></script></body></html>');
   });
   const { html, payload } = await prepareRenpy(desktop, 'https://example.org/engines/renpy/');
-  assert.deepEqual(requested.sort(), ['index.html', ...renpyAssets].map(k => '/engines/renpy/' + k).sort());
+  assert.deepEqual(requested.sort(), ['index.html', 'renpy-pre.js', 'renpy.data.deflate', 'renpy.js', 'renpy.wasm.deflate']
+    .map(k => '/engines/renpy/' + k).sort());
+  for (const name of ['renpy.data', 'renpy.wasm']) {
+    assert.equal(await payload.assets.get(name).text(), '/engines/renpy/' + name + '.deflate');
+  }
   assert.doesNotMatch(html, /original\.js/);
   assert.equal(payload.desktop, true);
   assert.equal(payload.files.get('main.py'), await desktop.getBlob('sample.py'));

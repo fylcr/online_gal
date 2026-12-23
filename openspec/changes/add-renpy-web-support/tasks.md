@@ -1,27 +1,21 @@
 ## 1. Ren'Py provider
 
-- [x] 1.1 Probe complete extracted Ren'Py Web export roots and provide runtime evidence.
-- [x] 1.2 Detect desktop Ren'Py roots and persist unavailable runtime status.
-- [x] 1.3 Register the Web provider in normal builds and the Alpha allowlist.
-- [x] 1.4 Keep imported Ren'Py files as Blob values in IndexedDB.
+- [x] 1.1 Detect complete desktop roots and extracted Web exports, and report incomplete desktop installations as unavailable.
+- [x] 1.2 Register the provider and include it in the Alpha allowlist and aggregate package smoke check.
+- [x] 1.3 Preserve directory handles or Blob references when reopening a local game. Skip generic ZIP expansion for Ren'Py.
 
-## 2. Ren'Py loading behavior
+## 2. Ren'Py loading
 
-- [x] 2.1 Keep `game.zip` as a file when reopening Ren'Py sources; skip generic archive mounting so its contents are not eagerly enumerated before the official loader starts.
-- [x] 2.2 Pass `game.zip` and large runtime assets to the iframe as Blob values. The iframe creates Blob URLs and routes Fetch/XHR through native browser APIs without converting the whole file to a JavaScript byte array.
-- [x] 2.3 Keep the Ren'Py iframe on an opaque origin and validate parent messages by `event.source`.
-- [x] 2.4 Validate the official Ren'Py Web export in a real browser and record game startup evidence. `.test/verify/web.log` reports `WEB_EXPORT_STARTED`, `title: 'Synthetic'`, `gameZip: true`, `Loading script...` and `SYNTHETIC RPA EXECUTED: ON DEMAND`.
-- [x] 2.5 Validate the supplied desktop Ren'Py folder reports unavailable without starting it.
+- [x] 2.1 Verify and stage the pinned Ren'Py Web 8.6.2 runtime, compressed transport and upstream license.
+- [x] 2.2 Mount the launcher, Python tree and game files in a sandboxed frame. Do not execute desktop binaries or copy entire RPAs into JS memory.
+- [x] 2.3 Test 128 KiB reads, sparse offsets above 4 GiB, cross-page seeks, EOF, 64-page eviction and temporary URL cleanup.
+- [x] 2.4 Verify iframe handoff and startup in Edge. Three launches of the synthetic desktop fixture logged `SYNTHETIC RPA EXECUTED: ON DEMAND`; the extracted Web fixture reached its script via `game.zip`.
+
+These checks exercise the loading mechanism, not compatibility with any particular commercial game. The 8 MiB cache bounds only retained file pages. Web exports may still unpack their own `game.zip` in full.
 
 ## 3. Alpha release
 
-- [x] 3.1 Set the Alpha site display/version to `v0.0.4alpha` / `0.0.4-alpha` and include Ren'Py in its provider allowlist.
-- [ ] 3.2 Publish immutable manager and diagnostics artifacts for `manager-v0.0.4-alpha-r1`.
-- [ ] 3.3 Lock and verify the exact release artifacts in the Alpha channel.
-- [ ] 3.4 Promote the reviewed lock commit to `main` and verify the production Pages deployment.
-
-## Compatibility boundary
-
-- The supplied `.test/test-game/renpy` layout is a desktop distribution; the browser cannot execute its native launcher or `.rpa` files.
-- Runnable support in this release is limited to extracted official Ren'Py Web Application exports generated with Ren'Py's Build Web Application flow.
-- Blob-backed native Fetch/XHR avoids a host-side whole-file copy. A real Edge browser run of an extracted Web export reached the game script and logged `SYNTHETIC RPA EXECUTED: ON DEMAND`; this validates the loading path and supplied fixture, not compatibility with every Ren'Py game or total decoded asset memory.
+- [x] 3.1 Set the Alpha site display/version to `v0.0.4alpha` / `0.0.4-alpha`.
+- [x] 3.2 Publish and verify the initial manager and diagnostics prerelease `manager-v0.0.4-alpha-r1`. Do not promote it: the uncompressed Python data matches a site setup marker.
+- [ ] 3.3 Publish `manager-v0.0.4-alpha-r2` and verify its exact release artifacts through the Alpha lock and site build.
+- [ ] 3.4 Promote the verified lock to `main` and check the production Pages deployment.
