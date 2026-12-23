@@ -180,6 +180,11 @@ const bootstrap = String.raw`
     try {
       await script('renpy-pre.js');
       const module = window.Module;
+      // The sandbox has an opaque origin, so Emscripten cannot fetch its Blob URL.
+      // Supply the already-downloaded binary directly and keep the iframe sandboxed.
+      const wasm = assets.get('renpy.wasm');
+      if (!wasm) throw new Error('Missing RenPy WASM binary');
+      module.wasmBinary = await wasm.arrayBuffer();
       module.locateFile = name => url(name);
       // IDBFS is unavailable in an opaque sandbox. Keep saves in MEMFS; the upstream
       // import/export controls remain available without granting manager-origin privileges.
