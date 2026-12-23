@@ -4,6 +4,14 @@ import { join } from 'node:path';
 import { manifestName, readRelease, version } from '../catsystem2/release.mjs';
 
 import { bundledAssets, expectedAssets, runtimeInventory, sourceCommit, version as ethornellVersion } from '../ethornell/release.mjs';
+import {
+  archiveHash as renpyArchiveHash,
+  expectedAssets as renpyExpectedAssets,
+  releaseUrl as renpyReleaseUrl,
+  runtimeInventory as renpyRuntimeInventory,
+  sourceUrl as renpySourceUrl,
+  version as renpyVersion,
+} from '../renpy/release.mjs';
 
 export const ALPHA_DISPLAY = 'v0.0.4alpha';
 export const ALPHA_VERSION = '0.0.4-alpha';
@@ -16,6 +24,7 @@ export const ALPHA_ENGINES = Object.freeze({
   'catsystem2': { key: 'catsystem2', upstream: 'retrom-project/catsystem2-web', files: [manifestName] },
   'onscripter-wasm': { key: 'ons', upstream: 'YuriSizuku/OnscripterYuri', files: ['onsyuri.js', 'onsyuri.wasm', 'onsyuri.html'] },
   'krkr2-wasm': { key: 'krkr', upstream: 'krkrsdl3/krkrsdl3_build', files: ['index.html', 'index.js', 'index.wasm', 'index.data', 'onlinegal-storage.js', 'LICENSE'] },
+  'renpy': { key: 'renpy', upstream: 'renpy/renpy', files: Object.keys(renpyExpectedAssets) },
 });
 
 export async function alphaInputs(root, { catSystem2Files, ethornellFiles } = {}) {
@@ -43,6 +52,18 @@ export async function alphaInputs(root, { catSystem2Files, ethornellFiles } = {}
         releaseTag: version,
         upstream: 'https://github.com/retrom-project/catsystem2-web @ e7e02a95a630cb47a3ff76e79060b3304b88a004',
         files: expected,
+      });
+      continue;
+    }
+    if (id === 'renpy') {
+      results.push({
+        id,
+        key,
+        repository: 'https://github.com/renpy/renpy',
+        sourceUrl: renpySourceUrl,
+        releaseTag: renpyVersion,
+        upstream: renpyReleaseUrl + ' @ SHA-256 ' + renpyArchiveHash,
+        files: renpyRuntimeInventory(),
       });
       continue;
     }

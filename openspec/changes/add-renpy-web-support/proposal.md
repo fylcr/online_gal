@@ -1,24 +1,22 @@
-# Proposal
+# Ren'Py directory support for v0.0.4alpha
 
 ## Why
 
-Ren'Py has separate desktop and Web distributions. Desktop folders contain a native launcher, Python/runtime files and game data, so the generic browser iframe cannot execute them. Official Ren'Py Web Application exports already include a browser runtime and can run inside the existing HTML5 host when their files stay lazy and the `game.zip` Blob is passed to the loader without whole-file conversion.
+An extracted desktop installation contains scripts, a Python runtime tree and often several gigabytes of RPA data. It cannot be opened as a generic HTML game. Requiring a Web export, repacking that installation as a ZIP or copying every RPA into WebAssembly memory would defeat local directory loading.
 
 ## What Changes
 
-- Recognize extracted official Ren'Py Web Application directories and run them with the existing web host.
-- Recognize desktop Ren'Py directories as Ren'Py while reporting them unavailable in the browser.
-- Preserve Blob-backed Ren'Py import files and route `game.zip` requests through the browser's native Blob Fetch/XHR path without whole-file conversion.
-- Include the provider in the `v0.0.4alpha` runtime allowlist and document the compatibility boundary.
+- Detect the selected Ren'Py root, including its matching Python launcher, without loading the archives.
+- Run compatible desktop distributions with the pinned upstream Web 8.6.2 runtime in an opaque-origin frame. Expose local game content to Ren'Py as read-only, seekable, paged files.
+- Also accept complete extracted Web exports with their own runtime. Keep their internal game.zip separate from generic archive handling.
+- Include the verified runtime and license in the Alpha manager, then publish and promote the verified channel lock.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `renpy-web-runtime` defines detection and browser execution of extracted official Ren'Py Web Application exports.
+- `renpy-web-runtime`: local Ren'Py directory detection, launch and paged file access.
 
 ## Impact
 
-- `packages/engine/core/web-html5/` hosts the provider using the existing iframe runtime.
-- `packages/core/` records per-game availability, keeps large Ren'Py import files as Blobs, and leaves `game.zip` mounted as a file for the Ren'Py loader.
-- Desktop Ren'Py execution, `.rpa` interpretation and conversion of desktop games to Web exports remain unsupported.
+Only Ren'Py import, provider, launch, engine staging and the associated Alpha release are in scope. No generic VFS archive work, new server, native launcher execution, game redistribution or Beta change. Compatibility with a specific game requires user testing.

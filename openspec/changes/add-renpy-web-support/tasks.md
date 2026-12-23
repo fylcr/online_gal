@@ -10,7 +10,7 @@
 - [x] 2.1 Keep `game.zip` as a file when reopening Ren'Py sources; skip generic archive mounting so its contents are not eagerly enumerated before the official loader starts.
 - [x] 2.2 Pass `game.zip` and large runtime assets to the iframe as Blob values. The iframe creates Blob URLs and routes Fetch/XHR through native browser APIs without converting the whole file to a JavaScript byte array.
 - [x] 2.3 Keep the Ren'Py iframe on an opaque origin and validate parent messages by `event.source`.
-- [ ] 2.4 Validate the official Ren'Py Web export in a real browser and record game startup evidence.
+- [x] 2.4 Validate the official Ren'Py Web export in a real browser and record game startup evidence. `.test/verify/web.log` reports `WEB_EXPORT_STARTED`, `title: 'Synthetic'`, `gameZip: true`, `Loading script...` and `SYNTHETIC RPA EXECUTED: ON DEMAND`.
 - [x] 2.5 Validate the supplied desktop Ren'Py folder reports unavailable without starting it.
 
 ## 3. Alpha release
@@ -24,4 +24,4 @@
 
 - The supplied `.test/test-game/renpy` layout is a desktop distribution; the browser cannot execute its native launcher or `.rpa` files.
 - Runnable support in this release is limited to extracted official Ren'Py Web Application exports generated with Ren'Py's Build Web Application flow.
-- Blob-backed native Fetch/XHR avoids a host-side whole-file copy; real-browser game startup and memory behavior remain unverified until task 2.4.
+- Blob-backed native Fetch/XHR avoids a host-side whole-file copy. A real Edge browser run of an extracted Web export reached the game script and logged `SYNTHETIC RPA EXECUTED: ON DEMAND`; this validates the loading path and supplied fixture, not compatibility with every Ren'Py game or total decoded asset memory.

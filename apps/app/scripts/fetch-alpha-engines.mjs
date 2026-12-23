@@ -4,14 +4,13 @@ import { dirname, join } from 'node:path';
 import { runtimeAssets, version as ethornellVersion } from '../../../ports/ethornell/release.mjs';
 import { fileURLToPath } from 'node:url';
 import { installed, version } from '../../../ports/catsystem2/release.mjs';
+import { installed as renpyInstalled } from '../../../ports/renpy/release.mjs';
 import { ALPHA_MANIFEST, alphaInputs, assertAlphaStaging } from '../../../ports/lib/alpha-build.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const dist = join(root, 'dist');
 const inputs = await alphaInputs(root);
 const dest = join(dist, 'alpha-engines');
-// An exact local copy can be reused, including on builders without GitHub connectivity.
-// Recheck the full pinned file set before accepting it; never reuse partial or modified inputs.
 const reusable = await assertAlphaStaging(dest, inputs).then(() => true, () => false);
 if (reusable) {
   console.log('Reusing the verified Alpha engine staging directory');
@@ -22,10 +21,15 @@ if (reusable) {
 async function fetchIntoStaging() {
   await mkdir(dist, { recursive: true });
   const staging = await mkdtemp(join(dist, 'alpha-engines-'));
+  // Only migrate an exact, verified pre-Ren'Py staging tree.
+  const previous = inputs.filter(({ id }) => id !== 'renpy');
+  const migrate = await assertAlphaStaging(dest, previous).then(() => true, () => false);
   try {
     for (const { key, id } of inputs) {
       const target = join(staging, id);
-      if (id === 'ethornell') {
+      if (migrate && id !== 'renpy') {
+        await cp(join(dest, id), target, { recursive: true });
+      } else if (id === 'ethornell') {
         for (const [path, data] of runtimeAssets()) {
           const file = join(target, ethornellVersion, path);
           await mkdir(dirname(file), { recursive: true });
@@ -33,6 +37,9 @@ async function fetchIntoStaging() {
         }
       } else if (id === 'catsystem2') {
         await cp(installed, join(target, version), { recursive: true });
+      } else if (id === 'renpy') {
+        execFileSync(process.execPath, ['ports/renpy/install.mjs'], { cwd: root, stdio: 'inherit' });
+        await cp(renpyInstalled, target, { recursive: true });
       } else {
         execFileSync(process.execPath, ['ports/lib/fetch-engine.mjs', key, '--manifest', ALPHA_MANIFEST,
           '--out', target], { cwd: root, stdio: 'inherit' });

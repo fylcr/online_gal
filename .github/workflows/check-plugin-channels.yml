@@ -56,6 +56,11 @@ jobs:
           assert.equal(readFileSync(bgi + 'NotoSansJP-Variable.ttf').length, 9589900);
           assert.match(readFileSync(bgi + 'NotoSansJP-OFL.txt', 'utf8'), /SIL OPEN FONT LICENSE/);
           assert.equal(readFileSync(bgi + 'pkg/ethornell_web_bg.wasm').length, 24123776);
+          const renpy = lock.engines.find(({ id }) => id === 'renpy');
+          assert.equal(renpy.releaseTag, '8.6.2');
+          for (const file of renpy.files) {
+            assert.equal(readFileSync(root + 'engines/renpy/' + file.name).length, file.size);
+          }
           assert.equal(r.channels.alpha.plugins['online-gal.diagnostics'].digest, lock.diagnostics.manifestSha256);
           assert(!r.channels.beta);
           assert.match(readFileSync('dist/site/index.html', 'utf8'), /正在启动插件系统/);

@@ -9,8 +9,8 @@ import {
   type RuntimeProvider,
   type SaveState,
 } from '@online-gal/engine-api';
-import { findUniqueFile } from '@online-gal/vfs';
 import { WebRoot, type WebRootOptions } from './root.js';
+import { prepareRenpy, renpyAssets, renpyChannel, renpyLauncher } from './renpy.js';
 
 /**
  * The `postMessage` channel name the injected bootstrap uses.
@@ -22,7 +22,7 @@ const CHANNEL = '__ogfs__';
 export const WEB_ENGINE_MARKERS = {
   rpgMakerMv: ['www/js/rpg_core.js', 'js/rpg_core.js'],
   rpgMakerMz: ['www/js/rmmz_core.js', 'js/rmmz_core.js'],
-  renpy: ['renpy-pre.js', 'renpy.js', 'renpy.wasm'],
+  renpy: renpyAssets,
   tyrano: ['tyrano/plugins/kag/kag.js', 'tyrano/kag.js', 'data/scenario/first.ks'],
   generic: ['index.html'],
 } as const;
@@ -32,6 +32,7 @@ export interface WebProbeSummary {
   readonly engine: 'rpgmaker-mv' | 'rpgmaker-mz' | 'tyrano' | 'renpy' | 'web';
   readonly entry: string;
   readonly availability?: 'runnable' | 'unavailable';
+  readonly startup?: string;
   readonly evidence: readonly { path: string; detail: string }[];
 }
 
@@ -45,16 +46,14 @@ export interface WebProbeSummary {
 export async function probeWebGame(game: ProbeContext): Promise<WebProbeSummary> {
   const evidence: { path: string; detail: string }[] = [];
   const rootEntries = await game.list('');
-  const rootHas = (path: string): boolean => rootEntries.some((entry) => entry === path);
-  const rootFile = (path: string): boolean => rootHas(path);
-  const entry = 'index.html';
+  const rootFile = (path: string): boolean => rootEntries.includes(path);
+  const entry = rootEntries.find((candidate) => candidate.toLowerCase() === 'index.html') ?? 'index.html';
 
   if (rootFile('index.html') && rootFile('game.zip')) {
     const index = await game.readText('index.html', 256 * 1024);
     const hasLoaderSetting = index !== undefined && /\bgameZipURL\s*=\s*["'][^"']+["']/i.test(index);
-    const runtimeMarker = WEB_ENGINE_MARKERS.renpy.find((candidate) => rootFile(candidate));
-    if (hasLoaderSetting && runtimeMarker !== undefined) {
-      evidence.push({ path: runtimeMarker, detail: 'Ren\'Py Web runtime asset' });
+    if (hasLoaderSetting && WEB_ENGINE_MARKERS.renpy.every(rootFile)) {
+      evidence.push({ path: 'renpy.wasm', detail: "Ren'Py Web runtime" });
       evidence.push({ path: 'game.zip', detail: 'Ren\'Py Web game archive' });
       return { score: 98, engine: 'renpy', entry, availability: 'runnable', evidence };
     }
@@ -63,13 +62,17 @@ export async function probeWebGame(game: ProbeContext): Promise<WebProbeSummary>
   const hasDesktopLauncher = rootEntries.some((candidate) =>
     /\.(exe|sh|app)$/i.test(candidate.replace(/\/$/, '')),
   );
-  if (
-    hasDesktopLauncher &&
-    await game.list('game').then((entries) => entries.length > 0) &&
-    await game.list('renpy').then((entries) => entries.length > 0)
-  ) {
+  if (hasDesktopLauncher && rootFile('game/') && rootFile('renpy/')) {
     evidence.push({ path: 'game/', detail: 'Ren\'Py desktop game directory' });
     evidence.push({ path: 'renpy/', detail: 'Ren\'Py desktop runtime directory' });
+    const gameFiles = await game.list('game');
+    const launcher = renpyLauncher(rootEntries);
+    const content = gameFiles.find(name => /\.(rpa|rpyc?)$/i.test(name));
+    if (launcher && content && await game.has('renpy/__init__.py') && await game.has('renpy/bootstrap.py')) {
+      evidence.push({ path: launcher, detail: "Ren'Py Python launcher" },
+        { path: 'game/' + content, detail: 'Desktop game data (on demand)' });
+      return { score: 98, engine: 'renpy', entry, startup: 'renpy-desktop', availability: 'runnable', evidence };
+    }
     return { score: 92, engine: 'renpy', entry: 'index.html', availability: 'unavailable', evidence };
   }
 
@@ -123,6 +126,7 @@ export interface WebRuntimeOptions extends WebRootOptions {
   readonly engine?: string;
   /** Extra globals injected before the game's own scripts run. */
   readonly prelude?: string;
+  readonly runtimeBase?: string;
 }
 
 /**
@@ -144,6 +148,8 @@ export class WebRuntime implements RuntimeInstance {
   private loaded = false;
   private fatalError: string | null = null;
   private readonly readCount = { value: 0 };
+  private readonly runtimeBase?: string;
+  private renpyPayload?: Awaited<ReturnType<typeof prepareRenpy>>['payload'];
 
   constructor(
     readonly provider: WebRuntimeProvider,
@@ -151,25 +157,30 @@ export class WebRuntime implements RuntimeInstance {
     options: WebRuntimeOptions,
   ) {
     this.runtimeId = `${provider.runtimeId}`;
+    this.runtimeBase = options.runtimeBase;
     this.root = new WebRoot(host.source, {
       entry: options.entry ?? 'index.html',
       shimScripts: options.shimScripts ?? [],
-      preserveLocalScripts: options.preserveLocalScripts,
-      blobOnlyPaths: options.blobOnlyPaths,
       onMissing: (path) => host.log('debug', `web asset missing: ${path}`),
     });
     this.listener = (event: MessageEvent) => {
       if (event.source !== this.frame?.contentWindow) return;
+      if (this.runtimeId === 'renpy') {
+        if (event.data?.channel !== renpyChannel) return;
+        if (event.data.kind === 'ready' && this.renpyPayload) {
+          this.frame?.contentWindow?.postMessage(this.renpyPayload, '*');
+          this.renpyPayload = undefined;
+        } else if (event.data.kind === 'error') {
+          this.fatalError = String(event.data.message);
+          this.host.notify({ type: 'fatal', message: this.fatalError });
+        }
+        return;
+      }
       const data = event.data as
         | { channel?: string; kind?: string; id?: number; path?: string }
         | undefined;
-      if (!data || data.channel !== CHANNEL) return;
+      if (!data || data.channel !== CHANNEL || data.kind !== 'read') return;
       if (typeof data.id !== 'number' || typeof data.path !== 'string') return;
-      if (data.kind === 'blob') {
-        void this.serveBlob(data.id, data.path);
-        return;
-      }
-      if (data.kind !== 'read') return;
       void this.serve(data.id, data.path);
     };
     window.addEventListener('message', this.listener);
@@ -207,35 +218,19 @@ export class WebRuntime implements RuntimeInstance {
     }
   }
 
-  private async serveBlob(id: number, path: string): Promise<void> {
-    try {
-      if (this.runtimeId === 'renpy') {
-        const blob = await this.root.blobFor(path);
-        this.frame?.contentWindow?.postMessage(
-          { channel: CHANNEL, kind: 'blob', id, blob },
-          '*',
-        );
-        return;
-      }
-      const url = await this.root.blobUrlFor(path);
-      this.frame?.contentWindow?.postMessage(
-        { channel: CHANNEL, kind: 'blob', id, url },
-        '*',
-      );
-    } catch (error) {
-      this.host.log('warn', `web runtime failed to open stream "${path}": ${String(error)}`);
-      this.frame?.contentWindow?.postMessage(
-        { channel: CHANNEL, kind: 'blob', id, url: null },
-        '*',
-      );
-    }
-  }
   async load(): Promise<void> {
-    const html = await this.root.renderEntry();
+    let html: string;
+    if (this.runtimeId === 'renpy') {
+      const prepared = await prepareRenpy(this.host.source, this.runtimeBase);
+      this.renpyPayload = prepared.payload;
+      html = prepared.html;
+    } else {
+      html = await this.root.renderEntry();
+    }
     const frame = document.createElement('iframe');
     frame.title = 'game';
     const sandbox = this.runtimeId === 'renpy'
-      ? 'allow-scripts allow-pointer-lock allow-popups'
+      ? 'allow-scripts allow-pointer-lock allow-downloads'
       : 'allow-scripts allow-same-origin allow-pointer-lock allow-popups';
     frame.setAttribute('sandbox', sandbox);
     frame.style.cssText =
@@ -302,6 +297,7 @@ export class WebRuntime implements RuntimeInstance {
     window.removeEventListener('message', this.listener);
     if (this.frame?.parentElement) this.frame.parentElement.removeChild(this.frame);
     this.frame = null;
+    this.renpyPayload = undefined;
     this.root.dispose();
   }
 
@@ -349,7 +345,7 @@ export class WebRuntimeProvider implements RuntimeProvider {
       // confidence — it identifies a web game but not which engine — while a
       // recognised engine banner (85+) is high.
       confidence: summary.score >= 60 ? 'high' : summary.score >= 50 ? 'medium' : 'low',
-      startup: summary.entry,
+      startup: summary.startup ?? summary.entry,
       availability: summary.availability,
       evidence: summary.evidence.map((entry) => ({
         path: entry.path,
@@ -363,8 +359,7 @@ export class WebRuntimeProvider implements RuntimeProvider {
     return new WebRuntime(this, host, {
       entry: (options.gameConfig?.entry as string | undefined) ?? this.options.webRoot?.entry ?? 'index.html',
       shimScripts: this.options.webRoot?.shimScripts ?? [],
-      preserveLocalScripts: this.runtimeId === 'renpy' || this.options.webRoot?.preserveLocalScripts,
-      blobOnlyPaths: this.options.webRoot?.blobOnlyPaths,
+      runtimeBase: options.engineBase,
       ...(this.options.prelude ? { prelude: this.options.prelude } : {}),
     });
   }
@@ -384,14 +379,13 @@ export const webProvider: RuntimeProvider = new WebRuntimeProvider(
 
 export const renpyWebProvider: RuntimeProvider = new WebRuntimeProvider(
   'renpy',
-  "Ren'Py Web",
+  "Ren'Py",
   90,
   {
     description:
-      "Runs extracted Ren'Py Web Application exports. Desktop distributions are recognised and marked unavailable because they require the native Ren'Py launcher.",
-    accepts: ['index.html + game.zip', 'renpy-pre.js', 'renpy.wasm'],
+      "Runs Ren'Py Web exports and compatible desktop folders with lazy file access.",
+    accepts: ['index.html + game.zip', 'renpy/', 'game/*.rpa'],
     engines: ['renpy'],
-    webRoot: { blobOnlyPaths: ['game.zip', 'renpy.wasm'], preserveLocalScripts: true },
   },
 );
 

@@ -418,11 +418,11 @@ export async function launchSession(options: LaunchOptions): Promise<Session> {
 
 async function resolveRuntime(options: LaunchOptions): Promise<string> {
   const detected = options.record.detection.runtimeId;
-  if (detected === 'renpy' && options.record.detection.availability === 'unavailable') {
+  const forced = options.record.config.forcedRuntimeId;
+  if (detected === 'renpy' && (!forced || forced === detected) && options.record.detection.availability === 'unavailable') {
     throw new Error('the detected Ren\'Py runtime is unavailable for this game');
   }
 
-  const forced = options.record.config.forcedRuntimeId;
   if (forced) {
     if (!options.registry.get(forced)) {
       throw new Error(
@@ -433,9 +433,6 @@ async function resolveRuntime(options: LaunchOptions): Promise<string> {
     return forced;
   }
 
-  if (detected && options.record.detection.availability === 'unavailable') {
-    throw new Error(`the detected runtime "${detected}" is unavailable for this game`);
-  }
   if (detected && options.registry.get(detected)) return detected;
 
   const outcome = await options.registry.discover(options.source);

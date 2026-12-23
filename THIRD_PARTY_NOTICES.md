@@ -89,6 +89,14 @@ are available under [ports/krkr/krkrsdl3](ports/krkr/krkrsdl3/).
 
 ---
 
+## Ren'Py Web runtime
+
+**Upstream:** [Ren'Py Web 8.6.2](https://www.renpy.org/dl/8.6.2/renpy-8.6.2-web.zip), pinned by archive size and SHA-256 in [`ports/renpy/release.mjs`](ports/renpy/release.mjs). The Alpha build extracts and serves only the official `index.html`, `renpy-pre.js`, `renpy.data`, `renpy.js` and `renpy.wasm` files under `engines/renpy/`; it does not commit these binaries. The [8.6.2 source archive](https://www.renpy.org/dl/8.6.2/renpy-8.6.2-source.tar.bz2) accompanies this release upstream. The [dependency build sources](https://github.com/renpy/renpy-build) and additional sources are listed in the bundled [LICENSE.txt](ports/renpy/LICENSE.txt), published alongside the runtime.
+
+The upstream [license documentation](https://www.renpy.org/doc/html/license.html) says most Ren'Py is MIT licensed, portions are LGPL licensed, and its binary distributions can include dependencies under several additional licenses, including LGPL, BSD, MIT, Zlib, Apache and other listed terms. The official license page identifies the dependencies, copyright notices and license texts. Retain the applicable third-party notices and provide source access required by the LGPL and other applicable licenses. The included binaries are upstream runtime artifacts; no Ren'Py source is copied into this repository. Build pinning, extraction and the five-file allow-list are documented in [`ports/renpy/README.md`](ports/renpy/README.md).
+
+---
+
 ## Kirikiroid2-web — legacy browser port
 
 **Files:** `ports/krkr/kirikiroid2/patch-vlfs-host-source.mjs` and the two

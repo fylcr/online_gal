@@ -206,6 +206,8 @@ export interface RuntimeOptions {
   readonly surface: { width: number; height: number };
   /** Per-game overrides coming from the library entry. */
   readonly gameConfig?: Readonly<Record<string, unknown>>;
+  /** Static base URL for a pinned engine runtime, when supplied by the host. */
+  readonly engineBase?: string;
   /**
    * Receives lifecycle events from this runtime instance. The composition root
    * supplies a session-scoped callback and revokes it when the session stops.

@@ -134,6 +134,10 @@ export function playBlockReason(record: GameRecord): string | null {
   if (runtimeId === 'renpy' && record.detection.runtimeId === 'renpy' && record.detection.availability === 'unavailable') {
     return '此 Ren’Py 目录不支持浏览器运行';
   }
+  if (runtimeId === 'renpy' && !alphaEngines?.includes('renpy') &&
+      record.detection.evidence.some(item => item.path === 'renpy/')) {
+    return '桌面版 Ren’Py 游戏需要 Alpha 版内置的 Web 引擎';
+  }
   const provider = getPlatform().registry.get(runtimeId);
   if (!provider || provider.availability === 'unavailable' ||
       (!record.config.forcedRuntimeId && record.detection.availability === 'unavailable')) {
@@ -153,6 +157,9 @@ export async function startGame(record: GameRecord, canvas: HTMLCanvasElement): 
   return launchSession({
     registry: platform.registry, record, canvas, source, settings, store: platform.saves.fileStore(record.id),
     runtimeSetup(id) {
+      if (id === 'renpy' && alphaEngines?.includes(id)) {
+        return { engineBase: new URL(engineMount(id), location.origin).href };
+      }
       if (id !== 'onscripter-wasm' && id !== 'krkr2-wasm') return {};
       return {
         diagnostics: beginEngineDiagnostics(id),

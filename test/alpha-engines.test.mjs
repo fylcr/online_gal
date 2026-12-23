@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { ALPHA_ENGINES, alphaInputs, assertAlphaFiles } from '../ports/lib/alpha-build.mjs';
+import { ALPHA_ENGINES, alphaInputs, assertAlphaFiles, assertAlphaStaging } from '../ports/lib/alpha-build.mjs';
+import { archiveHash as renpyArchiveHash, releaseUrl as renpyReleaseUrl, runtimeInventory as renpyRuntimeInventory, sourceUrl as renpySourceUrl } from '../ports/renpy/release.mjs';
 
 const digest = 'a'.repeat(64);
 const commit = 'b'.repeat(40);
@@ -30,10 +32,17 @@ async function fixture(t) {
   return { root, manifest, write, catSystem2Files };
 }
 
-test('Alpha accepts exactly the four pinned runtime file sets', async (t) => {
+test('Alpha accepts exactly the five pinned runtime file sets', async (t) => {
   const { root, catSystem2Files } = await fixture(t);
   const inputs = await alphaInputs(root, { catSystem2Files, ethornellFiles });
-  assert.deepEqual(inputs.map(({ id }) => id), ['ethornell', 'catsystem2', 'onscripter-wasm', 'krkr2-wasm']);
+  assert.deepEqual(inputs.map(({ id }) => id), ['ethornell', 'catsystem2', 'onscripter-wasm', 'krkr2-wasm', 'renpy']);
+  const renpy = inputs.find(({ id }) => id === 'renpy');
+  assert.equal(renpy.releaseTag, '8.6.2');
+  assert.equal(renpy.repository, 'https://github.com/renpy/renpy');
+  assert.equal(renpy.sourceUrl, renpySourceUrl);
+  assert.equal(renpy.upstream, `${renpyReleaseUrl} @ SHA-256 ${renpyArchiveHash}`);
+  assert.deepEqual(renpy.files, renpyRuntimeInventory());
+  assert.deepEqual(renpy.files.map(({ name }) => name), ['LICENSE.txt', 'index.html', 'renpy-pre.js', 'renpy.data', 'renpy.js', 'renpy.wasm']);
   const files = inputs.flatMap(({ id, files }) => files.map(({ name, ...file }) => ({ ...file, path: 'engines/' + id + '/' + name })));
   assert.doesNotThrow(() => assertAlphaFiles(files, inputs));
   const withRedirect = [...files, { path: 'engines/index.html', sha256: digest, size: 1 }];
@@ -44,6 +53,20 @@ test('Alpha accepts exactly the four pinned runtime file sets', async (t) => {
     assert.throws(() => assertAlphaFiles([...files, { path, sha256: digest, size: 1 }], inputs), /unexpected Alpha runtime file/);
   }
   assert.throws(() => assertAlphaFiles([{ ...files[0], sha256: 'c'.repeat(64) }, ...files.slice(1)], inputs), /unexpected Alpha runtime file/);
+});
+
+test('Alpha verifies Ren\'Py runtime staging with the accompanying license', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'online-gal-alpha-engine-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const content = Buffer.from('pinned Ren\'Py test asset');
+  await mkdir(join(directory, 'renpy'));
+  await writeFile(join(directory, 'renpy', 'renpy.wasm'), content);
+  const input = { id: 'renpy', files: [{
+    name: 'renpy.wasm', size: content.length, sha256: createHash('sha256').update(content).digest('hex'),
+  }, renpyRuntimeInventory().find(file => file.name === 'LICENSE.txt')] };
+  await assert.rejects(assertAlphaStaging(directory, [input]), /missing Alpha runtime files/);
+  await writeFile(join(directory, 'renpy', 'LICENSE.txt'), await readFile(new URL('../ports/renpy/LICENSE.txt', import.meta.url)));
+  await assert.doesNotReject(assertAlphaStaging(directory, [input]));
 });
 
 test('Alpha refuses the previous Kirikiroid2 executable source before downloading', async (t) => {

@@ -158,9 +158,12 @@ export class GameLibrary {
     const id = createId();
     const { source, descriptor, files = [] } = await this.materialise(request_);
     const detection = await this.detect(source);
-    // Ren'Py Web exports can contain multi-gigabyte game.zip and runtime assets.
-    // IndexedDB clones Blobs without converting the files into JS heap buffers.
-    const contents = files.map(({ path, file }) => ({ path, bytes: file }));
+    // Keep multi-gigabyte RPA, game.zip and BGI files off the JS heap.
+    const keepBlobs = detection.runtimeId === 'ethornell' || detection.runtimeId === 'renpy';
+    const contents = await Promise.all(files.map(async ({ path, file }) => ({
+      path,
+      bytes: keepBlobs ? file : await blobToBytes(file),
+    })));
     const name = request_.name.toLowerCase();
 
     // The lookup and file replacement share a transaction with the record. A
@@ -493,7 +496,7 @@ function importedFilePrefix(id: string): string {
 
 function looksLikeRenpyDirectory(files: readonly ImportedFile[]): boolean {
   const paths = new Set(files.map(({ path }) => path));
-  const rootNames = new Set(files.map(({ path }) => path.split('/')[0]!));
+  const rootNames = new Set(files.map(({ path }) => path.split('/', 1)[0]!));
   const webExport = paths.has('index.html') && paths.has('game.zip') &&
     ['renpy-pre.js', 'renpy.js', 'renpy.wasm'].some((path) => paths.has(path));
   const desktopExport = [...rootNames].some((path) => /\.(?:exe|sh|app)$/i.test(path)) &&
@@ -512,6 +515,10 @@ async function hasFiles(directory: FileSystemDirectorySource): Promise<boolean> 
     }
   }
   return false;
+}
+
+async function blobToBytes(blob: Blob): Promise<Uint8Array> {
+  return new Uint8Array(await blob.arrayBuffer());
 }
 
 /** Permission mode accepted by the File System Access API. */

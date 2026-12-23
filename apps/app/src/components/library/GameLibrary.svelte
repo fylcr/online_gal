@@ -223,7 +223,8 @@
     <h2 id="game-import-heading" class="text-xl font-semibold">添加游戏</h2>
     <p class="mt-2 text-base-content/70">选择已解压的游戏根目录。浏览器不支持目录授权时，文件将保存在本站的浏览器存储中。</p>
     {#if import.meta.env.ONLINE_GAL_ALPHA_DISPLAY}
-      <p class="mt-2 text-sm text-base-content/70">支持 ONScripter、KiriKiri、CatSystem2 和 Ethornell / BGI（后两者为实验性支持）。CatSystem2 请选择包含游戏程序与 .int 文件的完整安装目录；BGI 请选择含 system.arc 的根目录，无需另选字体。</p>
+      <p class="mt-2 text-sm text-base-content/70">支持 ONScripter、KiriKiri，以及实验性的 CatSystem2、Ethornell / BGI 和 Ren’Py。CatSystem2 请选择包含游戏程序与 .int 文件的完整安装目录；BGI 请选择含 system.arc 的根目录，无需另选字体。</p>
+      <p class="mt-2 text-sm text-base-content/70">Ren’Py 请选择含 game、renpy 和启动器的完整目录，不用解包 .rpa。仅打开可信游戏；退出前请导出存档，本版不会自动保留。</p>
     {/if}
     <input bind:this={folderInput} type="file" webkitdirectory multiple hidden onchange={onFiles} />
     {#if importError}<p role="alert" class="alert alert-error mt-4">{importError}</p>{/if}

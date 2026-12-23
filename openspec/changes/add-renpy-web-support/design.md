@@ -2,35 +2,34 @@
 
 ## Context
 
-The platform already supports extracted game directories through `FileSystemDirectorySource` and `FileListSource`. Its `WebRuntime` embeds an HTML5 entry point in an iframe and routes local Fetch/XHR requests through the host. Ren'Py Web exports provide their own JavaScript and WebAssembly runtime plus `game.zip`; desktop distributions do not.
+A desktop Ren'Py folder is not a Web export. Its Python code expects synchronous seek and read on ordinary files. The official Web loader normally downloads a complete game.zip and unpacks it into memory. The desktop path must avoid that copy and must not require the user to prepare a ZIP or extract an RPA.
 
 ## Goals / Non-Goals
 
-- Run an extracted official Ren'Py Web Application export through the existing HTML5 host.
-- Keep large local files as Blob-backed data and serve files lazily.
-- Identify desktop Ren'Py folders accurately and show that browser execution is unavailable.
-- Do not compile or embed a Ren'Py engine, unpack or translate `.rpa` packages, or claim desktop-game compatibility.
+- Run compatible folders in a Chromium-based browser. Deliver the pinned browser runtime via the existing lazy Alpha engine channel.
+- Keep files local, immutable and separate from manager storage. Limit the read cache, not the game's own heap.
+- Do not implement a pickle/RPA decoder, execute native launchers or change other engines' archive readers.
 
 ## Decisions
 
-### 1. Detect the Web export as a complete root package
+### Detect first, preserve Blob access
 
-A runnable match requires root `index.html`, root `game.zip`, the `gameZipURL` loader setting in `index.html`, and at least one of `renpy-pre.js`, `renpy.js`, or `renpy.wasm`. This avoids treating an unrelated HTML page or partial runtime asset as Ren'Py.
+A desktop match requires a root launcher, game/ and renpy/. A runnable candidate also needs a Python launcher, renpy/__init__.py, renpy/bootstrap.py and RPA or script content. Incomplete desktop roots are unavailable. Directory handles reopen directly; the file-input fallback persists Blobs in IndexedDB and may consume disk quota. Both paths bypass generic archive expansion for Ren'Py.
 
-### 2. Reuse the browser Web runtime
+### Mount local files before Python starts
 
-Register a dedicated `renpy` provider over `WebRuntime`. Ren'Py local scripts remain linked to Blob URLs rather than being copied into inline script text. Relative Fetch and XHR requests use Blob URLs supplied by the host. This keeps the generated runtime and game package out of whole-file `Uint8Array` buffers.
+The Alpha manager verifies the official Web 8.6.2 assets. Only the game/ and renpy/ trees and selected Python entrypoint are handed to the desktop frame. Skip native libraries, caches and prior game saves. Mount the launcher as /main.py and create a 22-byte empty ZIP for the upstream startup check. Supply a transparent tile when omitted by desktop packaging. The engine itself interprets archive indexes, scripts and assets.
 
-### 3. Report desktop directories as unavailable
+Read-only Emscripten FS nodes retain file sizes and normal seek behavior. Each read copies only the requested span from 128 KiB pages. A shared 64-page LRU limits retained page data to 8 MiB. Python requires synchronous reads: use a frame-local synchronous XHR to a short-lived Blob URL, not a synchronous network request. A sentinel preserves BOM-like bytes. Revoke the URL even on failure. This trade-off avoids a second copy of the installation but may cause latency during many small reads.
 
-A root native launcher plus non-empty `game/` and `renpy/` directories is recognized as a desktop Ren'Py distribution. Its match returns `availability: unavailable`, which is persisted by the library and shown to the user rather than passed to the iframe runtime.
+### Isolate the game
 
-### 4. Keep the Web package Blob-backed
+The sandbox omits allow-same-origin. The parent verifies the source window and channel, and sends the payload once. Blob URLs are created in the frame, whose resource policy disallows remote fetches. Saves use session memory, not the manager origin's IndexedDB; export before leaving. Users should open trusted games only.
 
-Imported Ren'Py files are stored as Blob values in IndexedDB. Reopening a Ren'Py source does not mount `game.zip` through the generic archive layer; it remains available as a file. Ren'Py script, WASM and game-archive requests receive Blob-backed URLs. The iframe creates the URL from the transferred Blob and invokes native Fetch/XHR, so the host never converts the archive into a complete `Uint8Array`.
+### Extracted Web exports
+
+Require the four runtime assets, index.html with gameZipURL and game.zip. Use the supplied loader and Blob URLs. Its internal ZIP may still be fully extracted. This is distinct from the desktop paging guarantee.
 
 ## Risks / Trade-offs
 
-- The official Web loader is user-supplied and versioned independently from this site. Compatibility is limited to exports that retain the expected root layout and loader setting.
-- The sample `D:/online_gal/.test/test-game/renpy` is a desktop distribution and cannot validate Web gameplay. A real browser test with a Ren'Py Web export remains necessary before claiming game-level compatibility.
-- This work does not add `.rpa` parsing or claim compatibility with desktop archives.
+Python and Web engine version mismatches, native dependencies, codecs, large decoded assets, browser quota and synchronous local I/O can limit compatibility. A synthetic launch verifies the integration, not any real game's playability. The previous signed Alpha deployment is the rollback target.

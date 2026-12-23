@@ -1,33 +1,52 @@
 ## ADDED Requirements
 
-### Requirement: Detect an extracted Ren'Py Web Application export
+### Requirement: Detect and launch compatible desktop directories
 
-The platform SHALL identify an extracted Ren'Py Web Application directory as runnable only when its root contains `index.html`, `game.zip`, a `gameZipURL` setting in `index.html`, and at least one of `renpy-pre.js`, `renpy.js`, or `renpy.wasm`.
+The Alpha manager SHALL recognize a Ren'Py desktop root from a native launcher, game/ and renpy/. It SHALL require the Python entrypoint, bootstrap files and game scripts or archives before offering desktop launch. It SHALL use the verified upstream Web runtime, not the native executable.
+
+#### Scenario: Complete desktop distribution
+
+- **WHEN** a user selects a complete extracted desktop installation with game/*.rpa
+- **THEN** the provider identifies a Ren'Py desktop candidate and mounts the Python tree, launcher and game data without requiring conversion or a user-created ZIP
+
+#### Scenario: Incomplete desktop distribution
+
+- **WHEN** the root has the desktop markers but lacks a Python launcher
+- **THEN** the library records Ren'Py as unavailable and prevents Ren'Py launch
+
+### Requirement: Read desktop game files on demand
+
+The manager SHALL retain file or Blob references across import and reopening, and SHALL NOT read entire RPAs for detection or mounting. The desktop runtime SHALL implement random reads with 128 KiB pages, at most 64 cached pages per instance and cleanup of each temporary page URL.
+
+#### Scenario: Seek across a page boundary
+
+- **WHEN** Ren'Py seeks into a large archive and requests bytes spanning two uncached pages
+- **THEN** the mount reads those two pages, returns the exact span and limits a short final read to EOF
+
+#### Scenario: A file cannot be read
+
+- **WHEN** a local page read fails
+- **THEN** the runtime rejects the read and releases its temporary URL without a whole-file fallback
+
+### Requirement: Isolate local games
+
+The host SHALL run Ren'Py without same-origin privileges and send local files only to the active game frame.
+
+#### Scenario: Another window sends the ready message
+
+- **WHEN** the ready message comes from a different window or repeats after delivery
+- **THEN** the host does not send any files in response
+
+### Requirement: Detect an extracted Web export
+
+The provider SHALL require index.html with gameZipURL, game.zip, renpy-pre.js, renpy.js, renpy.data and renpy.wasm at the root for Web export launch. The manager SHALL NOT mount game.zip through generic archive handling.
 
 #### Scenario: Complete Web export
 
-- **WHEN** the selected directory contains the complete root Web export layout
-- **THEN** the Ren'Py provider reports a high-confidence runnable match with evidence for the runtime and `game.zip`
+- **WHEN** the user selects an extracted official Web export
+- **THEN** the frame receives Blob-backed assets and passes game.zip to the export's own loader
 
-#### Scenario: Incomplete or unrelated Web directory
+#### Scenario: Partial Web export
 
-- **WHEN** the directory is missing the loader setting, game archive, or all Ren'Py runtime markers
-- **THEN** the Ren'Py provider does not report a runnable match
-
-### Requirement: Identify desktop Ren'Py distributions honestly
-
-The platform SHALL recognize a desktop Ren'Py distribution from a root native launcher and non-empty `game/` and `renpy/` directories, and SHALL report that match as unavailable for browser execution.
-
-#### Scenario: Desktop distribution selected
-
-- **WHEN** a desktop Ren'Py directory is imported
-- **THEN** the library records Ren'Py with unavailable status and does not start the generic iframe runtime
-
-### Requirement: Keep Ren'Py Web assets lazy
-
-The platform SHALL pass Ren'Py Web scripts, WebAssembly files and `game.zip` to the iframe as Blob values when the source supports Blob access. It SHALL NOT convert these complete assets into JavaScript byte arrays or mount `game.zip` through the generic archive layer.
-
-#### Scenario: Large Web export asset requested
-
-- **WHEN** Ren'Py requests a local script, WebAssembly file, or `game.zip`
-- **THEN** the host sends Blob-backed values to the iframe, which creates local Blob URLs and uses native Fetch/XHR for the request
+- **WHEN** a required Web runtime asset is missing
+- **THEN** the directory is not classified as a runnable Ren'Py Web export

@@ -3,8 +3,10 @@ import test from 'node:test';
 import { DefaultProbeContext } from '../packages/engine-api/dist/registry.js';
 import { GameLibrary } from '../packages/core/dist/library.js';
 import { launchSession } from '../packages/core/dist/session.js';
-import { FileListSource } from '../packages/vfs/dist/index.js';
-import { renpyWebProvider, WebRoot } from '../packages/engine/core/web-html5/dist/index.js';
+import { FileListSource, FileSystemDirectorySource } from '../packages/vfs/dist/index.js';
+import { runInNewContext } from 'node:vm';
+import { renpyWebProvider } from '../packages/engine/core/web-html5/dist/index.js';
+import { mountSource, prepareRenpy, renpyAssets } from '../packages/engine/core/web-html5/dist/renpy.js';
 
 function source(entries) {
   return new FileListSource('renpy-fixture', entries.map(([path, data]) => ({
@@ -18,6 +20,7 @@ test('Ren\'Py Web provider requires its Web export loader and game archive', asy
     ['index.html', '<script>window.gameZipURL = "game.zip";</script>'],
     ['renpy-pre.js', '// Ren\'Py preloader'],
     ['renpy.js', '// Ren\'Py runtime'],
+    ['renpy.data', 'engine data'],
     ['renpy.wasm', new Uint8Array([0, 97, 115, 109])],
     ['game.zip', new Uint8Array([1, 2, 3])],
   ]);
@@ -34,7 +37,7 @@ test('Ren\'Py Web provider requires its Web export loader and game archive', asy
   assert.equal(await renpyWebProvider.probe(new DefaultProbeContext(incomplete)), null);
 });
 
-test('Ren\'Py desktop folders are recognized as unavailable', async () => {
+test('Ren\'Py desktop folders missing the Python launcher are unavailable', async () => {
   const desktop = source([
     ['totsulover.exe', new Uint8Array([0])],
     ['game/scripts.rpa', new Uint8Array([1])],
@@ -54,85 +57,167 @@ test('unavailable desktop Ren\'Py records cannot start a runtime session', async
   }
 });
 
-test('Ren\'Py web root serves local runtime files through direct Blob URLs', async (t) => {
-  const files = new Map([
-    ['index.html', new Blob(['<html><head><script src="renpy.js"></script></head></html>'])],
-    ['renpy.js', new Blob(['// large Ren\'Py runtime'])],
-    ['renpy.wasm', new Blob([new Uint8Array([0, 97, 115, 109])])],
-    ['game.zip', new Blob([new Uint8Array([1, 2, 3])])],
+test("Ren'Py desktop detection and preparation take file references, not RPA bytes", async t => {
+  const desktop = source([
+    ['sample.exe', 'native'], ['sample.py', 'launcher'], ['renpy/bootstrap.py', ''],
+    ['renpy/__init__.py', ''], ['renpy/common/main.rpy', ''], ['lib/windows/native.dll', ''],
+    ['game/audio.rpa', 'audio'], ['game/scripts.rpa', 'scripts'],
+    ['game/cache/bytecode.rpyb', 'cache'], ['game/saves/auto.save', 'private'],
   ]);
-  const reads = [];
-  const gameSource = {
-    async exists(path) { return files.has(path); },
-    async isDirectory() { return false; },
-    async readFile(path) {
-      reads.push(path);
-      const file = files.get(path);
-      if (!file) throw new Error(`no such file: ${path}`);
-      return new Uint8Array(await file.arrayBuffer());
-    },
-    async getBlob(path) { return files.get(path); },
-  };
-  const root = new WebRoot(gameSource, { entry: 'index.html', preserveLocalScripts: true });
-  t.after(() => root.dispose());
-
-  const html = await root.renderEntry();
-  assert.match(html, /<script src="blob:/);
-  assert.equal((await root.blobFor('renpy.wasm'))?.type, 'application/wasm');
-  assert.equal((await root.blobUrlFor('renpy.wasm'))?.startsWith('blob:'), true);
-  assert.equal((await root.blobUrlFor('game.zip'))?.startsWith('blob:'), true);
-  assert.deepEqual(reads, ['index.html']);
-  assert.equal((await root.blobUrlFor('game.zip?v=cache-bust'))?.startsWith('blob:'), true);
-  assert.deepEqual(reads, ['index.html']);
-
-  const noBlobSource = {
-    async exists() { return true; },
-    async isDirectory() { return false; },
-    async readFile() {
-      throw new Error('blob-only asset must not fall back to readFile');
-    },
-    async getBlob() { return undefined; },
-  };
-  const blobOnlyRoot = new WebRoot(noBlobSource, { blobOnlyPaths: ['game.zip'] });
-  assert.equal(await blobOnlyRoot.blobFor('game.zip?v=cache-bust'), null);
-  assert.equal(await blobOnlyRoot.resolve('game.zip'), null);
-  blobOnlyRoot.dispose();
+  desktop.readFile = desktop.readRange = () => assert.fail('unexpected payload read');
+  const probe = await renpyWebProvider.probe(new DefaultProbeContext(desktop));
+  assert.equal(probe?.startup, 'renpy-desktop');
+  assert.equal(probe?.availability, 'runnable');
+  await assert.rejects(prepareRenpy(desktop), /Alpha Web engine/);
+  const requested = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    requested.push(url.pathname);
+    return new Response('<html><body><script src="original.js"></script></body></html>');
+  });
+  const { html, payload } = await prepareRenpy(desktop, 'https://example.org/engines/renpy/');
+  assert.deepEqual(requested.sort(), ['index.html', ...renpyAssets].map(k => '/engines/renpy/' + k).sort());
+  assert.doesNotMatch(html, /original\.js/);
+  assert.equal(payload.desktop, true);
+  assert.equal(payload.files.get('main.py'), await desktop.getBlob('sample.py'));
+  assert.equal(payload.files.get('game/audio.rpa'), await desktop.getBlob('game/audio.rpa'));
+  assert.deepEqual([...payload.files.keys()].sort(), [
+    'game/audio.rpa', 'game/scripts.rpa', 'main.py', 'renpy/__init__.py', 'renpy/bootstrap.py',
+    'renpy/common/_transparent_tile.png', 'renpy/common/main.rpy',
+  ]);
 });
 
-test('provider creation keeps Ren\'Py scripts and archives Blob-backed', () => {
-  const originalWindow = globalThis.window;
-  const added = [];
-  const removed = [];
-  globalThis.window = {
-    addEventListener: (...args) => added.push(args),
-    removeEventListener: (...args) => removed.push(args),
+test("Ren'Py folder handles retain lazy RPA access when reopening the library", async () => {
+  const rpa = new Blob(['data']);
+  const tree = {
+    'demo.sh': new Blob(), 'demo.py': new Blob(), 'extra.zip': new Blob(),
+    renpy: { '__init__.py': new Blob(), 'bootstrap.py': new Blob() },
+    game: { 'images.rpa': rpa },
   };
-  try {
-    const runtime = renpyWebProvider.create({
-      source: source([
-        ['index.html', '<html><head><script src="renpy.js"></script></head></html>'],
-        ['renpy.js', '// runtime'],
-        ['renpy.wasm', new Uint8Array([0, 97, 115, 109])],
-        ['game.zip', new Uint8Array([1, 2, 3])],
-      ]),
-      store: {},
-      canvas: {},
-      surface: { width: 800, height: 600 },
-      requestFrame() {},
-      log() {},
-      now() { return 0; },
-      notify() {},
-      setting(_key, fallback) { return fallback; },
-    }, {});
-    assert.equal(runtime.root.preserveLocalScripts, true);
-    assert.equal(runtime.root.blobOnlyPaths.has('game.zip'), true);
-    assert.equal(runtime.root.blobOnlyPaths.has('renpy.wasm'), true);
-    runtime.dispose();
-    assert.equal(added.length, 1);
-    assert.equal(removed.length, 1);
-  } finally {
-    globalThis.window = originalWindow;
+  function directory(files) {
+    return {
+      kind: 'directory', name: 'demo', async queryPermission() { return 'granted'; },
+      async *entries() {
+        for (const [name, value] of Object.entries(files)) {
+          yield [name, { kind: value instanceof Blob ? 'file' : 'directory' }];
+        }
+      },
+      async getDirectoryHandle(name) { return directory(files[name]); },
+      async getFileHandle(name) {
+        assert.notEqual(name, 'extra.zip');
+        assert(files[name] instanceof Blob);
+        return { async getFile() { return files[name]; } };
+      },
+    };
   }
+  const handle = directory(tree);
+  const library = Object.create(GameLibrary.prototype);
+  const reopened = await library.openBaseSource({
+    source: { kind: 'directory', handle }, name: 'demo', detection: { runtimeId: 'renpy' },
+  });
+  assert(reopened instanceof FileSystemDirectorySource);
+  const result = await renpyWebProvider.probe(new DefaultProbeContext(reopened));
+  assert.equal(result?.startup, 'renpy-desktop');
+  assert.equal(await reopened.getBlob('game/images.rpa'), rpa);
+});
+
+test('desktop mount supports sparse seeks above 4 GiB, exact cross-page reads, EOF, LRU and cleanup', () => {
+  const page = 128 * 1024;
+  const size = 32769 * page + 3;
+  const starts = [];
+  const byte = pos => (pos % page < 3 ? [239, 187, 191][pos % page] : pos % 256);
+  const archive = {
+    size,
+    slice(start, end) {
+      starts.push(start);
+      assert.equal(end - start, page);
+      const count = Math.min(size, end) - start;
+      const bytes = Uint8Array.from({ length: count }, (_, i) => byte(start + i));
+      return { size: count, text: Buffer.from(bytes).toString('latin1') };
+    },
+  };
+  let outstanding = 0;
+  let fail = false;
+  const mount = runInNewContext(mountSource + '\nmountDesktop', {
+    Blob: class { constructor([prefix, chunk]) { this.text = String.fromCharCode(prefix[0]) + chunk.text; } },
+    URL: {
+      createObjectURL(blob) { outstanding++; return blob; },
+      revokeObjectURL() { outstanding--; },
+    },
+    XMLHttpRequest: class {
+      open(method, blob, async) { assert.equal(async, false); this.blob = blob; }
+      overrideMimeType(type) { assert.match(type, /x-user-defined/); }
+      send() { this.status = fail ? 500 : 200; this.responseText = this.blob.text; }
+    },
+  });
+  const node = { stream_ops: { llseek: () => 123 } };
+  mount({
+    mkdirTree() {},
+    create(path, mode) { assert.equal(path, '/game/test.rpa'); assert.equal(mode, 0o444); return node; },
+    writeFile(path, data) { assert.equal(path, '/game.zip'); assert.equal(data.length, 22); },
+  }, new Map([['game/test.rpa', archive]]));
+  assert.equal(node.usedBytes, size);
+  assert.equal(node.stream_ops.llseek(), 123);
+  assert.equal(starts.length, 0);
+  function read(position, len) {
+    const buffer = new Uint8Array(len + 2);
+    const n = node.stream_ops.read(null, buffer, 1, len, position);
+    assert.equal(n, Math.max(0, Math.min(len, size - position)));
+    assert.deepEqual(buffer, Uint8Array.from({ length: len + 2 },
+      (_, i) => i && i <= n ? byte(position + i - 1) : 0));
+    assert.equal(outstanding, 0);
+  }
+  read(page - 3, 257);
+  read(page + 17, 20);
+  read(size - 6, 20);
+  read(size, 16);
+  assert.deepEqual(starts, [0, page, 32768 * page, 32769 * page]);
+  for (let i = 2; i < 66; i++) read(i * page, 1);
+  read(0, 1);
+  assert.equal(starts.at(-1), 0);
+  fail = true;
+  assert.throws(() => read(67 * page, 1), /Short local read/);
+  assert.equal(outstanding, 0);
+});
+
+test("Ren'Py Web hands Blobs only to its own opaque-origin iframe once", async t => {
+  const web = source([
+    ['index.html', '<html><body></body></html>'], ['game.zip', 'game'],
+    ...renpyAssets.map(name => [name, name]), ['game/track.ogg', 'stream'],
+  ]);
+  web.readFile = () => assert.fail('unexpected whole-file read');
+  const messages = [];
+  const frame = {
+    contentWindow: { postMessage: data => messages.push(data) },
+    setAttribute(key, value) { this[key] = value; }, style: {}, addEventListener() {},
+  };
+  const listeners = new Set();
+  const globals = {
+    window: {
+      addEventListener: (_, listener) => listeners.add(listener),
+      removeEventListener: (_, listener) => listeners.delete(listener),
+    },
+    getComputedStyle: () => ({ position: 'relative' }),
+    document: { createElement: () => frame, body: { appendChild() {} } },
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key]);
+    globalThis[key] = value;
+  }
+  const runtime = renpyWebProvider.create({ source: web, canvas: {}, log() {} }, {});
+  await runtime.load();
+  assert.doesNotMatch(frame.sandbox, /allow-same-origin/);
+  const [listener] = listeners;
+  const data = { channel: 'online-gal:renpy', kind: 'ready' };
+  listener({ source: {}, data });
+  assert.equal(messages.length, 0);
+  for (let i = 0; i < 2; i++) listener({ source: frame.contentWindow, data });
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].desktop, false);
+  assert.equal(messages[0].files.get('game.zip'), await web.getBlob('game.zip'));
+  assert.equal(messages[0].files.get('game/track.ogg'), await web.getBlob('game/track.ogg'));
+  runtime.dispose();
+  assert.equal(listeners.size, 0);
 });
 
 test('Ren\'Py folder file imports keep game.zip out of generic archive probing', async () => {
