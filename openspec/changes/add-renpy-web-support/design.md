@@ -7,7 +7,7 @@ A desktop Ren'Py folder is not a Web export. Its Python code expects synchronous
 ## Goals / Non-Goals
 
 - Run compatible folders in a Chromium-based browser. Deliver the pinned browser runtime via the existing lazy Alpha engine channel.
-- Keep files local, immutable and separate from manager storage. Limit the read cache, not the game's own heap.
+- Keep game files local and separate from manager storage. Keep source files read-only, allow only Ren'Py compiler cache files to change, and limit the paged read cache rather than the game's own heap.
 - Do not implement a pickle/RPA decoder, execute native launchers or change other engines' archive readers.
 
 ## Decisions
@@ -18,9 +18,11 @@ A desktop match requires a root launcher, game/ and renpy/. A runnable candidate
 
 ### Mount local files before Python starts
 
-The Alpha manager verifies the official Web 8.6.2 assets. Only the game/ and renpy/ trees and selected Python entrypoint are handed to the desktop frame. Skip native libraries, caches and prior game saves. Mount the launcher as /main.py and create a 22-byte empty ZIP for the upstream startup check. Supply a transparent tile when omitted by desktop packaging. The engine itself interprets archive indexes, scripts and assets.
+The Alpha manager verifies the official Web 8.6.2 assets. Only the game/ and renpy/ trees and selected Python entrypoint are handed to the desktop frame. Skip native libraries, saves and unrelated cache files; include only Ren'Py bytecode, screen-analysis and Python-analysis cache files. Mount the launcher as /main.py and create a 22-byte empty ZIP for the upstream startup check. Supply a transparent tile when omitted by desktop packaging. The engine itself interprets archive indexes, scripts and assets.
 
-Read-only Emscripten FS nodes retain file sizes and normal seek behavior. Each read copies only the requested span from 128 KiB pages. A shared 64-page LRU limits retained page data to 8 MiB. Python requires synchronous reads: use a frame-local synchronous XHR to a short-lived Blob URL, not a synchronous network request. A sentinel preserves BOM-like bytes. Revoke the URL even on failure. This trade-off avoids a second copy of the installation but may cause latency during many small reads.
+The opaque game frame cannot use the manager origin's IndexedDB, so the parent stores compiled cache Blobs in a dedicated database and transfers only those cache files at launch. Cache identity includes the game name, Ren'Py Web runtime version, and source cache-sensitive filenames, sizes and available modification times. Supplied cache files take precedence over persisted entries. Browser storage is best effort.
+
+Read-only Emscripten FS nodes retain file sizes and normal seek behavior; compiler cache files use writable MEMFS nodes. Each source read copies only the requested span from 128 KiB pages. A shared 64-page LRU limits retained page data to 8 MiB. Python requires synchronous reads: use a frame-local synchronous XHR to a short-lived Blob URL, not a synchronous network request. A sentinel preserves BOM-like bytes. Revoke the URL even on failure. This trade-off avoids a second copy of the installation but may cause latency during many small reads.
 
 ### Transport the pinned engine
 

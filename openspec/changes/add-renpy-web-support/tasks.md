@@ -10,6 +10,7 @@
 - [x] 2.2 Mount the launcher, Python tree and game files in a sandboxed frame. Do not execute desktop binaries or copy entire RPAs into JS memory.
 - [x] 2.3 Test 128 KiB reads, sparse offsets above 4 GiB, cross-page seeks, EOF, 64-page eviction and temporary URL cleanup.
 - [x] 2.4 Verify iframe handoff and startup in Edge. Three launches of the synthetic desktop fixture logged `SYNTHETIC RPA EXECUTED: ON DEMAND`; the extracted Web fixture reached its script via `game.zip`.
+- [ ] 2.5 Verify provided cache reuse, generated-cache persistence across launches, and invalidation after game updates against a real desktop game.
 
 These checks exercise the loading mechanism, not compatibility with any particular commercial game. The 8 MiB cache bounds only retained file pages. Web exports may still unpack their own `game.zip` in full.
 

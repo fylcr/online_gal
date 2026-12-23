@@ -16,7 +16,7 @@ The Alpha manager SHALL recognize a Ren'Py desktop root from a native launcher, 
 
 ### Requirement: Read desktop game files on demand
 
-The manager SHALL retain file or Blob references across import and reopening, and SHALL NOT read entire RPAs for detection or mounting. The desktop runtime SHALL implement random reads with 128 KiB pages, at most 64 cached pages per instance and cleanup of each temporary page URL.
+The manager SHALL retain file or Blob references across import and reopening, and SHALL NOT read entire RPAs for detection or mounting. The desktop runtime SHALL implement random reads with 128 KiB pages, at most 64 cached pages per instance and cleanup of each temporary page URL. It SHALL keep other game files read-only, load only Ren'Py bytecode and analysis caches from browser persistence, and persist generated cache files when browser storage is available.
 
 #### Scenario: Seek across a page boundary
 

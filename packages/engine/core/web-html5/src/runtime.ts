@@ -10,7 +10,7 @@ import {
   type SaveState,
 } from '@online-gal/engine-api';
 import { WebRoot, type WebRootOptions } from './root.js';
-import { prepareRenpy, renpyAssets, renpyChannel, renpyLauncher } from './renpy.js';
+import { prepareRenpy, renpyAssets, renpyChannel, renpyLauncher, writeCachedFile } from './renpy.js';
 
 /**
  * The `postMessage` channel name the injected bootstrap uses.
@@ -170,6 +170,11 @@ export class WebRuntime implements RuntimeInstance {
         if (event.data.kind === 'ready' && this.renpyPayload) {
           this.frame?.contentWindow?.postMessage(this.renpyPayload, '*');
           this.renpyPayload = undefined;
+        } else if (event.data.kind === 'cache-write' &&
+          typeof event.data.cacheId === 'string' && /^[a-f0-9]{64}$/.test(event.data.cacheId) &&
+          typeof event.data.path === 'string' && /^game\/cache\/(?:bytecode-\d+\.rpyb|screens\.rpyb|py3analysis\.rpyb)$/.test(event.data.path) &&
+          event.data.body instanceof ArrayBuffer && event.data.body.byteLength > 0 && event.data.body.byteLength <= 32 * 1024 * 1024) {
+          void writeCachedFile(event.data.cacheId, event.data.path, event.data.body);
         } else if (event.data.kind === 'error') {
           this.fatalError = String(event.data.message);
           this.host.notify({ type: 'fatal', message: this.fatalError });
