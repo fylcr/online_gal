@@ -5,8 +5,8 @@ import { manifestName, readRelease, version } from '../catsystem2/release.mjs';
 
 import { bundledAssets, expectedAssets, runtimeInventory, sourceCommit, version as ethornellVersion } from '../ethornell/release.mjs';
 
-export const ALPHA_DISPLAY = 'v0.0.3alpha';
-export const ALPHA_VERSION = '0.0.3-alpha';
+export const ALPHA_DISPLAY = 'v0.0.4alpha';
+export const ALPHA_VERSION = '0.0.4-alpha';
 export const ALPHA_MANIFEST = 'ports/lib/engine-artifacts.json';
 export const ALPHA_ENGINES = Object.freeze({
   'ethornell': {

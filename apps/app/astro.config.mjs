@@ -196,7 +196,7 @@ export default defineConfig({
     // A compile-time boolean: the page either publishes a working engine URL or never mentions one.
     define: {
       __ARTEMIS_ASSETS_AVAILABLE__: JSON.stringify(ARTEMIS.available),
-      __ALPHA_ENGINE_IDS__: JSON.stringify(alpha ? Object.keys(ALPHA_ENGINES) : null),
+      __ALPHA_ENGINE_IDS__: JSON.stringify(alpha ? [...Object.keys(ALPHA_ENGINES), 'renpy'] : null),
       'import.meta.env.ONLINE_GAL_ALPHA_DISPLAY': JSON.stringify(alpha ? ALPHA_DISPLAY : ''),
     },
     build: {

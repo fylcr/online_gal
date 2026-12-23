@@ -22,14 +22,16 @@ const CHANNEL = '__ogfs__';
 export const WEB_ENGINE_MARKERS = {
   rpgMakerMv: ['www/js/rpg_core.js', 'js/rpg_core.js'],
   rpgMakerMz: ['www/js/rmmz_core.js', 'js/rmmz_core.js'],
+  renpy: ['renpy-pre.js', 'renpy.js', 'renpy.wasm'],
   tyrano: ['tyrano/plugins/kag/kag.js', 'tyrano/kag.js', 'data/scenario/first.ks'],
   generic: ['index.html'],
 } as const;
 
 export interface WebProbeSummary {
   readonly score: number;
-  readonly engine: 'rpgmaker-mv' | 'rpgmaker-mz' | 'tyrano' | 'web';
+  readonly engine: 'rpgmaker-mv' | 'rpgmaker-mz' | 'tyrano' | 'renpy' | 'web';
   readonly entry: string;
+  readonly availability?: 'runnable' | 'unavailable';
   readonly evidence: readonly { path: string; detail: string }[];
 }
 
@@ -42,11 +44,34 @@ export interface WebProbeSummary {
  */
 export async function probeWebGame(game: ProbeContext): Promise<WebProbeSummary> {
   const evidence: { path: string; detail: string }[] = [];
-
   const rootEntries = await game.list('');
-  const entry =
-    rootEntries.find((candidate) => candidate.toLowerCase() === 'index.html') ??
-    'index.html';
+  const rootHas = (path: string): boolean => rootEntries.some((entry) => entry === path);
+  const rootFile = (path: string): boolean => rootHas(path);
+  const entry = 'index.html';
+
+  if (rootFile('index.html') && rootFile('game.zip')) {
+    const index = await game.readText('index.html', 256 * 1024);
+    const hasLoaderSetting = index !== undefined && /\bgameZipURL\s*=\s*["'][^"']+["']/i.test(index);
+    const runtimeMarker = WEB_ENGINE_MARKERS.renpy.find((candidate) => rootFile(candidate));
+    if (hasLoaderSetting && runtimeMarker !== undefined) {
+      evidence.push({ path: runtimeMarker, detail: 'Ren\'Py Web runtime asset' });
+      evidence.push({ path: 'game.zip', detail: 'Ren\'Py Web game archive' });
+      return { score: 98, engine: 'renpy', entry, availability: 'runnable', evidence };
+    }
+  }
+
+  const hasDesktopLauncher = rootEntries.some((candidate) =>
+    /\.(exe|sh|app)$/i.test(candidate.replace(/\/$/, '')),
+  );
+  if (
+    hasDesktopLauncher &&
+    await game.list('game').then((entries) => entries.length > 0) &&
+    await game.list('renpy').then((entries) => entries.length > 0)
+  ) {
+    evidence.push({ path: 'game/', detail: 'Ren\'Py desktop game directory' });
+    evidence.push({ path: 'renpy/', detail: 'Ren\'Py desktop runtime directory' });
+    return { score: 92, engine: 'renpy', entry: 'index.html', availability: 'unavailable', evidence };
+  }
 
   for (const candidate of WEB_ENGINE_MARKERS.rpgMakerMz) {
     if (await game.has(candidate)) {
@@ -54,53 +79,42 @@ export async function probeWebGame(game: ProbeContext): Promise<WebProbeSummary>
       return { score: 95, engine: 'rpgmaker-mz', entry, evidence };
     }
   }
-
   for (const candidate of WEB_ENGINE_MARKERS.rpgMakerMv) {
     if (await game.has(candidate)) {
       evidence.push({ path: candidate, detail: 'RPG Maker MV core script' });
       return { score: 90, engine: 'rpgmaker-mv', entry, evidence };
     }
   }
-
   for (const candidate of ['js/rmmz_core.js', 'js/rpg_core.js']) {
     if (await game.has(candidate)) {
       evidence.push({ path: candidate, detail: 'RPG Maker core script' });
       return { score: 88, engine: 'rpgmaker-mv', entry, evidence };
     }
   }
-
   for (const candidate of WEB_ENGINE_MARKERS.tyrano) {
     if (await game.has(candidate)) {
       evidence.push({ path: candidate, detail: 'TyranoBuilder engine file' });
       return { score: 85, engine: 'tyrano', entry, evidence };
     }
   }
-
   if (await game.has('tyrano/tyrano.js')) {
     evidence.push({ path: 'tyrano/tyrano.js', detail: 'TyranoBuilder engine file' });
     return { score: 85, engine: 'tyrano', entry, evidence };
   }
-
-  // A generic HTML5 game: recognised, but ranked below every native engine so
-  // that a KiriKiri title which happens to bundle a help page still wins.
   for (const candidate of ['index.html', 'index.htm', 'game.html']) {
     if (await game.has(candidate)) {
       evidence.push({ path: candidate, detail: 'HTML5 entry document' });
       return { score: 30, engine: 'web', entry: candidate, evidence };
     }
   }
-
-  // Some NW.js bundles keep everything inside `app.asar`.
   if (await game.has('app.asar')) {
     evidence.push({ path: 'app.asar', detail: 'NW.js application bundle' });
     return { score: 35, engine: 'web', entry, evidence };
   }
-
   if (await game.has('www/index.html')) {
     evidence.push({ path: 'www/index.html', detail: 'nested HTML5 entry document' });
     return { score: 32, engine: 'web', entry: 'www/index.html', evidence };
   }
-
   return { score: 0, engine: 'web', entry, evidence };
 }
 
@@ -140,15 +154,22 @@ export class WebRuntime implements RuntimeInstance {
     this.root = new WebRoot(host.source, {
       entry: options.entry ?? 'index.html',
       shimScripts: options.shimScripts ?? [],
+      preserveLocalScripts: options.preserveLocalScripts,
+      blobOnlyPaths: options.blobOnlyPaths,
       onMissing: (path) => host.log('debug', `web asset missing: ${path}`),
     });
-
     this.listener = (event: MessageEvent) => {
+      if (event.source !== this.frame?.contentWindow) return;
       const data = event.data as
         | { channel?: string; kind?: string; id?: number; path?: string }
         | undefined;
-      if (!data || data.channel !== CHANNEL || data.kind !== 'read') return;
+      if (!data || data.channel !== CHANNEL) return;
       if (typeof data.id !== 'number' || typeof data.path !== 'string') return;
+      if (data.kind === 'blob') {
+        void this.serveBlob(data.id, data.path);
+        return;
+      }
+      if (data.kind !== 'read') return;
       void this.serve(data.id, data.path);
     };
     window.addEventListener('message', this.listener);
@@ -186,11 +207,37 @@ export class WebRuntime implements RuntimeInstance {
     }
   }
 
+  private async serveBlob(id: number, path: string): Promise<void> {
+    try {
+      if (this.runtimeId === 'renpy') {
+        const blob = await this.root.blobFor(path);
+        this.frame?.contentWindow?.postMessage(
+          { channel: CHANNEL, kind: 'blob', id, blob },
+          '*',
+        );
+        return;
+      }
+      const url = await this.root.blobUrlFor(path);
+      this.frame?.contentWindow?.postMessage(
+        { channel: CHANNEL, kind: 'blob', id, url },
+        '*',
+      );
+    } catch (error) {
+      this.host.log('warn', `web runtime failed to open stream "${path}": ${String(error)}`);
+      this.frame?.contentWindow?.postMessage(
+        { channel: CHANNEL, kind: 'blob', id, url: null },
+        '*',
+      );
+    }
+  }
   async load(): Promise<void> {
     const html = await this.root.renderEntry();
     const frame = document.createElement('iframe');
     frame.title = 'game';
-    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-pointer-lock allow-popups');
+    const sandbox = this.runtimeId === 'renpy'
+      ? 'allow-scripts allow-pointer-lock allow-popups'
+      : 'allow-scripts allow-same-origin allow-pointer-lock allow-popups';
+    frame.setAttribute('sandbox', sandbox);
     frame.style.cssText =
       'position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;';
     frame.srcdoc = html;
@@ -303,6 +350,7 @@ export class WebRuntimeProvider implements RuntimeProvider {
       // recognised engine banner (85+) is high.
       confidence: summary.score >= 60 ? 'high' : summary.score >= 50 ? 'medium' : 'low',
       startup: summary.entry,
+      availability: summary.availability,
       evidence: summary.evidence.map((entry) => ({
         path: entry.path,
         detail: entry.detail,
@@ -315,6 +363,8 @@ export class WebRuntimeProvider implements RuntimeProvider {
     return new WebRuntime(this, host, {
       entry: (options.gameConfig?.entry as string | undefined) ?? this.options.webRoot?.entry ?? 'index.html',
       shimScripts: this.options.webRoot?.shimScripts ?? [],
+      preserveLocalScripts: this.runtimeId === 'renpy' || this.options.webRoot?.preserveLocalScripts,
+      blobOnlyPaths: this.options.webRoot?.blobOnlyPaths,
       ...(this.options.prelude ? { prelude: this.options.prelude } : {}),
     });
   }
@@ -329,6 +379,19 @@ export const webProvider: RuntimeProvider = new WebRuntimeProvider(
       'Runs HTML5 games (including RPG Maker MV/MZ and NW.js bundles) in an isolated frame served from the imported directory.',
     accepts: ['index.html', 'js/rpg_core.js', 'js/rmmz_core.js'],
     engines: ['web', 'rpgmaker-mv', 'rpgmaker-mz'],
+  },
+);
+
+export const renpyWebProvider: RuntimeProvider = new WebRuntimeProvider(
+  'renpy',
+  "Ren'Py Web",
+  90,
+  {
+    description:
+      "Runs extracted Ren'Py Web Application exports. Desktop distributions are recognised and marked unavailable because they require the native Ren'Py launcher.",
+    accepts: ['index.html + game.zip', 'renpy-pre.js', 'renpy.wasm'],
+    engines: ['renpy'],
+    webRoot: { blobOnlyPaths: ['game.zip', 'renpy.wasm'], preserveLocalScripts: true },
   },
 );
 

@@ -158,12 +158,9 @@ export class GameLibrary {
     const id = createId();
     const { source, descriptor, files = [] } = await this.materialise(request_);
     const detection = await this.detect(source);
-    // BGI archives can exceed the ArrayBuffer limit. IndexedDB clones Blobs
-    // directly, without turning the entire game into JS heap allocations.
-    const contents = await Promise.all(files.map(async ({ path, file }) => ({
-      path,
-      bytes: detection.runtimeId === 'ethornell' ? file : await blobToBytes(file),
-    })));
+    // Ren'Py Web exports can contain multi-gigabyte game.zip and runtime assets.
+    // IndexedDB clones Blobs without converting the files into JS heap buffers.
+    const contents = files.map(({ path, file }) => ({ path, bytes: file }));
     const name = request_.name.toLowerCase();
 
     // The lookup and file replacement share a transaction with the record. A
@@ -216,6 +213,13 @@ export class GameLibrary {
       case 'files': {
         const files = normaliseImportedFiles(request_.files ?? []);
         if (files.length === 0) throw new Error('a file import needs at least one file');
+        if (looksLikeRenpyDirectory(files)) {
+          return {
+            source: new FileListSource(request_.name, files),
+            files,
+            descriptor: { kind: 'files', fileCount: files.length },
+          };
+        }
         const loose = new FileListSource(request_.name, files.filter(({ path }) => !isArchivePath(path)));
         const archives = new Map(files.filter(({ path }) => isArchivePath(path)).map(({ path, file }) => [path, file]));
         const source = await this.combine(loose, request_.name, [...archives.keys()].sort(), async (path) => archives.get(path) ?? null);
@@ -278,11 +282,23 @@ export class GameLibrary {
     id: string,
     store: IndexedDbStore,
     name: string,
+    runtimeId: string | null,
   ): Promise<GameSource> {
     const prefix = `${id}/`;
     const paths = (await store.list(prefix)).filter((path) => path.startsWith(prefix));
     if (paths.length === 0) throw new Error('the stored files for this game are missing; re-import it');
     const loose = paths.map((path) => path.slice(prefix.length));
+
+    // Ren'Py Web reads game.zip itself. Mounting it as a generic game archive
+    // would enumerate/extract its contents before the runtime can load it.
+    if (runtimeId === 'renpy') {
+      const entries = (await Promise.all(loose.map(async (path) => {
+        const file = await store.readBlob(prefix + path);
+        return file ? { path, file } : null;
+      }))).filter((entry): entry is ImportedFile => entry !== null);
+      return new FileListSource(name, entries);
+    }
+
     const entries: ImportedFile[] = [];
     const archives: string[] = [];
 
@@ -404,11 +420,18 @@ export class GameLibrary {
           }
           throw error;
         }
-        const archives = entries.filter((entry) => isArchivePath(entry));
+        const archives = record.detection.runtimeId === 'renpy'
+          ? []
+          : entries.filter((entry) => isArchivePath(entry));
         return this.combine(directory, record.name, archives, (path) => directory.openFile(path));
       }
       case 'files':
-        return this.openStoredSource(record.id, this.fileStore(), record.name);
+        return this.openStoredSource(
+          record.id,
+          this.fileStore(),
+          record.name,
+          record.detection.runtimeId,
+        );
       case 'local':
         return this.openLocalSource(source.localPath ?? '', record.name);
       default:
@@ -425,6 +448,7 @@ export class GameLibrary {
       if (!selected) return 'unknown';
       const provider = this.options.registry.get(selected.runtimeId);
       if (!provider) return 'unavailable';
+      if (selected.availability === 'unavailable') return 'unavailable';
       // A provider that knows it has no working backend outranks the probe's
       // own confidence: identifying an engine is not the same as running it.
       if (provider.availability === 'unavailable') return 'unavailable';
@@ -467,6 +491,17 @@ function importedFilePrefix(id: string): string {
   return `${IMPORTED_FILES_NAMESPACE}\u0000${id}/`;
 }
 
+function looksLikeRenpyDirectory(files: readonly ImportedFile[]): boolean {
+  const paths = new Set(files.map(({ path }) => path));
+  const rootNames = new Set(files.map(({ path }) => path.split('/')[0]!));
+  const webExport = paths.has('index.html') && paths.has('game.zip') &&
+    ['renpy-pre.js', 'renpy.js', 'renpy.wasm'].some((path) => paths.has(path));
+  const desktopExport = [...rootNames].some((path) => /\.(?:exe|sh|app)$/i.test(path)) &&
+    files.some(({ path }) => path.startsWith('game/')) &&
+    files.some(({ path }) => path.startsWith('renpy/'));
+  return webExport || desktopExport;
+}
+
 async function hasFiles(directory: FileSystemDirectorySource): Promise<boolean> {
   const pending = [''];
   while (pending.length > 0) {
@@ -477,10 +512,6 @@ async function hasFiles(directory: FileSystemDirectorySource): Promise<boolean> 
     }
   }
   return false;
-}
-
-async function blobToBytes(blob: Blob): Promise<Uint8Array> {
-  return new Uint8Array(await blob.arrayBuffer());
 }
 
 /** Permission mode accepted by the File System Access API. */

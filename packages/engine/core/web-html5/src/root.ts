@@ -58,6 +58,10 @@ export interface WebRootOptions {
    * files, used for compatibility shims the game expects to exist.
    */
   readonly shimScripts?: readonly { readonly path: string; readonly source: string }[];
+  /** Keep direct Blob URLs for large assets; never materialise these as byte arrays. */
+  readonly blobOnlyPaths?: readonly string[];
+  /** Keep local scripts as direct Blob URLs instead of copying their bytes into HTML. */
+  readonly preserveLocalScripts?: boolean;
   readonly onMissing?: (path: string) => void;
 }
 
@@ -80,6 +84,8 @@ export class WebRoot {
   private readonly files = new Map<string, WebFile>();
   private readonly blobUrls = new Map<string, string>();
   private readonly shimScripts: readonly { path: string; source: string }[];
+  private readonly preserveLocalScripts: boolean;
+  private readonly blobOnlyPaths: ReadonlySet<string>;
   readonly entry: string;
 
   constructor(
@@ -88,13 +94,44 @@ export class WebRoot {
   ) {
     this.entry = options.entry ?? 'index.html';
     this.shimScripts = options.shimScripts ?? [];
+    this.preserveLocalScripts = options.preserveLocalScripts ?? false;
+    this.blobOnlyPaths = new Set((options.blobOnlyPaths ?? []).map((path) => this.normalise(path)));
     void options.onMissing;
+  }
+
+  private normalise(rawPath: string): string {
+    const path = rawPath.split('?')[0]!.split('#')[0]!;
+    return decodeURIComponent(path).replace(/\\/g, '/').replace(/^\/?(?:\.\/)?/, '');
+  }
+
+  /** Returns a direct Blob, refusing byte-array fallback for configured paths. */
+  async blobFor(rawPath: string): Promise<Blob | null> {
+    let path: string;
+    try {
+      path = this.normalise(rawPath);
+    } catch {
+      return null;
+    }
+    try {
+      const directBlob = await this.source.getBlob?.(path);
+      if (directBlob) {
+        const expectedType = mimeForPath(path);
+        if (!directBlob.type || (expectedType === 'application/wasm' && directBlob.type !== expectedType)) {
+          return new Blob([directBlob], { type: expectedType });
+        }
+        return directBlob;
+      }
+    } catch {
+      // Fall through unless this asset is configured as Blob-only.
+    }
+    if (this.blobOnlyPaths.has(path)) return null;
+    const file = await this.resolve(path);
+    return file ? new Blob([file.body as BlobPart], { type: file.type }) : null;
   }
 
   /** Resolves a virtual path (no leading slash) to bytes and a content type. */
   async resolve(rawPath: string): Promise<WebFile | null> {
-    let path = rawPath.split('?')[0]!.split('#')[0]!;
-    path = decodeURIComponent(path).replace(/\\/g, '/').replace(/^\.?\//, '');
+    let path = this.normalise(rawPath);
     if (path === '' || path.endsWith('/')) path += this.entry;
 
     const shim = this.shimScripts.find((candidate) => candidate.path === path);
@@ -104,6 +141,7 @@ export class WebRoot {
         type: mimeForPath(path),
       };
     }
+    if (this.blobOnlyPaths.has(path)) return null;
 
     const cached = this.files.get(path);
     if (cached) return cached;
@@ -124,13 +162,18 @@ export class WebRoot {
   }
 
   /** Returns a reusable blob URL for a path, creating it on first use. */
-  async blobUrlFor(path: string): Promise<string | null> {
+  async blobUrlFor(rawPath: string): Promise<string | null> {
+    let path: string;
+    try {
+      path = this.normalise(rawPath);
+    } catch {
+      return null;
+    }
     const existing = this.blobUrls.get(path);
     if (existing) return existing;
-    const file = await this.resolve(path);
-    if (!file) return null;
-    const blob = new Blob([file.body as BlobPart], { type: file.type });
-    const url = URL.createObjectURL(blob);
+    const blob = await this.blobFor(path);
+    if (!blob) return null;
+    const url = URL.createObjectURL(blob.type ? blob : new Blob([blob], { type: mimeForPath(path) }));
     this.blobUrls.set(path, url);
     return url;
   }
@@ -142,7 +185,9 @@ export class WebRoot {
       throw new Error(`the game has no "${this.entry}" to start`);
     }
     let html = new TextDecoder('utf-8', { fatal: false }).decode(file.body);
-    html = await this.inlineLocalScripts(html);
+    html = this.preserveLocalScripts
+      ? await this.linkLocalScripts(html)
+      : await this.inlineLocalScripts(html);
     html = await this.injectBootstrap(html);
     return html;
   }
@@ -180,6 +225,18 @@ export class WebRoot {
     return output;
   }
 
+  /** Replaces local script references with direct Blob URLs for large runtimes. */
+  private async linkLocalScripts(html: string): Promise<string> {
+    const pattern = /(<script\b[^>]*?\bsrc\s*=\s*["'])([^"']+)(["'][^>]*>\s*<\/script>)/gi;
+    let output = html;
+    for (const match of [...html.matchAll(pattern)]) {
+      const src = match[2]!;
+      if (/^(https?:)?\/\//i.test(src) || src.startsWith('data:')) continue;
+      const url = await this.blobUrlFor(src);
+      if (url) output = output.replace(match[0], `${match[1]}${url}${match[3]}`);
+    }
+    return output;
+  }
   /** Injects the compatibility bootstrap as the very first script. */
   private async injectBootstrap(html: string): Promise<string> {
     const bootstrap = this.bootstrapSource();
@@ -215,9 +272,25 @@ export class WebRoot {
     });
   }
 
+  function requestBlob(path) {
+    return new Promise(function (resolve) {
+      var id = ++seq;
+      pending.set(id, resolve);
+      parent.postMessage({ channel: CHANNEL, kind: 'blob', id: id, path: path }, '*');
+    });
+  }
+
   window.addEventListener('message', function (event) {
     var data = event.data;
-    if (!data || data.channel !== CHANNEL || data.kind !== 'data') return;
+    if (!data || data.channel !== CHANNEL) return;
+    if (data.kind === 'blob') {
+      var blobResolve = pending.get(data.id);
+      if (!blobResolve) return;
+      pending.delete(data.id);
+      blobResolve(data.blob instanceof Blob ? URL.createObjectURL(data.blob) : (data.url || null));
+      return;
+    }
+    if (data.kind !== 'data') return;
     var resolve = pending.get(data.id);
     if (!resolve) return;
     pending.delete(data.id);
@@ -268,9 +341,9 @@ export class WebRoot {
   window.fetch = function (input, init) {
     var url = typeof input === 'string' ? input : (input && input.url) || '';
     if (url && !/^(blob:|data:|https?:|\\/\\/)/.test(url)) {
-      return request(url).then(function (bytes) {
-        if (!bytes) return nativeFetch ? nativeFetch(input, init) : Promise.reject(new Error('missing ' + url));
-        return new Response(bytes, { status: 200, headers: { 'Content-Type': mimeFor(url) } });
+      return requestBlob(url).then(function (blobUrl) {
+        if (!blobUrl) return nativeFetch ? nativeFetch(input, init) : Promise.reject(new Error('missing ' + url));
+        return nativeFetch ? nativeFetch(blobUrl, init) : fetch(blobUrl, init);
       });
     }
     return nativeFetch ? nativeFetch(input, init) : Promise.reject(new Error('fetch unavailable'));
@@ -293,13 +366,12 @@ export class WebRoot {
     if (!this.__ogfsUrl || /^(blob:|data:|https?:|\\/\\/)/.test(this.__ogfsUrl)) {
       return nativeSend.call(this, body);
     }
-    request(this.__ogfsUrl).then(function (bytes) {
-      if (bytes === null) {
+    requestBlob(self.__ogfsUrl).then(function (blobUrl) {
+      if (!blobUrl) {
         nativeOpen.apply(self, [ 'GET', self.__ogfsUrl ].concat(self.__ogfsRest || []));
         return nativeSend.call(self, body);
       }
-      var url = toBlobUrl(self.__ogfsUrl, bytes, mimeFor(self.__ogfsUrl));
-      nativeOpen.apply(self, [ 'GET', url ].concat(self.__ogfsRest || []));
+      nativeOpen.apply(self, [ 'GET', blobUrl ].concat(self.__ogfsRest || []));
       nativeSend.call(self, body);
     });
   };

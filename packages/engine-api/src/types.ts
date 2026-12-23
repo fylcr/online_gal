@@ -70,6 +70,8 @@ export interface ProbeResult {
    */
   readonly startup?: string;
   readonly evidence: readonly ProbeEvidence[];
+  /** Availability for this particular match; useful when one provider recognises multiple formats. */
+  readonly availability?: RuntimeAvailability;
 }
 
 /** Filesystem capabilities a game source may support. */

@@ -42,7 +42,7 @@ import { onscripterWasmProvider } from '@online-gal/engine-core-onscripter-yuri'
 import { onscripterProvider } from '@online-gal/engine-interpreter-onscripter';
 import { siglusProvider } from '@online-gal/engine-shell-siglus';
 import { tyranoProvider } from '@online-gal/engine-core-tyranobuilder';
-import { webProvider } from '@online-gal/engine-core-web-html5';
+import { webProvider, renpyWebProvider } from '@online-gal/engine-core-web-html5';
 
 export * from '@online-gal/engine-api';
 
@@ -156,6 +156,12 @@ export const ENGINE_PACKAGES: readonly EngineRegistration[] = [
     packageName: '@online-gal/engine-core-tyranobuilder',
     kind: 'engine',
     provider: tyranoProvider,
+  },
+  {
+    runtimeId: 'renpy',
+    packageName: '@online-gal/engine-core-web-html5',
+    kind: 'engine',
+    provider: renpyWebProvider,
   },
   {
     runtimeId: 'web',
@@ -330,6 +336,7 @@ export async function probeAll(
       if (!result || result.score <= 0) return null;
 
       const availability =
+        result.availability ??
         provider.availability ??
         (result.confidence === 'none' ? 'unknown' : 'runnable');
       return {

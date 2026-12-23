@@ -131,6 +131,9 @@ export async function saveEthornellPatch(id: string, patch: EthornellPatch): Pro
 export function playBlockReason(record: GameRecord): string | null {
   const runtimeId = record.config.forcedRuntimeId ?? record.detection.runtimeId;
   if (!runtimeId) return '未识别';
+  if (runtimeId === 'renpy' && record.detection.runtimeId === 'renpy' && record.detection.availability === 'unavailable') {
+    return '此 Ren’Py 目录不支持浏览器运行';
+  }
   const provider = getPlatform().registry.get(runtimeId);
   if (!provider || provider.availability === 'unavailable' ||
       (!record.config.forcedRuntimeId && record.detection.availability === 'unavailable')) {

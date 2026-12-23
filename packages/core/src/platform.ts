@@ -9,7 +9,7 @@ import { onscripterProvider } from '@online-gal/engine-interpreter-onscripter';
 import { artemisProvider } from '@online-gal/engine-core-artemis-compat';
 import { siglusProvider } from '@online-gal/engine-shell-siglus';
 import { tyranoProvider } from '@online-gal/engine-core-tyranobuilder';
-import { webProvider } from '@online-gal/engine-core-web-html5';
+import { webProvider, renpyWebProvider } from '@online-gal/engine-core-web-html5';
 import { GameLibrary, ensurePermission, type ImportRequest, type ImportResult } from './library.js';
 import { SaveStore, SettingsStore } from './storage.js';
 import { DEFAULT_SETTINGS, type AppSettings, type GameRecord } from './types.js';
@@ -30,6 +30,7 @@ export const BUILTIN_PROVIDERS: readonly RuntimeProvider[] = alphaEngines ? [
   ethornellProvider,
   kirikiriWasmProvider,
   onscripterWasmProvider,
+  renpyWebProvider,
 ].filter(({ runtimeId }) => alphaEngines.includes(runtimeId)) : [
   kirikiriWasmProvider,
   // The real engine sits ahead of the interpreter because both recognise the same
@@ -45,6 +46,7 @@ export const BUILTIN_PROVIDERS: readonly RuntimeProvider[] = alphaEngines ? [
   siglusProvider,
   artemisProvider,
   tyranoProvider,
+  renpyWebProvider,
   webProvider,
 ];
 
