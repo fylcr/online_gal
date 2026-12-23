@@ -18,4 +18,6 @@ These checks exercise the loading mechanism, not compatibility with any particul
 - [x] 3.1 Set the Alpha site display/version to `v0.0.4alpha` / `0.0.4-alpha`.
 - [x] 3.2 Publish and verify the initial manager and diagnostics prerelease `manager-v0.0.4-alpha-r1`. Do not promote it: the uncompressed Python data matches a site setup marker.
 - [x] 3.3 Publish `manager-v0.0.4-alpha-r2` and verify its exact release artifacts through the Alpha lock and site build. [Run 51334511901](https://github.com/fylcr/online_gal/actions/runs/51334511901) published both archives from `6ee1168`. The downloaded archives and metadata matched their release hashes. The assembled manager passed three desktop fixture launches in Edge.
-- [ ] 3.4 Promote the verified lock to `main` and check the production Pages deployment.
+- [x] 3.4 Promote the verified lock to `main` and check the production Pages deployment.
+
+`11e8407` reached the [production site](https://onlinegal.de5.net/) on Pages deployment `ed415d9f-0253-4940-8e87-d8312a0cbb3b`. Both [package CI](https://github.com/fylcr/online_gal/actions/runs/51335636498) and [channel CI](https://github.com/fylcr/online_gal/actions/runs/51335636518) passed. The live Alpha registry reported `v0.0.4alpha`. Both official signatures verified against the DNS trust record, and the sizes and SHA-256 digests of all six Ren'Py files matched the lock. In a fresh Edge profile the library fetched no Ren'Py resources before launch; the synthetic desktop fixture then logged `SYNTHETIC RPA EXECUTED: ON DEMAND` via the production service worker.
