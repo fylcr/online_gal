@@ -17,5 +17,5 @@ These checks exercise the loading mechanism, not compatibility with any particul
 
 - [x] 3.1 Set the Alpha site display/version to `v0.0.4alpha` / `0.0.4-alpha`.
 - [x] 3.2 Publish and verify the initial manager and diagnostics prerelease `manager-v0.0.4-alpha-r1`. Do not promote it: the uncompressed Python data matches a site setup marker.
-- [ ] 3.3 Publish `manager-v0.0.4-alpha-r2` and verify its exact release artifacts through the Alpha lock and site build.
+- [x] 3.3 Publish `manager-v0.0.4-alpha-r2` and verify its exact release artifacts through the Alpha lock and site build. [Run 51334511901](https://github.com/fylcr/online_gal/actions/runs/51334511901) published both archives from `6ee1168`. The downloaded archives and metadata matched their release hashes. The assembled manager passed three desktop fixture launches in Edge.
 - [ ] 3.4 Promote the verified lock to `main` and check the production Pages deployment.

@@ -2,7 +2,7 @@
 
 一个**运行在浏览器中**的多引擎视觉小说平台。导入本地游戏文件夹或压缩包，平台识别引擎并选择运行时；是否能启动取决于该运行时及引擎资产是否可用。游戏文件不上传，存档写入浏览器本地数据库。
 
-**v0.0.4alpha** adds experimental Ren'Py support. Select the extracted desktop game folder, not an archive or just its `game/` subdirectory. The browser runs the pinned Ren'Py Web 8.6.2 engine and reads local files on demand.
+**v0.0.4alpha** 新增实验性 Ren'Py 支持。导入桌面版时，请选择解压后同时包含启动器、`game/` 和 `renpy/` 的根目录，不要只选 `game/`。浏览器通过 Ren'Py Web 8.6.2 按需读取本地 RPA，不运行桌面可执行文件。也可以导入完整的 Web 导出目录；这类游戏使用自带的加载器，仍可能一次性解压 `game.zip`。
 
 ## 源码、构建与当前交付边界
 

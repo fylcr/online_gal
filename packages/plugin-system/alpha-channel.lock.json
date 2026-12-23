@@ -1,11 +1,11 @@
 {
   "format": 1,
   "repository": "fylcr/online_gal",
-  "releaseTag": "manager-v0.0.3-alpha-r2",
-  "asset": "online-gal.manager-0.1.0_3976a0c5ca4a.tar.gz",
-  "archiveSha256": "fb40c4f2a1158f27e1bc391cddb4fce7a76bb2929f050427e77adf92b9f24220",
-  "sourceSha": "2c93e192d387086169819f445c649dbdfe9e2896",
-  "manifestSha256": "759d3b0a1767f417858c45f4b93347ec691c565e496554109f3b4bea05b0ad74",
+  "releaseTag": "manager-v0.0.4-alpha-r2",
+  "asset": "online-gal.manager-0.1.0_dadb05f375ac.tar.gz",
+  "archiveSha256": "3870bca256f9a6dce9f3a972147a3006f4a0e876ca37659416be8f906ece930a",
+  "sourceSha": "6ee116851d018acca2fa4adcbbd7dfbe66fcbd08",
+  "manifestSha256": "a8ee8d3064ee29dc4b96eb7b36fffd0960aeed01af2192d8a615a92584272dc3",
   "diagnostics": {
     "asset": "online-gal.diagnostics-0.0.1-alpha_8d9c3f5be8fd.tar.gz",
     "archiveSha256": "c44108ad080ef9dd11647ebd0ee5a9b58a71288a3d88518a7bbc979316f00f7f",
@@ -137,6 +137,43 @@
           "name": "onlinegal-storage.js",
           "size": 4647,
           "sha256": "84319cbbf79d4e4bcfe0cd80ee9c4349068d8404487f58c0e11895b30dbd0d23"
+        }
+      ]
+    },
+    {
+      "id": "renpy",
+      "releaseTag": "8.6.2",
+      "upstream": "https://www.renpy.org/dl/8.6.2/renpy-8.6.2-web.zip @ SHA-256 b626dcc2aea42a0056c515bab73ea02a8aa020682310a3508baa23fe6e5da322",
+      "files": [
+        {
+          "name": "LICENSE.txt",
+          "size": 147023,
+          "sha256": "a873faf7ec0096da7385c06985b7ee4a10c06fc4b6ea7c21f42236bafdf35cb0"
+        },
+        {
+          "name": "index.html",
+          "size": 6080,
+          "sha256": "b123414e9dcf348ec51fe358a892bad463ef8ac542e991d234b4fea522835706"
+        },
+        {
+          "name": "renpy-pre.js",
+          "size": 31182,
+          "sha256": "2d41bb1a19df62a12fc9514e9c13edefe4a66222688b930588814cc331177440"
+        },
+        {
+          "name": "renpy.data.deflate",
+          "size": 5286468,
+          "sha256": "2341ea91d02efd8eb4490ce80cac9bec45d783520b96d70c915287ea29cd42d8"
+        },
+        {
+          "name": "renpy.js",
+          "size": 381147,
+          "sha256": "92d2c3a763bffbcd50cfab234d2d198933562fcc46694850fcd430817defe0cd"
+        },
+        {
+          "name": "renpy.wasm.deflate",
+          "size": 6421209,
+          "sha256": "2056cbceb9632a643eb63db3be329662df091e3c5904b38898ea975747ac0ea1"
         }
       ]
     }
