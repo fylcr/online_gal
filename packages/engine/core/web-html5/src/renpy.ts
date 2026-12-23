@@ -1,4 +1,5 @@
 import type { GameSource } from '@online-gal/engine-api';
+import { mountBytecodeSource, prepareBytecode } from './renpy-cache.js';
 
 export const renpyAssets = ['renpy-pre.js', 'renpy.js', 'renpy.data', 'renpy.wasm'] as const;
 export const renpyChannel = 'online-gal:renpy';
@@ -41,7 +42,7 @@ async function collect(source: GameSource, roots: string[]): Promise<Map<string,
   return result;
 }
 
-export async function prepareRenpy(source: GameSource, engineBase?: string) {
+export async function prepareRenpy(source: GameSource, engineBase?: string, gameId?: string) {
   const entries = await source.list('');
   const desktop = !['game.zip', 'index.html', ...renpyAssets].every(name => entries.includes(name));
   const launcher = renpyLauncher(entries);
@@ -82,14 +83,16 @@ export async function prepareRenpy(source: GameSource, engineBase?: string) {
     "media-src blob: data:; font-src blob: data:; worker-src blob:; base-uri 'none'; form-action 'none'";
   const html = '<!doctype html><meta http-equiv="Content-Security-Policy" content="' + policy + '">' +
     template.replace(/<!doctype html>/i, '') + '<script>' + bootstrap + '</script>';
-  return { html, payload: { channel: renpyChannel, kind: 'start', desktop, assets: new Map(assets), files } };
+  const cache = desktop ? await prepareBytecode(source, files, gameId) : { cacheId: '', bytecode: undefined };
+  return { html, payload: { channel: renpyChannel, kind: 'start', desktop, ...cache, assets: new Map(assets), files } };
 }
 
 // Ren'Py's Python file objects and Emscripten's FS.read are synchronous. A short *local*
 // Blob slice is synchronously readable in a Window without a server, worker or shared memory.
 // x-user-defined maps bytes 0x80..ff to U+F780..F7FF; truncating to Uint8 recovers them.
 export const mountSource = String.raw`
-function mountDesktop(fs, files) {
+${mountBytecodeSource}
+function mountDesktop(fs, files, cacheId, bytecode) {
   const pageSize = 128 * 1024;
   const cache = new Map();
   function page(path, file, start) {
@@ -115,6 +118,7 @@ function mountDesktop(fs, files) {
     if (cache.size > 64) cache.delete(cache.keys().next().value);
     return bytes;
   }
+  mountBytecode(fs, cacheId, bytecode);
   for (const [path, file] of files) {
     const absolute = '/' + path;
     fs.mkdirTree(absolute.slice(0, absolute.lastIndexOf('/')) || '/');
@@ -153,7 +157,7 @@ const bootstrap = String.raw`
   async function start(event) {
     if (event.source !== parent || event.data?.channel !== channel || event.data.kind !== 'start') return;
     removeEventListener('message', start);
-    const { assets, files, desktop } = event.data;
+    const { assets, files, desktop, cacheId, bytecode } = event.data;
     const urls = new Map();
     function url(name) {
       if (!urls.has(name)) {
@@ -181,7 +185,9 @@ const bootstrap = String.raw`
       if (!desktop && typeof loadZip !== 'function') throw new Error('Unsupported RenPy Web preloader');
       module.preRun = [() => {
         module.FS.mkdirTree('/home/web_user/.renpy');
-        if (desktop) mountDesktop(module.FS, files);
+        if (desktop) {
+          mountDesktop(module.FS, files, cacheId, bytecode);
+        }
       }];
       if (!desktop) {
         window.gameZipURL = url('game.zip');

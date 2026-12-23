@@ -8,6 +8,7 @@ import { runInNewContext } from 'node:vm';
 import { deflateRawSync } from 'node:zlib';
 import { renpyWebProvider } from '../packages/engine/core/web-html5/dist/index.js';
 import { mountSource, prepareRenpy, renpyAssets } from '../packages/engine/core/web-html5/dist/renpy.js';
+import { prepareBytecode, validBytecode } from '../packages/engine/core/web-html5/dist/renpy-cache.js';
 
 function source(entries) {
   return new FileListSource('renpy-fixture', entries.map(([path, data]) => ({
@@ -63,7 +64,7 @@ test("Ren'Py desktop detection and preparation take file references, not RPA byt
     ['sample.exe', 'native'], ['sample.py', 'launcher'], ['renpy/bootstrap.py', ''],
     ['renpy/__init__.py', ''], ['renpy/common/main.rpy', ''], ['lib/windows/native.dll', ''],
     ['game/audio.rpa', 'audio'], ['game/scripts.rpa', 'scripts'],
-    ['game/cache/bytecode.rpyb', 'cache'], ['game/saves/auto.save', 'private'],
+    ['game/cache/bytecode-312.rpyb', 'cache'], ['game/cache/unrelated.bin', 'ignored'], ['game/saves/auto.save', 'private'],
   ]);
   desktop.readFile = desktop.readRange = () => assert.fail('unexpected payload read');
   const probe = await renpyWebProvider.probe(new DefaultProbeContext(desktop));
@@ -76,7 +77,7 @@ test("Ren'Py desktop detection and preparation take file references, not RPA byt
     if (url.pathname.endsWith('.deflate')) return new Response(deflateRawSync(Buffer.from(url.pathname)));
     return new Response('<html><body><script src="original.js"></script></body></html>');
   });
-  const { html, payload } = await prepareRenpy(desktop, 'https://example.org/engines/renpy/');
+  const { html, payload } = await prepareRenpy(desktop, 'https://example.org/engines/renpy/', 'fixture-game');
   assert.deepEqual(requested.sort(), ['index.html', 'renpy-pre.js', 'renpy.data.deflate', 'renpy.js', 'renpy.wasm.deflate']
     .map(k => '/engines/renpy/' + k).sort());
   for (const name of ['renpy.data', 'renpy.wasm']) {
@@ -84,12 +85,32 @@ test("Ren'Py desktop detection and preparation take file references, not RPA byt
   }
   assert.doesNotMatch(html, /original\.js/);
   assert.equal(payload.desktop, true);
+  assert.equal(payload.cacheId.length, 64);
+  assert.equal(new TextDecoder().decode(payload.bytecode), 'cache');
+  assert.equal(payload.files.has('game/cache/bytecode-312.rpyb'), false);
+  assert.equal(payload.files.has('game/cache/unrelated.bin'), false);
   assert.equal(payload.files.get('main.py'), await desktop.getBlob('sample.py'));
   assert.equal(payload.files.get('game/audio.rpa'), await desktop.getBlob('game/audio.rpa'));
   assert.deepEqual([...payload.files.keys()].sort(), [
     'game/audio.rpa', 'game/scripts.rpa', 'main.py', 'renpy/__init__.py', 'renpy/bootstrap.py',
     'renpy/common/_transparent_tile.png', 'renpy/common/main.rpy',
   ]);
+});
+
+test('desktop bytecode cache is isolated, bounded, and optional when browser storage is unavailable', async () => {
+  const bundled = new Blob(['compiled']);
+  const game = source([['game/cache/bytecode-312.rpyb', bundled]]);
+  const prepared = await prepareBytecode(game, new Map([['game/scripts.rpa', new Blob(['archive'])]]), 'fixture-game');
+  assert.equal(new TextDecoder().decode(prepared.bytecode), 'compiled');
+  assert.match(prepared.cacheId, /^[a-f0-9]{64}$/);
+  assert.equal(validBytecode('game/cache/bytecode-312.rpyb', new ArrayBuffer(1)), true);
+  assert.equal(validBytecode('game/cache/unrelated.bin', new ArrayBuffer(1)), false);
+  assert.equal(validBytecode('game/cache/bytecode-312.rpyb', new ArrayBuffer(0)), false);
+  assert.equal(validBytecode('game/cache/bytecode-312.rpyb', new ArrayBuffer(32 * 1024 * 1024 + 1)), false);
+  const oversizedTree = new Map(Array.from({ length: 10_001 }, (_, index) => [String(index), bundled]));
+  const noPersistence = await prepareBytecode(game, oversizedTree, 'fixture-game');
+  assert.equal(new TextDecoder().decode(noPersistence.bytecode), 'compiled');
+  assert.equal(noPersistence.cacheId, '');
 });
 
 test("Ren'Py folder handles retain lazy RPA access when reopening the library", async () => {
@@ -160,7 +181,7 @@ test('desktop mount supports sparse seeks above 4 GiB, exact cross-page reads, E
     mkdirTree() {},
     create(path, mode) { assert.equal(path, '/game/test.rpa'); assert.equal(mode, 0o444); return node; },
     writeFile(path, data) { assert.equal(path, '/game.zip'); assert.equal(data.length, 22); },
-  }, new Map([['game/test.rpa', archive]]));
+  }, new Map([['game/test.rpa', archive]]), '', undefined);
   assert.equal(node.usedBytes, size);
   assert.equal(node.stream_ops.llseek(), 123);
   assert.equal(starts.length, 0);

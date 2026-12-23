@@ -11,6 +11,7 @@ import {
 } from '@online-gal/engine-api';
 import { WebRoot, type WebRootOptions } from './root.js';
 import { prepareRenpy, renpyAssets, renpyChannel, renpyLauncher } from './renpy.js';
+import { validBytecode, writeCachedFile } from './renpy-cache.js';
 
 /**
  * The `postMessage` channel name the injected bootstrap uses.
@@ -127,6 +128,7 @@ export interface WebRuntimeOptions extends WebRootOptions {
   /** Extra globals injected before the game's own scripts run. */
   readonly prelude?: string;
   readonly runtimeBase?: string;
+  readonly gameId?: string;
 }
 
 /**
@@ -149,7 +151,9 @@ export class WebRuntime implements RuntimeInstance {
   private fatalError: string | null = null;
   private readonly readCount = { value: 0 };
   private readonly runtimeBase?: string;
+  private readonly gameId?: string;
   private renpyPayload?: Awaited<ReturnType<typeof prepareRenpy>>['payload'];
+  private renpyCacheId = '';
 
   constructor(
     readonly provider: WebRuntimeProvider,
@@ -158,6 +162,7 @@ export class WebRuntime implements RuntimeInstance {
   ) {
     this.runtimeId = `${provider.runtimeId}`;
     this.runtimeBase = options.runtimeBase;
+    this.gameId = options.gameId;
     this.root = new WebRoot(host.source, {
       entry: options.entry ?? 'index.html',
       shimScripts: options.shimScripts ?? [],
@@ -168,8 +173,15 @@ export class WebRuntime implements RuntimeInstance {
       if (this.runtimeId === 'renpy') {
         if (event.data?.channel !== renpyChannel) return;
         if (event.data.kind === 'ready' && this.renpyPayload) {
-          this.frame?.contentWindow?.postMessage(this.renpyPayload, '*');
+          const { bytecode } = this.renpyPayload;
+          this.frame?.contentWindow?.postMessage(this.renpyPayload, '*', bytecode ? [bytecode] : []);
           this.renpyPayload = undefined;
+        } else if (event.data.kind === 'cache-write' && !this.renpyPayload && this.gameId &&
+          this.renpyCacheId && event.data.cacheId === this.renpyCacheId &&
+          validBytecode(event.data.path, event.data.body)) {
+          // Ren'Py saves once after compilation. Bound writes from the untrusted frame.
+          void writeCachedFile(this.gameId, this.renpyCacheId, event.data.path, event.data.body);
+          this.renpyCacheId = '';
         } else if (event.data.kind === 'error') {
           this.fatalError = String(event.data.message);
           this.host.notify({ type: 'fatal', message: this.fatalError });
@@ -221,8 +233,9 @@ export class WebRuntime implements RuntimeInstance {
   async load(): Promise<void> {
     let html: string;
     if (this.runtimeId === 'renpy') {
-      const prepared = await prepareRenpy(this.host.source, this.runtimeBase);
+      const prepared = await prepareRenpy(this.host.source, this.runtimeBase, this.gameId);
       this.renpyPayload = prepared.payload;
+      this.renpyCacheId = prepared.payload.desktop ? prepared.payload.cacheId : '';
       html = prepared.html;
     } else {
       html = await this.root.renderEntry();
@@ -298,6 +311,7 @@ export class WebRuntime implements RuntimeInstance {
     if (this.frame?.parentElement) this.frame.parentElement.removeChild(this.frame);
     this.frame = null;
     this.renpyPayload = undefined;
+    this.renpyCacheId = '';
     this.root.dispose();
   }
 
@@ -360,6 +374,7 @@ export class WebRuntimeProvider implements RuntimeProvider {
       entry: (options.gameConfig?.entry as string | undefined) ?? this.options.webRoot?.entry ?? 'index.html',
       shimScripts: this.options.webRoot?.shimScripts ?? [],
       runtimeBase: options.engineBase,
+      gameId: options.gameId,
       ...(this.options.prelude ? { prelude: this.options.prelude } : {}),
     });
   }
