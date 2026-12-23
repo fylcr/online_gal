@@ -1,12 +1,14 @@
 <script lang="ts">
-  import { formatPlayTime, relativeTime, type GameRecord } from '../../lib/platform';
+  import { ethornellPatch, formatPlayTime, relativeTime, type GameRecord } from '../../lib/platform';
 
-  let { game, blocked, onMenu }: {
+  let { game, blocked, onMenu, onPatch }: {
     game: GameRecord;
     blocked: string | null;
     onMenu: (event: MouseEvent) => void;
+    onPatch?: (origin: HTMLElement) => void;
   } = $props();
   const name = $derived(game.title || game.name);
+  const patchCount = $derived(ethornellPatch(game)?.files.length ?? 0);
 
   // No editor for these yet, so absent values fall back: duration from play time (a dash
   // when never played), status from whether the game has been played at all.
@@ -77,12 +79,18 @@
 {/snippet}
 
 <!-- Right-click opens the card menu; touch long-press is not implemented. -->
-<li oncontextmenu={onMenu} class="card min-w-0 overflow-hidden rounded-2xl bg-base-200">
+<li oncontextmenu={onMenu} class="card relative min-w-0 overflow-hidden rounded-2xl bg-base-200">
   {#if blocked}
     <div>{@render cover()}</div>
   {:else}
     <a href={`/play?id=${encodeURIComponent(game.id)}`} aria-label={`开始 ${name}`} class="block hover:text-primary focus-visible:outline-offset-[-2px]">
       {@render cover()}
     </a>
+  {/if}
+  {#if onPatch}
+    <button class="btn btn-xs absolute top-2 right-2 rounded-full" class:btn-primary={patchCount > 0}
+      type="button" aria-label={`管理 ${name} 的补丁`} onclick={(event) => onPatch?.(event.currentTarget)}>
+      补丁{patchCount ? ` · ${patchCount}` : ''}
+    </button>
   {/if}
 </li>

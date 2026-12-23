@@ -7,9 +7,10 @@ import {
   type SaveState,
 } from '@online-gal/engine-api';
 
+import { mountEthornellPatch, type EthornellPatch, type WebEntry } from './patch.js';
+
 const CHANNEL = 'online-gal:ethornell';
 
-type WebEntry = { path: string; file: Blob };
 type BridgeMessage = {
   channel: typeof CHANNEL;
   type: string;
@@ -137,10 +138,24 @@ export class EthornellRuntime implements RuntimeInstance {
       );
     }
 
-    const entries = await listFiles(this.host.source);
+    const base = await listFiles(this.host.source);
     if (this.disposed) throw new RuntimeError('Ethornell session closed.', this.runtimeId);
-    if (!entries.some((entry) => entry.path.toLowerCase() === 'system.arc')) {
+    if (!base.some((entry) => entry.path.toLowerCase() === 'system.arc')) {
       throw new RuntimeError('The selected folder has no system.arc at its root.', this.runtimeId);
+    }
+
+    const patch = this.host.setting<EthornellPatch | null>('ethornell.patch', null);
+    let entries = base;
+    if (patch) {
+      try {
+        entries = await mountEthornellPatch(base, patch.files, patch.crossArchive);
+      } catch (error) {
+        throw new RuntimeError(
+          `补丁加载失败，请在游戏库重新选择或移除补丁：${error instanceof Error ? error.message : String(error)}`,
+          this.runtimeId,
+        );
+      }
+      if (this.disposed) throw new RuntimeError('Ethornell session closed.', this.runtimeId);
     }
 
     const frame = document.createElement('iframe');
@@ -154,7 +169,7 @@ export class EthornellRuntime implements RuntimeInstance {
       await this.waitFor('ready', () => this.host.canvas.after(frame));
       if (this.disposed) throw new RuntimeError('Ethornell session closed.', this.runtimeId);
       const gameId = String(this.options.gameId ?? this.host.source.name);
-      const configured = this.options.gameConfig?.gbk;
+      const configured = patch?.gbk ?? this.options.gameConfig?.gbk;
       const gbk = typeof configured === 'boolean'
         ? configured
         : this.host.setting('ethornell.gbk', false);

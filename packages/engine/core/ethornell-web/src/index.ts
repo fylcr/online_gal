@@ -7,6 +7,8 @@ import {
 } from '@online-gal/engine-api';
 import { EthornellRuntime } from './runtime.js';
 
+export { validateEthornellPatch, type EthornellPatch } from './patch.js';
+
 let engineBase: string | null = null;
 
 /** Deployment configuration only; game files are never treated as executable code. */

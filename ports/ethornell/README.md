@@ -32,6 +32,31 @@ The Ethornell engine stores its in-game user files in its own `ethornell`
 IndexedDB database; platform save-slot checkpoints are not available for this
 runtime.
 
+## Manual patches
+
+Use **补丁** on an Ethornell card (or **管理补丁** in its context menu) to
+select local BURIKO ARC20 or PackFile `.arc` files. Save to apply them on
+the next launch. Files and the optional GBK setting are stored in IndexedDB
+per library ID. Cancel leaves the old selection intact. Remove all selected
+files and save to restore the original game view. Importing a game does not
+trigger patch discovery.
+
+- A patch named like a root archive updates only that archive, retaining
+  untouched members. In particular, `system.arc` and `autoload.arc` may
+  contain *different* `ipl._bp` scripts. For a standalone patch already
+  present in the game directory, explicitly select **同名时也跨包覆盖** for
+  that file to apply its overrides to other archives too.
+- A separately named patch overrides matching resources across root archives
+  and exposes new entries under its own archive name. Last selected wins;
+  use **移到最后** to raise priority. The adapter reads only bounded indexes,
+  building virtual ARC20 files from Blob slices without editing the source.
+- GBK is a fallback for scenario strings, not a translation or a replacement
+  for system font support. Windows launchers, DLLs and proprietary CPK
+  packages are not native BGI archives and cannot be loaded by this adapter.
+
+See the [Windows patch compatibility analysis](../../docs/ethornell-windows-patch-compatibility.md)
+for the distinction between native dependencies, data overlays, and font coverage.
+
 ## Upstream host bridge
 
 The release page's `main.js` is extended at build time with

@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import GameCard from './GameCard.svelte';
+  import EthornellPatchDialog from './EthornellPatchDialog.svelte';
   import { FLOATING_MENU_CLASSES } from '../../lib/floating-menu';
   import { emitManagerDiagnostic } from '../../lib/manager-diagnostics';
-  import { getPlatform, pickGameDirectory, playBlockReason, type GameRecord } from '../../lib/platform';
+  import { getPlatform, isEthornell, pickGameDirectory, playBlockReason, type GameRecord } from '../../lib/platform';
 
   let games = $state<readonly GameRecord[] | null>(null);
   let loadError = $state('');
@@ -15,6 +16,7 @@
   let importDialog: HTMLDialogElement;
   let folderInput: HTMLInputElement;
   let selected = $state<GameRecord | null>(null);
+  let patchGame = $state<GameRecord | null>(null);
   let menu = $state<{ game: GameRecord; x: number; y: number } | null>(null);
   let menuPanel = $state<HTMLUListElement>();
   let menuButton = $state<HTMLButtonElement>();
@@ -104,8 +106,27 @@
       closeMenu();
       actionOrigin?.focus({ preventScroll: true });
     } else if (event.key === 'Tab') {
-      closeMenu();
+      const buttons = menuPanel?.querySelectorAll('button');
+      if (buttons && event.target === buttons[event.shiftKey ? 0 : buttons.length - 1]) closeMenu();
     }
+  }
+
+  function managePatches(game: GameRecord, origin?: HTMLElement): void {
+    if (origin) actionOrigin = origin;
+    menu = null;
+    patchGame = game;
+  }
+
+  async function onPatchClose(saved: boolean, count: number): Promise<void> {
+    const game = patchGame;
+    patchGame = null;
+    if (game && saved) {
+      const name = game.title || game.name;
+      notice = count ? `已为「${name}」保存 ${count} 个补丁，下次启动生效。` : `已移除「${name}」的手动补丁。`;
+      await reload();
+    }
+    await tick();
+    restoreFocus();
   }
 
   function confirmDelete(game: GameRecord): void {
@@ -140,6 +161,10 @@
   function onDeleteClose(): void {
     selected = null;
     deleteError = '';
+    restoreFocus();
+  }
+
+  function restoreFocus(): void {
     const focusTarget = actionOrigin?.isConnected ? actionOrigin : librarySection;
     actionOrigin = null;
     focusTarget?.focus({ preventScroll: true });
@@ -158,7 +183,8 @@
   {:else if games.length > 0}
     <ul class="grid grid-cols-2 gap-3 @lg:grid-cols-3 @2xl:grid-cols-4 @4xl:grid-cols-5 @5xl:grid-cols-6 @7xl:grid-cols-7">
       {#each games as game (game.id)}
-        <GameCard {game} blocked={playBlockReason(game)} onMenu={(event) => openMenu(game, event)} />
+        <GameCard {game} blocked={playBlockReason(game)} onMenu={(event) => openMenu(game, event)}
+          onPatch={isEthornell(game) ? (origin) => managePatches(game, origin) : undefined} />
       {/each}
     </ul>
   {/if}
@@ -181,7 +207,14 @@
 {#if menu}
   <ul bind:this={menuPanel} data-card-context-menu aria-label="游戏操作" class={`${FLOATING_MENU_CLASSES} fixed z-40 w-52`} style:left="{menu.x}px" style:top="{menu.y}px">
     <li><button bind:this={menuButton} type="button" data-card-context-action onclick={() => menu && confirmDelete(menu.game)}>从游戏库删除</button></li>
+    {#if isEthornell(menu.game)}
+      <li><button type="button" onclick={() => menu && managePatches(menu.game)}>管理补丁</button></li>
+    {/if}
   </ul>
+{/if}
+
+{#if patchGame}
+  <EthornellPatchDialog game={patchGame} onClose={onPatchClose} />
 {/if}
 
 <dialog id="game-import" bind:this={importDialog} class="modal" aria-labelledby="game-import-heading"
