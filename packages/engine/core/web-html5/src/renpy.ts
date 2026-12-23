@@ -185,6 +185,12 @@ const bootstrap = String.raw`
       const wasm = assets.get('renpy.wasm');
       if (!wasm) throw new Error('Missing RenPy WASM binary');
       module.wasmBinary = await wasm.arrayBuffer();
+      // Ren'Py's generated data loader fetches renpy.data before preRun. Feed the
+      // already-fetched Blob through Emscripten's supported package hook instead.
+      const engineData = assets.get('renpy.data');
+      if (!engineData) throw new Error('Missing RenPy engine data');
+      const engineDataBuffer = await engineData.arrayBuffer();
+      module.getPreloadedPackage = (name, _size) => name === url('renpy.data') ? engineDataBuffer : undefined;
       module.locateFile = name => url(name);
       // IDBFS is unavailable in an opaque sandbox. Keep saves in MEMFS; the upstream
       // import/export controls remain available without granting manager-origin privileges.
