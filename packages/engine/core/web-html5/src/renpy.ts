@@ -152,7 +152,9 @@ const bootstrap = String.raw`
 (() => {
   const channel = '${renpyChannel}';
   const send = (kind, message) => parent.postMessage({ channel, kind, message }, '*');
-  const fail = error => send('error', String(error));
+  const fail = error => send('error', error?.stack || String(error));
+  addEventListener('error', event => fail(event.error || event.message));
+  addEventListener('unhandledrejection', event => fail(event.reason));
   ${mountSource}
   async function start(event) {
     if (event.source !== parent || event.data?.channel !== channel || event.data.kind !== 'start') return;
