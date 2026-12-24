@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import test from 'node:test';
+import { GameLibrary } from '../packages/core/dist/library.js';
+import { archiveToGameSource, openBlobArchive } from '../packages/vfs/dist/archives/index.js';
+
+const { ZipWriter, BlobWriter, TextReader } =
+  createRequire(new URL('../packages/vfs/package.json', import.meta.url))('@zip.js/zip.js');
+
+async function zip(entries) {
+  const writer = new ZipWriter(new BlobWriter(), { useWebWorkers: false, level: 0 });
+  for (const [path, text] of Object.entries(entries)) {
+    if (path.endsWith('/')) await writer.add(path, undefined, { directory: true });
+    else await writer.add(path, new TextReader(text));
+  }
+  return writer.close();
+}
+
+async function mount(t, entries, loose = []) {
+  const file = await zip(entries);
+  const library = Object.create(GameLibrary.prototype);
+  const source = await library.fromImportedFiles('Game', [{ path: 'Game.zip', file }, ...loose]);
+  t.after(() => source.close());
+  assert.equal(await source.size('Game.zip'), file.size);
+  return source;
+}
+
+test('a standalone ZIP uses its one implicit directory for listing and lazy reads', async t => {
+  // Duplicate basenames prevent the legacy unique-basename fallback masking a bad mount.
+  const source = await mount(t, {
+    '作品/00.txt': 'start', '作品/cg/a.bin': 'picture', '作品/voice/a.bin': 'voice',
+  });
+  assert.deepEqual(await source.list(), ['00.txt', 'Game.zip', 'cg/', 'voice/']);
+  assert.deepEqual(await source.list('cg'), ['a.bin']);
+  assert.equal(await source.isDirectory('voice'), true);
+  assert.equal(await source.exists('cg/a.bin'), true);
+  assert.equal(await source.size('voice/a.bin'), 5);
+  assert.equal(new TextDecoder().decode(await source.readFile('cg/a.bin')), 'picture');
+  assert.equal(await source.supportsBoundedRangeRead('voice/a.bin'), true);
+  const range = await source.openRange('voice/a.bin');
+  assert.equal(range.size, 5);
+  assert.equal(new TextDecoder().decode(await range.readRange(1, 3)), 'oic');
+  assert.equal(new TextDecoder().decode(await source.readRange('../cg/a.bin', 1, 3)), 'ict');
+});
+
+test('only one explicit enclosing directory is removed, not a directory chain', async t => {
+  const source = await mount(t, { 'Outer/': '', 'Outer/Inner/00.txt': 'start' });
+  assert.deepEqual(await source.list(), ['Game.zip', 'Inner/']);
+  assert.deepEqual(await source.list('Inner'), ['00.txt']);
+});
+
+test('top-level files, sibling directories (even empty), and loose imports keep their original roots', async t => {
+  const game = { 'Folder/00.txt': 'start' };
+  for (const [entries, expected] of [
+    [{ ...game, '.DS_Store': '' }, ['.DS_Store', 'Folder/', 'Game.zip']],
+    [{ ...game, 'Extra/': '' }, ['Extra/', 'Folder/', 'Game.zip']],
+    [{ '00.txt': 'start' }, ['00.txt', 'Game.zip']],
+    [{}, ['Game.zip']],
+  ]) {
+    const source = await mount(t, entries);
+    assert.deepEqual(await source.list(), expected);
+  }
+  const mixed = await mount(t, game, [{ path: 'info.txt', file: new Blob(['info']) }]);
+  assert.deepEqual(await mixed.list(), ['Folder/', 'Game.zip', 'info.txt']);
+});
+
+test('scoping the game view leaves the archive index intact and streams the right member', async t => {
+  const reader = await openBlobArchive(await zip({ 'Game/a/x': 'first', 'Game/b/x': 'second' }), 'Game.zip');
+  const view = archiveToGameSource(reader, 'Game');
+  t.after(() => view.close());
+  assert.deepEqual(reader.list(), ['Game/']);
+  assert.deepEqual(await archiveToGameSource(reader).list(), ['Game/']);
+  assert.deepEqual(await view.list(), ['a/', 'b/']);
+  assert.equal(await new Response(view.openStream('b/x')).text(), 'second');
+});

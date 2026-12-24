@@ -521,26 +521,34 @@ export class ArchiveGameSource implements GameSource {
   constructor(
     readonly name: string,
     private readonly archive: ArchiveReaderLike,
+    private readonly root = '',
   ) {
     const randomAccess = archive.streaming === true && !!archive.readRange;
     this.capabilities = { list: true, randomAccess, writable: false };
   }
 
+  // Resolve parent segments within the game view, before applying the archive prefix.
+  private member(path: string): string {
+    return this.root ? joinPath(this.root, normalisePath(path)) : path;
+  }
+
   async readRange(path: string, offset: number, length: number, signal?: AbortSignal): Promise<Uint8Array> {
     signal?.throwIfAborted();
-    if (this.archive.readRange) return this.archive.readRange(path, offset, length, { signal });
-    const whole = await this.archive.readFile(path);
+    const member = this.member(path);
+    if (this.archive.readRange) return this.archive.readRange(member, offset, length, { signal });
+    const whole = await this.archive.readFile(member);
     signal?.throwIfAborted();
     return whole.subarray(offset, offset + length);
   }
 
   supportsBoundedRangeRead(path: string): boolean {
-    return this.capabilities.randomAccess && this.archive.has(path) && !this.archive.isDirectory(path);
+    const member = this.member(path);
+    return this.capabilities.randomAccess && this.archive.has(member) && !this.archive.isDirectory(member);
   }
 
   async openRange(path: string, signal?: AbortSignal): Promise<GameSourceRange> {
     signal?.throwIfAborted();
-    const size = this.archive.size(path);
+    const size = this.archive.size(this.member(path));
     if (size < 0 || !this.supportsBoundedRangeRead(path)) {
       throw new Error(`archive member does not support opening a range: ${path}`);
     }
@@ -549,7 +557,7 @@ export class ArchiveGameSource implements GameSource {
 
   openStream(path: string, signal?: AbortSignal): ReadableStream<Uint8Array> {
     if (!this.archive.openStream) throw new Error(`archive does not support streaming: ${path}`);
-    return this.archive.openStream(path, { signal });
+    return this.archive.openStream(this.member(path), { signal });
   }
 
   async close(): Promise<void> {
@@ -557,22 +565,22 @@ export class ArchiveGameSource implements GameSource {
   }
 
   async list(dir = ''): Promise<readonly string[]> {
-    return this.archive.list(dir);
+    return this.archive.list(this.member(dir));
   }
 
   async readFile(path: string): Promise<Uint8Array> {
-    return this.archive.readFile(path);
+    return this.archive.readFile(this.member(path));
   }
 
   async size(path: string): Promise<number> {
-    return this.archive.size(path);
+    return this.archive.size(this.member(path));
   }
 
   async exists(path: string): Promise<boolean> {
-    return this.archive.has(path);
+    return this.archive.has(this.member(path));
   }
 
   async isDirectory(path: string): Promise<boolean> {
-    return this.archive.isDirectory(path);
+    return this.archive.isDirectory(this.member(path));
   }
 }

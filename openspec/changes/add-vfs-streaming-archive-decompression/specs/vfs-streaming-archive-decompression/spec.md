@@ -8,7 +8,13 @@ VFS 为游戏提供归档目录和按需成员读取，使浏览器可以挂载�
 
 ### Requirement: 通过 VFS 按范围挂载归档
 
-VFS MUST 挂载本地 File/Blob 与可按字节范围读取的网络 GameSource，识别 ZIP（包括 Zip64）、7z、RAR4 和 RAR5。打开归档 MUST 按格式读取所需头部与索引区间。游戏库 MUST 通过现有来源打开和恢复挂载，并按原有路径暴露归档文件及其成员。运行时写入 MUST 进入本地覆层。
+VFS MUST 挂载本地 File/Blob 与可按字节范围读取的网络 GameSource，识别 ZIP（包括 Zip64）、7z、RAR4 和 RAR5。打开归档 MUST 按格式读取所需头部与索引区间。游戏库 MUST 通过现有来源打开和恢复挂载，保留归档文件的原有路径。单独导入 ZIP、7z 或 RAR 时，若归档顶层只有一个目录且没有其他条目，游戏库 MUST 将该目录作为游戏根目录，只提升一层；其他情况下保留原有成员路径。运行时写入 MUST 进入本地覆层。
+
+#### Scenario: 游戏包只有一层外包装目录
+- **GIVEN** 单独导入的压缩包仅含 `Game/00.txt` 和 `Game/cg/logo.png`，可省略显式目录条目
+- **WHEN** 游戏库识别引擎或重新打开该游戏
+- **THEN** 游戏从根目录访问 `00.txt` 和 `cg/logo.png`，无需预先解压
+- **AND** 若顶层另有文件或目录，则从原路径 `Game/00.txt` 和 `Game/cg/logo.png` 访问
 
 #### Scenario: 用浏览器打开本地或远程归档
 - **GIVEN** 一个具有可分离索引和成员数据的大归档

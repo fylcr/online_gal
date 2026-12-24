@@ -229,7 +229,7 @@
   oncancel={(event) => { if (importing) event.preventDefault(); }} onclose={() => { importError = ''; }}>
   <div class="modal-box">
     <h2 id="game-import-heading" class="text-xl font-semibold">添加游戏</h2>
-    <p class="mt-2 text-base-content/70">选择游戏根目录，或直接导入 ZIP、7z、RAR 单卷压缩包。游戏文件请放在包的根目录。</p>
+    <p class="mt-2 text-base-content/70">选择游戏根目录，或直接导入 ZIP、7z、RAR 单卷压缩包。若压缩包顶层只有一个文件夹，会自动将它作为游戏根目录。</p>
     {#if import.meta.env.ONLINE_GAL_ALPHA_DISPLAY}
       <p class="mt-2 text-sm text-base-content/70">支持 ONScripter、KiriKiri，以及实验性的 CatSystem2、Ethornell / BGI 和 Ren’Py。CatSystem2 请选择包含游戏程序与 .int 文件的完整安装目录；BGI 请选择含 system.arc 的根目录，无需另选字体。</p>
       <p class="mt-2 text-sm text-base-content/70">Ren’Py 请选择含 game、renpy 和启动器的完整目录，不用解包 .rpa。仅打开可信游戏；退出前请导出存档，本版不会自动保留。</p>

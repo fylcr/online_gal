@@ -107,6 +107,6 @@ export async function openGameSourceArchive(
 }
 
 /** Wraps a reader as a `GameSource` for the runtime layer. */
-export function archiveToGameSource(reader: ArchiveReader) {
-  return new ArchiveGameSource(reader.name, reader);
+export function archiveToGameSource(reader: ArchiveReader, root = '') {
+  return new ArchiveGameSource(reader.name, reader, root);
 }

@@ -374,13 +374,18 @@ export class GameLibrary {
     if (!archives.length) return loose;
     const layers: GameSource[] = [loose];
     for (const archivePath of archives) {
+      const standalonePackage = standalone && isStandaloneArchive(archivePath);
       try {
         const reader = await openGameSourceArchive(packages, archivePath);
-        layers.push(archiveToGameSource(reader));
+        // Only unwrap a standalone distribution, never an engine's asset pack.
+        // The index lists implicit directories too. Keep the original package layer below.
+        const top = standalonePackage ? reader.list() : [];
+        const root = top.length === 1 && top[0]?.endsWith('/') ? top[0] : '';
+        layers.push(archiveToGameSource(reader, root));
       } catch (error) {
         // Native engines may still consume their own opaque packages. But a
         // failed standalone streaming import must not look like a valid game.
-        if (standalone && isStandaloneArchive(archivePath)) throw error;
+        if (standalonePackage) throw error;
       }
     }
     if (packages !== loose) layers.push(packages);

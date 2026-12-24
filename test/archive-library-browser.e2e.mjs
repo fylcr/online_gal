@@ -2,7 +2,7 @@
 // Use ARCHIVE_PROBE_TOOLS, CHROMIUM_PATH and RAR_PROBE_RAR as in the OpenSpec fixtures.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { copyFile, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -14,6 +14,10 @@ const rar = process.env.RAR_PROBE_RAR;
 assert(rar, 'Set RAR_PROBE_RAR to RAR 6.23 or wsl:/path/to/rar');
 const url = process.env.ONLINE_GAL_LIBRARY_URL ?? 'http://127.0.0.1:4321';
 const dir = await mkdtemp(join(tmpdir(), 'archive-library-'));
+// Set ARCHIVE_TEST_WRAPPED=1 to exercise a single enclosing game directory.
+const wrapped = process.env.ARCHIVE_TEST_WRAPPED === '1';
+const root = wrapped ? join(dir, 'Sample') : dir;
+const members = wrapped ? ['Sample'] : ['00.txt', 'default.ttf'];
 const fixtures = [
   ['sample-zip.zip', 'handle'], ['sample-7z.7z', 'prompt'],
   ['sample-rar4.rar', 'input'], ['sample-rar5.rar', 'uncloneable'],
@@ -22,12 +26,13 @@ const decoder = /\/(?:zip-codec\.|libarchive[.-]|rar-|sevenzip-)/;
 let browser;
 try {
   const options = { cwd: dir, stdio: 'pipe', timeout: 60_000 };
+  if (wrapped) await mkdir(root);
   await copyFile(process.env.ARCHIVE_TEST_FONT ?? 'apps/app/dist/engines/ethornell/pre-release/NotoSansJP-Variable.ttf',
-    join(dir, 'default.ttf'));
-  await writeFile(join(dir, '00.txt'), '*define\ngame\n*start\nbg "#2a92ce",1\nwait 30000\nend\n');
-  for (const [file] of fixtures.slice(0, 2)) execFileSync(path7za, ['a', file, '00.txt', 'default.ttf'], options);
+    join(root, 'default.ttf'));
+  await writeFile(join(root, '00.txt'), '*define\ngame\n*start\nbg "#2a92ce",1\nwait 30000\nend\n');
+  for (const [file] of fixtures.slice(0, 2)) execFileSync(path7za, ['a', file, ...members], options);
   for (const version of [4, 5]) {
-    const args = ['a', `-ma${version}`, '-cfg-', '-ep', '-idq', `sample-rar${version}.rar`, '00.txt', 'default.ttf'];
+    const args = ['a', `-ma${version}`, '-cfg-', '-idq', `sample-rar${version}.rar`, ...members];
     if (rar.startsWith('wsl:')) execFileSync('wsl.exe', ['--cd', dir, '--exec', rar.slice(4), ...args], options);
     else execFileSync(rar, args, options);
   }
