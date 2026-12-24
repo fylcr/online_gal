@@ -10,7 +10,7 @@ import { artemisProvider } from '@online-gal/engine-core-artemis-compat';
 import { siglusProvider } from '@online-gal/engine-shell-siglus';
 import { tyranoProvider } from '@online-gal/engine-core-tyranobuilder';
 import { webProvider, renpyWebProvider } from '@online-gal/engine-core-web-html5';
-import { GameLibrary, ensurePermission, type ImportRequest, type ImportResult } from './library.js';
+import { GameLibrary, ensurePermission, isStandaloneArchive, type ArchiveInput, type ImportRequest, type ImportResult } from './library.js';
 import { SaveStore, SettingsStore } from './storage.js';
 import { DEFAULT_SETTINGS, type AppSettings, type GameRecord } from './types.js';
 
@@ -115,10 +115,30 @@ export class Platform {
     return this.library.reselectDirectory(id, handle);
   }
 
+  /** Link a local archive instead of copying its entire contents into IndexedDB. */
+  importArchive(archive: ArchiveInput): Promise<ImportResult> {
+    return this.library.import({
+      name: archive.name.replace(/\.[^.]+$/, '') || archive.name,
+      source: { kind: 'archive' },
+      archive,
+    });
+  }
+
+  requestArchivePermission(record: GameRecord): Promise<boolean> {
+    const handle = record.source.archive?.handle;
+    return handle ? ensurePermission(handle) : Promise.resolve(false);
+  }
+
+  reselectArchive(id: string, archive: ArchiveInput): Promise<GameRecord> {
+    return this.library.reselectArchive(id, archive);
+  }
+
   /** Imports a `FileList` from `<input type="file" webkitdirectory>`. */
   async importFileList(files: FileList | readonly File[]): Promise<ImportResult> {
     const list = Array.from(files);
     if (list.length === 0) throw new Error('no files were selected');
+    const single = list.length === 1 ? list[0] : undefined;
+    if (single && !single.webkitRelativePath && isStandaloneArchive(single.name)) return this.importArchive(single);
     const name = deriveFolderName(list);
     const entries = fromFileList(list);
     return this.library.import({
@@ -132,6 +152,10 @@ export class Platform {
   async importDataTransfer(items: DataTransferItemList): Promise<ImportResult> {
     const files = await fromDataTransfer(items);
     if (files.length === 0) throw new Error('the drop contained no readable files');
+    const single = files.length === 1 ? files[0] : undefined;
+    if (single && single.file instanceof File && single.path === single.file.name && isStandaloneArchive(single.path)) {
+      return this.importArchive(single.file);
+    }
     const name = deriveDroppedName(files);
     return this.library.import({
       name,

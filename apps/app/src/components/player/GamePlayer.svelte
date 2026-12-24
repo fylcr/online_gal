@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { emitManagerDiagnostic } from '../../lib/manager-diagnostics';
-  import { DirectoryPermissionError, getPlatform, pickGameDirectory, playBlockReason, startGame, type GameRecord, type Session } from '../../lib/platform';
+  import { ArchivePermissionError, DirectoryPermissionError, getPlatform, pickGameArchive, pickGameDirectory, playBlockReason, startGame, type GameRecord, type Session } from '../../lib/platform';
 
   let canvas: HTMLCanvasElement;
   let aspect = $state(2);
@@ -13,6 +13,8 @@
   let playing = $state(false);
   let leaving = $state(false);
   let needsDirectory = $state(false);
+  let needsArchive = $state(false);
+  let archiveInput: HTMLInputElement;
   let recovering = $state(false);
   let session: Session | null = null;
   let disposed = false;
@@ -58,6 +60,7 @@
     if (disposed) return;
     error = '';
     needsDirectory = false;
+    needsArchive = false;
     status = '正在启动…';
     emitManagerDiagnostic({ code: 'launch-requested' });
     const blocked = playBlockReason(game);
@@ -79,6 +82,14 @@
     } catch (cause) {
       if (disposed) return;
       emitManagerDiagnostic({ code: 'launch-failed' });
+      if (cause instanceof ArchivePermissionError) {
+        needsArchive = true;
+        const archive = game.source.archive;
+        error = archive?.handle
+          ? `无法读取压缩包「${archive.name}」。请重新授权或重选原压缩包。`
+          : `请选择原压缩包「${archive?.name ?? game.name}」继续。本站没有保存原包副本。`;
+        return;
+      }
       needsDirectory = cause instanceof DirectoryPermissionError;
       error = needsDirectory ? '无法读取原游戏文件夹。请重新授权或重选游戏根目录。' : `启动失败：${String(cause)}`;
     }
@@ -109,6 +120,39 @@
     } finally {
       recovering = false;
     }
+  }
+
+  async function recoverArchive(action: 'permission' | 'reselect' | File): Promise<void> {
+    if (!record || recovering) return;
+    recovering = true;
+    const game = record;
+    try {
+      const platform = getPlatform();
+      if (action === 'permission') {
+        if (!(await platform.requestArchivePermission(game))) {
+          error = '未获得读取权限。你可以重试或重选原压缩包。';
+          return;
+        }
+      } else {
+        const selection = action === 'reselect' ? await pickGameArchive(archiveInput) : action;
+        if (!selection) return;
+        record = await platform.reselectArchive(game.id, selection);
+      }
+      await play(record);
+    } catch (cause) {
+      if (!(cause instanceof DOMException && cause.name === 'AbortError')) {
+        error = `恢复压缩包失败：${cause instanceof Error ? cause.message : String(cause)}`;
+      }
+    } finally {
+      recovering = false;
+    }
+  }
+
+  function onArchive(event: Event): void {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) void recoverArchive(file);
   }
 
   function dispose(): void {
@@ -175,7 +219,15 @@
         {#if error}
           <div class="max-w-prose break-words">
             <p role="alert">{error}</p>
-            {#if needsDirectory}
+            {#if needsArchive}
+              <input bind:this={archiveInput} type="file" accept=".zip,.7z,.rar" hidden onchange={onArchive} />
+              <div class="mt-4 flex flex-wrap justify-center gap-2">
+                {#if record?.source.archive?.handle}
+                  <button type="button" class="btn btn-primary" disabled={recovering} onclick={() => recoverArchive('permission')}>重新授权</button>
+                {/if}
+                <button type="button" class="btn" disabled={recovering} onclick={() => recoverArchive('reselect')}>重选压缩包</button>
+              </div>
+            {:else if needsDirectory}
               <div class="mt-4 flex flex-wrap justify-center gap-2">
                 <button type="button" class="btn btn-primary" disabled={recovering} onclick={() => recoverDirectory(false)}>重新授权</button>
                 <button type="button" class="btn" disabled={recovering} onclick={() => recoverDirectory(true)}>重选文件夹</button>

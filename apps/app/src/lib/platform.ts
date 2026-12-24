@@ -7,7 +7,7 @@
  * per page load rather than per component.
  */
 import { Platform, checkBrowserSupport, type BrowserSupport } from '@online-gal/core';
-import { DEFAULT_SETTINGS, DirectoryPermissionError, launchSession, unsupportedReason, type Session } from '@online-gal/core';
+import { DEFAULT_SETTINGS, ArchivePermissionError, DirectoryPermissionError, launchSession, unsupportedReason, type Session } from '@online-gal/core';
 import type { AppSettings, GameRecord, SaveSlotRecord } from '@online-gal/core';
 import { configureKirikiriWasm } from '@online-gal/engine-core-kirikiroid2-web';
 import { configureArtemisCompat } from '@online-gal/engine-core-artemis-compat';
@@ -16,7 +16,7 @@ import { configureCatSystem2 } from '@online-gal/engine-core-catsystem2-web';
 import { beginEngineDiagnostics, recordManagerReady } from './diagnostics';
 
 export type { AppSettings, GameRecord, SaveSlotRecord, BrowserSupport, Session };
-export { DirectoryPermissionError };
+export { ArchivePermissionError, DirectoryPermissionError };
 
 /**
  * Where this deployment serves the KiriKiri WebAssembly build.
@@ -99,6 +99,30 @@ export function pickGameDirectory(): Promise<FileSystemDirectoryHandle> | null {
     showDirectoryPicker?: (options: { mode: 'read' }) => Promise<FileSystemDirectoryHandle>;
   };
   return picker.showDirectoryPicker?.({ mode: 'read' }) ?? null;
+}
+
+/** Invoke from the click handler. A plain file input must never imply a persistent copy. */
+export async function pickGameArchive(fallback: HTMLInputElement): Promise<FileSystemFileHandle | null> {
+  const picker = window as Window & {
+    showOpenFilePicker?: (options: {
+      multiple: boolean;
+      types: { description: string; accept: Record<string, string[]> }[];
+    }) => Promise<FileSystemFileHandle[]>;
+  };
+  if (picker.showOpenFilePicker) {
+    try {
+      const [file] = await picker.showOpenFilePicker({
+        multiple: false,
+        types: [{ description: '游戏压缩包', accept: { 'application/octet-stream': ['.zip', '.7z', '.rar'] } }],
+      });
+      return file ?? null;
+    } catch (error) {
+      // A sandboxed browser can expose the API but forbid picker handles.
+      if (!(error instanceof DOMException && error.name === 'SecurityError')) throw error;
+    }
+  }
+  fallback.click();
+  return null;
 }
 
 export function isEthornell(record: GameRecord): boolean {

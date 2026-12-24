@@ -47,6 +47,22 @@ export class DirectoryPermissionError extends Error {
   }
 }
 
+/** File inputs do not survive navigation; persisted handles can lose permission. */
+export class ArchivePermissionError extends Error {
+  readonly code = 'archive-permission-required';
+
+  constructor(readonly gameId: string) {
+    super('the original archive is unavailable; restore read access or select it again');
+    this.name = 'ArchivePermissionError';
+  }
+}
+
+export type ArchiveInput = FileSystemFileHandle | File;
+
+export function isStandaloneArchive(name: string): boolean {
+  return /\.(?:zip|7z|rar)$/i.test(name);
+}
+
 /** Extensions that are archives rather than regular game files. */
 export function isArchivePath(path: string): boolean {
   const lower = path.toLowerCase();
@@ -56,6 +72,8 @@ export function isArchivePath(path: string): boolean {
 export interface ImportRequest {
   readonly name: string;
   readonly source: GameSourceDescriptor;
+  /** Original selection, never passed to IndexedDB as a File. */
+  readonly archive?: ArchiveInput;
   /** Files, for `files` sources. Ignored for `directory` sources. */
   readonly files?: readonly ImportedFile[];
   /** Overrides the derived display name. */
@@ -84,6 +102,8 @@ export interface GameLibraryOptions {
  */
 export class GameLibrary {
   private readonly db: Database;
+  // A plain <input> grants access only for this document. Keep a reference, not a copy.
+  private readonly selectedArchives = new Map<string, File>();
 
   constructor(private readonly options: GameLibraryOptions) {
     this.db = new Database({
@@ -146,6 +166,7 @@ export class GameLibrary {
         request(files.delete(keyPrefixRange(importedFilePrefix(id)))),
       ]);
     });
+    this.selectedArchives.delete(id);
   }
 
   /* ---------------------------------------------------------------- */
@@ -155,9 +176,10 @@ export class GameLibrary {
   /** Imports a game, stores its files, and detects the engine. */
   async import(request_: ImportRequest): Promise<ImportResult> {
     const id = createId();
-    const { source, descriptor, files = [] } = await this.materialise(request_);
+    const { source, descriptor, files = [], selection } = await this.materialise(request_);
     const detection = await this.detectAndClose(source);
-    // Keep the original package as a sliceable Blob, never an archive-sized Uint8Array.
+    // Only managed file sets (e.g. the directory-input fallback) have files to store.
+    // Linked archives supply a descriptor instead and never reach storedFiles.put.
     const keepBlobs = detection.runtimeId === 'ethornell' || detection.runtimeId === 'renpy';
     const contents = await Promise.all(files.map(async ({ path, file }) => ({
       path,
@@ -168,7 +190,7 @@ export class GameLibrary {
     // The lookup and file replacement share a transaction with the record. A
     // concurrent delete either removes the completed import or runs before it,
     // in which case the import receives a fresh ID.
-    return this.db.transaction([STORE_GAMES, STORE_FILE_INDEX], 'readwrite', async (transaction) => {
+    const result = await this.db.transaction([STORE_GAMES, STORE_FILE_INDEX], 'readwrite', async (transaction) => {
       const games = transaction.objectStore(STORE_GAMES);
       const storedFiles = transaction.objectStore(STORE_FILE_INDEX);
       const records = await request<GameRecord[]>(games.getAll());
@@ -195,16 +217,42 @@ export class GameLibrary {
       await Promise.all(contents.map(async ({ path, bytes }) =>
         request(storedFiles.put(bytes, prefix + path)),
       ));
-      await request(games.put(record, record.id));
-      return { record, replaced: existing !== undefined };
+      const saved = await putImportedRecord(games, record);
+      return { record: saved, replaced: existing !== undefined };
     });
+    this.rememberSelection(result.record, selection);
+    return result;
+  }
+
+  private rememberSelection(record: GameRecord, file?: File): void {
+    if (file && !record.source.archive?.handle) this.selectedArchives.set(record.id, file);
+    else this.selectedArchives.delete(record.id);
+  }
+
+  private async prepareArchive(input: ArchiveInput, name: string, expected?: GameSourceDescriptor['archive']) {
+    const handle = 'getFile' in input ? input : undefined;
+    const file = 'getFile' in input ? await input.getFile() : input;
+    if (expected && (file.name !== expected.name || file.size !== expected.size)) {
+      throw new Error(`请选择原压缩包「${expected.name}」。如需更换版本，请从游戏库重新添加。`);
+    }
+    if (!isStandaloneArchive(file.name)) throw new Error('请选择单卷 ZIP、7z 或 RAR 压缩包。');
+    const descriptor: GameSourceDescriptor = {
+      kind: 'archive',
+      archive: { name: file.name, size: file.size, ...(handle ? { handle } : {}) },
+    };
+    const source = await this.fromImportedFiles(name, [{ path: file.name, file }]);
+    return { source, descriptor, selection: file };
   }
 
   /** Builds a source for detection before persisting the import. */
   private async materialise(
     request_: ImportRequest,
-  ): Promise<{ source: GameSource; descriptor: GameSourceDescriptor; files?: readonly ImportedFile[] }> {
+  ): Promise<{ source: GameSource; descriptor: GameSourceDescriptor; files?: readonly ImportedFile[]; selection?: File }> {
     switch (request_.source.kind) {
+      case 'archive': {
+        if (!request_.archive) throw new Error('an archive import needs a file selection');
+        return this.prepareArchive(request_.archive, request_.name);
+      }
       case 'directory': {
         const handle = request_.source.handle;
         if (!handle) throw new Error('a directory import needs a directory handle');
@@ -332,7 +380,7 @@ export class GameLibrary {
       } catch (error) {
         // Native engines may still consume their own opaque packages. But a
         // failed standalone streaming import must not look like a valid game.
-        if (standalone && /\.(?:zip|7z|rar)$/i.test(archivePath)) throw error;
+        if (standalone && isStandaloneArchive(archivePath)) throw error;
       }
     }
     if (packages !== loose) layers.push(packages);
@@ -374,7 +422,7 @@ export class GameLibrary {
   /** Updates an existing directory binding only after the selected folder can be read. */
   async reselectDirectory(id: string, handle: FileSystemDirectoryHandle): Promise<GameRecord> {
     assertGameId(id);
-    if (!(await hasDirectoryPermission(handle))) throw new DirectoryPermissionError(id);
+    if (!(await hasPermission(handle))) throw new DirectoryPermissionError(id);
     const directory = new FileSystemDirectorySource(handle.name, handle);
     if (!(await hasFiles(directory))) throw new Error('the selected game folder is empty');
     const detection = await this.detectAndClose(await this.withArchives(directory, handle.name));
@@ -389,11 +437,55 @@ export class GameLibrary {
     });
   }
 
+  /** Restore a moved archive without replacing another game's record or saves. */
+  async reselectArchive(id: string, input: ArchiveInput): Promise<GameRecord> {
+    assertGameId(id);
+    const original = await this.get(id);
+    const expected = original?.source.archive;
+    if (!original || original.source.kind !== 'archive' || !expected) throw new Error('压缩包记录已删除。');
+    const { source, descriptor, selection } = await this.prepareArchive(input, original.name, expected);
+    const detection = await this.detectAndClose(source);
+    if (detection.runtimeId !== original.detection.runtimeId) throw new Error('所选压缩包与原游戏的引擎不符。');
+    const record = await this.db.transaction([STORE_GAMES], 'readwrite', async (transaction) => {
+      const games = transaction.objectStore(STORE_GAMES);
+      const current = await request<GameRecord | undefined>(games.get(id));
+      if (current?.source.kind !== 'archive' || current.source.archive?.name !== expected.name ||
+          current.source.archive.size !== expected.size || current.detection.detectedAt !== original.detection.detectedAt) {
+        throw new Error('游戏记录已更改，请返回游戏库重试。');
+      }
+      return putImportedRecord(games, { ...current, source: descriptor, detection });
+    });
+    this.rememberSelection(record, selection);
+    return record;
+  }
+
+  private async openArchiveSource(record: GameRecord): Promise<GameSource> {
+    const archive = record.source.archive;
+    if (!archive || (archive.handle && !(await hasPermission(archive.handle)))) {
+      throw new ArchivePermissionError(record.id);
+    }
+    try {
+      const file = archive.handle ? await archive.handle.getFile() : this.selectedArchives.get(record.id);
+      if (!file || file.name !== archive.name || file.size !== archive.size) {
+        throw new ArchivePermissionError(record.id);
+      }
+      return await this.fromImportedFiles(record.name, [{ path: file.name, file }], record.detection.runtimeId);
+    } catch (error) {
+      if (error instanceof DOMException &&
+          ['NotAllowedError', 'NotFoundError', 'NotReadableError', 'SecurityError'].includes(error.name)) {
+        throw new ArchivePermissionError(record.id);
+      }
+      throw error;
+    }
+  }
+
   private async openBaseSource(record: GameRecord): Promise<GameSource> {
     const { source } = record;
     switch (source.kind) {
+      case 'archive':
+        return this.openArchiveSource(record);
       case 'directory': {
-        if (!source.handle || !(await hasDirectoryPermission(source.handle))) {
+        if (!source.handle || !(await hasPermission(source.handle))) {
           throw new DirectoryPermissionError(record.id);
         }
         const directory = new FileSystemDirectorySource(record.name, source.handle);
@@ -470,6 +562,23 @@ export class GameLibrary {
   }
 }
 
+/** Some browsers expose a picker but cannot clone its handle into IndexedDB.
+ * Structured clone errors are synchronous, so the transaction is still usable. */
+async function putImportedRecord(games: IDBObjectStore, record: GameRecord): Promise<GameRecord> {
+  let write: IDBRequest<IDBValidKey>;
+  try {
+    write = games.put(record, record.id);
+  } catch (error) {
+    const archive = record.source.archive;
+    if (!archive?.handle || !(error instanceof DOMException && error.name === 'DataCloneError')) throw error;
+    const { name, size } = archive;
+    record = { ...record, source: { kind: 'archive', archive: { name, size } } };
+    write = games.put(record, record.id);
+  }
+  await request(write);
+  return record;
+}
+
 function importedFilePrefix(id: string): string {
   assertGameId(id);
   return `${IMPORTED_FILES_NAMESPACE}\u0000${id}/`;
@@ -505,7 +614,7 @@ async function blobToBytes(blob: Blob): Promise<Uint8Array> {
 /** Permission mode accepted by the File System Access API. */
 export type FsPermissionMode = 'read' | 'readwrite';
 
-async function hasDirectoryPermission(handle: FileSystemHandle, mode: FsPermissionMode = 'read'): Promise<boolean> {
+async function hasPermission(handle: FileSystemHandle, mode: FsPermissionMode = 'read'): Promise<boolean> {
   const permissions = handle as FileSystemHandle & FileSystemHandlePermission;
   try {
     return !permissions.queryPermission || (await permissions.queryPermission({ mode })) === 'granted';
@@ -517,7 +626,7 @@ async function hasDirectoryPermission(handle: FileSystemHandle, mode: FsPermissi
 /** Call from a user gesture to request permission on a previously picked handle. */
 export async function ensurePermission(handle: FileSystemHandle, mode: FsPermissionMode = 'read'): Promise<boolean> {
   const permissions = handle as FileSystemHandle & FileSystemHandlePermission;
-  if (!permissions.requestPermission) return hasDirectoryPermission(handle, mode);
+  if (!permissions.requestPermission) return hasPermission(handle, mode);
   try {
     return (await permissions.requestPermission({ mode })) === 'granted';
   } catch {

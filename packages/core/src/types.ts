@@ -1,7 +1,7 @@
 import type { ProbeEvidence, RuntimeAvailability, RuntimeId } from '@online-gal/engine-api';
 
 /** How a game's files are obtained. */
-export type SourceKind = 'directory' | 'files' | 'local';
+export type SourceKind = 'directory' | 'archive' | 'files' | 'local';
 
 /**
  * Progress a player has made in a game. Absent on older records; the library
@@ -12,15 +12,20 @@ export type PlayStatus = 'unplayed' | 'playing' | 'completed';
 /**
  * Pointer to where a game's content lives.
  *
- * Only `idb` sources need no permission to reopen. `fs` sources store the
- * `FileSystemDirectoryHandle` the user granted; the browser may require
- * re-authorisation on a later visit, which the launcher surfaces explicitly
- * rather than silently failing.
+ * Directory and archive sources refer to the user's original files. Handles
+ * may require re-authorisation. Without a file picker handle, the archive
+ * must be selected again on a subsequent page. Legacy files stay in IndexedDB.
  */
 export interface GameSourceDescriptor {
   readonly kind: SourceKind;
   /** `FileSystemDirectoryHandle` for `directory` sources. */
   readonly handle?: FileSystemDirectoryHandle;
+  /** Never persist the actual File here, even when the browser has no handle API. */
+  readonly archive?: {
+    readonly name: string;
+    readonly size: number;
+    readonly handle?: FileSystemFileHandle;
+  };
   /** Number of files, for `files` sources. */
   readonly fileCount?: number;
   /** Developer shortcut: a same-origin path served by the dev server. */

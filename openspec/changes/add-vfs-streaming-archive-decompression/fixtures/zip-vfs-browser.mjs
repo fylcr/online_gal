@@ -1,6 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { FileListSource } from '../../../../packages/vfs/src/sources.ts';
+import { FileListSource, IndexedDbStore } from '../../../../packages/vfs/src/sources.ts';
 import { openArchive, openGameSourceArchive, openHttpByteSource, blobByteSource } from '../../../../packages/vfs/src/archives/index.ts';
 import { GameLibrary } from '../../../../packages/core/src/library.ts';
 import { RuntimeRegistry } from '../../../../packages/engine-api/src/registry.ts';
@@ -146,5 +146,23 @@ globalThis.probeLibrary = async (expected) => {
     assert(String(await reopened.readFile('savedata/slot1')) === '1,2,3', 'missing local save');
     checkHash(await reopened.readRange('stored.bin', 48 * MiB + 53, 96 * 1024), expected);
   } finally { await reopened.close(); }
-  return { originalSize: raw.size, range: 'sha256 verified', save: 'persisted across reopen' };
+  // Simulate replacing a legacy persisted package with a fresh file selection.
+  const index = new IndexedDbStore('files', 'archive-fixture', 'fileIndex');
+  assert((await index.list()).length === 1, 'legacy fixture did not store its copy');
+  const file = new File([raw], 'game.zip');
+  const linked = await library.import({ name: 'fixture', source: { kind: 'archive' }, archive: file });
+  assert(linked.replaced && linked.record.id === record.id, 'reimport lost the original ID');
+  assert((await index.list()).length === 0, 'reimport left a package copy');
+  const fresh = new GameLibrary({ registry: new RuntimeRegistry(), dbName: 'archive-fixture' });
+  await rejects(() => fresh.openSource(linked.record), /ArchivePermissionError/);
+  const rebound = await fresh.reselectArchive(record.id, file);
+  const direct = await fresh.openSource(rebound);
+  try {
+    assert(String(await direct.readFile('savedata/slot1')) === '1,2,3', 'relink lost the save');
+    checkHash(await direct.readRange('stored.bin', 48 * MiB + 53, 96 * 1024), expected);
+    assert((await index.list()).length === 0, 'reselect copied the package');
+  } finally { await direct.close(); }
+  await fresh.remove(record.id);
+  await rejects(() => fresh.openSource(rebound), /ArchivePermissionError/);
+  return { originalSize: raw.size, range: 'sha256 verified', save: 'persisted across reopen and relink', copies: 0 };
 };
