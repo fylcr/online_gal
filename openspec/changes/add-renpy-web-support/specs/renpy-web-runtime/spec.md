@@ -28,6 +28,29 @@ The manager SHALL retain file or Blob references across import and reopening, an
 - **WHEN** a local page read fails
 - **THEN** the runtime rejects the read and releases its temporary URL without a whole-file fallback
 
+### Requirement: Prepare the pinned desktop engine in Edge
+
+The manager SHALL decode raw DEFLATE for the pinned Web engine data and WASM via byte buffers before constructing their Blobs. It SHALL identify the failing asset if decompression fails. This path SHALL NOT inflate local game archives or Web exports.
+
+#### Scenario: Edge rejects Blob consumption of a decompression stream
+
+- **WHEN** the compressed runtime assets are valid but the browser cannot turn the transformed response directly into a Blob
+- **THEN** the host still delivers byte-exact data and WASM to the sandbox without intercepting iframe fetches
+
+### Requirement: Play local desktop movies without unpacking the archive
+
+For Ren'Py 8.6.2 WebAudio games whose index contains local videos, the manager SHALL provide a build-packaged conditional movie bridge in the sandbox. It SHALL retain engine resolution order and restrict URL substitution to movie channels with supported loose files or validated contiguous RPA ranges.
+
+#### Scenario: An opening movie is in an RPA
+
+- **WHEN** the engine resolves a movie to a mounted game archive and an in-bounds byte range
+- **THEN** the sandbox passes the local slice as a Blob URL to the WebAudio video queue without copying the entire archive or serializing the movie into a Python list
+
+#### Scenario: No eligible movie
+
+- **WHEN** the engine version, video index, channel or local file range is unsuitable
+- **THEN** no movie URL is substituted and the original engine path remains in use
+
 ### Requirement: Isolate local games
 
 The host SHALL run Ren'Py without same-origin privileges and send local files only to the active game frame.

@@ -33,6 +33,12 @@ The hook must not persist saves or arbitrary game files, must bound accepted cac
 
 Scene-transition performance remains a separate measured concern: cache reuse does not claim to improve RPA page I/O, image decoding, prediction, texture upload, or rendering.
 
+### Desktop startup and movies (Web 8.6.2)
+
+- `renpy-engine-inflate` (A): prepare the two verified Alpha runtime binaries in the host with `DecompressionStream` → `arrayBuffer()` → `Blob`. Edge can reject `.blob()` on the transformed response even after a successful download. The input archive and six transport files remain pinned by `packages/plugin-system/alpha-channel.lock.json`. No upstream files are rewritten.
+- `renpy-local-movie` (B): the packaged MEMFS initialization script checks the desktop Python version, WebAudio and the engine's own game file index. Only a game with supported video entries registers a display-start callback. After WebAudio sets up its proxies, wrap `play` and `queue` once. Only movie channels can substitute a sandbox-local `url:` for a loose video or a contiguous `IOSubFile` range under `game/`. Leave incompatible streams, ordinary audio, existing URLs and Web exports unchanged. Never overwrite a same-named script, write to the imported directory or send movie URLs to the parent. URL reuse is per frame and expires with it.
+- Regression checks: `test/renpy-web.test.mjs` covers unpacking, malformed inputs and slice bounds. In foreground Edge also verify a desktop archive containing a WebM intro reaches the interactive menu, and the no-video fixture still runs. Re-check the version guard, display callback and video queue contract on engine upgrades.
+
 ## Upgrade behavior
 
 For each Ren'Py version update, re-check the hook protocol and cache format. For static patches, verify the exact new upstream input and guarded anchors. If upstream natively resolves an issue, remove the redundant patch after confirming equivalent behavior. Never relax a failed guard to force a build through.

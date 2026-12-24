@@ -1,5 +1,6 @@
 import type { GameSource } from '@online-gal/engine-api';
 import { mountBytecodeSource, prepareBytecode } from './renpy-cache.js';
+import { movieSource } from './renpy-movies.js';
 
 export const renpyAssets = ['renpy-pre.js', 'renpy.js', 'renpy.data', 'renpy.wasm'] as const;
 export const renpyChannel = 'online-gal:renpy';
@@ -55,7 +56,14 @@ export async function prepareRenpy(source: GameSource, engineBase?: string, game
     const response = await fetch(new URL(compressed ? name + '.deflate' : name, engineBase));
     if (!response.ok || !response.body) throw new Error(`Ren'Py: ${name} (${response.status})`);
     if (!compressed) return response.blob();
-    return new Response(response.body.pipeThrough(new DecompressionStream('deflate-raw'))).blob();
+    // Edge can reject Response.blob() on a large transformed stream even when
+    // all its bytes are available. Only buffer the two fixed-size engine assets.
+    try {
+      const stream = response.body.pipeThrough(new DecompressionStream('deflate-raw'));
+      return new Blob([await new Response(stream).arrayBuffer()]);
+    } catch (cause) {
+      throw new Error(`Ren'Py: failed to unpack ${name}.deflate`, { cause });
+    }
   };
   const [index, assets, files] = await Promise.all([
     asset('index.html'),
@@ -92,6 +100,7 @@ export async function prepareRenpy(source: GameSource, engineBase?: string, game
 // x-user-defined maps bytes 0x80..ff to U+F780..F7FF; truncating to Uint8 recovers them.
 export const mountSource = String.raw`
 ${mountBytecodeSource}
+${movieSource}
 function mountDesktop(fs, files, cacheId, bytecode) {
   const pageSize = 128 * 1024;
   const cache = new Map();
@@ -141,6 +150,7 @@ function mountDesktop(fs, files, cacheId, bytecode) {
       }
     };
   }
+  mountMovies(fs, files);
   // The official Python startup always opens this path, even with pre-mounted files.
   const emptyZip = new Uint8Array(22);
   emptyZip.set([80, 75, 5, 6]);
@@ -152,23 +162,13 @@ const bootstrap = String.raw`
 (() => {
   const channel = '${renpyChannel}';
   const send = (kind, message) => parent.postMessage({ channel, kind, message }, '*');
-  const fail = error => send('error', error?.stack || String(error));
-  addEventListener('error', event => fail(event.error || event.message));
-  addEventListener('unhandledrejection', event => fail(event.reason));
+  const fail = error => send('error', String(error));
   ${mountSource}
   async function start(event) {
     if (event.source !== parent || event.data?.channel !== channel || event.data.kind !== 'start') return;
     removeEventListener('message', start);
     const { assets, files, desktop, cacheId, bytecode } = event.data;
     const urls = new Map();
-    const nativeFetch = window.fetch.bind(window);
-    window.fetch = async (input, init) => {
-      try { return await nativeFetch(input, init); }
-      catch (error) {
-        const target = typeof input === 'string' ? input : input?.url || String(input);
-        throw new Error('RenPy iframe fetch failed: ' + target, { cause: error });
-      }
-    };
     function url(name) {
       if (!urls.has(name)) {
         const file = assets.get(name) || files.get(name);
@@ -188,20 +188,6 @@ const bootstrap = String.raw`
     try {
       await script('renpy-pre.js');
       const module = window.Module;
-      // The sandbox has an opaque origin, so Emscripten cannot fetch its Blob URL.
-      // Supply the already-downloaded binary directly and keep the iframe sandboxed.
-      const wasm = assets.get('renpy.wasm');
-      if (!wasm) throw new Error('Missing RenPy WASM binary');
-      module.wasmBinary = await wasm.arrayBuffer();
-      // Ren'Py's generated data loader fetches renpy.data before preRun. Feed the
-      // already-fetched Blob through Emscripten's supported package hook instead.
-      const engineData = assets.get('renpy.data');
-      if (!engineData) throw new Error('Missing RenPy engine data');
-      const engineDataBuffer = await engineData.arrayBuffer();
-      module.getPreloadedPackage = (name, _size) => {
-        if (name === url('renpy.data')) return engineDataBuffer;
-        return undefined;
-      };
       module.locateFile = name => url(name);
       // IDBFS is unavailable in an opaque sandbox. Keep saves in MEMFS; the upstream
       // import/export controls remain available without granting manager-origin privileges.

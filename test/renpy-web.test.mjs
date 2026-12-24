@@ -97,6 +97,69 @@ test("Ren'Py desktop detection and preparation take file references, not RPA byt
   ]);
 });
 
+test('desktop engine unpack avoids Blob conversion on transformed responses and identifies truncated input', async t => {
+  const desktop = source([['test.exe', ''], ['test.py', ''], ['game/scripts.rpa', ''], ['renpy/bootstrap.py', '']]);
+  let corrupt = false;
+  const binary = Buffer.alloc(1024 * 1024, 0x61);
+  const deflated = deflateRawSync(binary);
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (!url.pathname.endsWith('.deflate')) return new Response('engine');
+    return new Response(corrupt && url.pathname.endsWith('data.deflate') ? deflated.subarray(0, -4) : deflated);
+  });
+  const blob = Response.prototype.blob;
+  t.mock.method(Response.prototype, 'blob', function () {
+    if (this.headers.get('content-type') === null) throw new TypeError('Failed to fetch');
+    return blob.call(this);
+  });
+  const prepare = () => prepareRenpy(desktop, 'https://example.org/engines/renpy/');
+  const { payload } = await prepare();
+  for (const name of ['renpy.data', 'renpy.wasm']) {
+    assert.deepEqual(Buffer.from(await payload.assets.get(name).arrayBuffer()), binary);
+  }
+  corrupt = true;
+  await assert.rejects(prepare(), /failed to unpack renpy\.data\.deflate/);
+});
+
+test('local movie URLs use only the resolved archive range or loose file inside the sandbox', async () => {
+  const window = {};
+  const slices = [];
+  const mount = runInNewContext(mountSource + '\nmountMovies', {
+    window, URL: { createObjectURL(blob) { slices.push(blob); return `blob:movie-${slices.length}`; } },
+  });
+  const files = new Map([
+    ['renpy/audio/audio.py', new Blob()], ['renpy/audio/webaudio.py', new Blob()], ['renpy/common/_audio.js', new Blob()],
+    ['game/story.rpy', new Blob()], ['renpy/common/other.webm', new Blob()],
+  ]);
+  const hook = 'renpy/common/00online_gal_movies.rpy';
+  const writes = [];
+  const fs = { writeFile(...args) { writes.push(args); } };
+  mount(fs, files);
+  assert.equal(writes.length, 0);
+  files.set('game/archives.rpa', new Blob(['before', 'clip', 'after']));
+  files.set('game/intro.mp4', new Blob(['intro']));
+  files.set(hook + 'c', new Blob());
+  mount(fs, files);
+  assert.equal(writes.length, 0);
+  files.delete(hook + 'c');
+  mount(fs, files);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0][0], '/' + hook);
+  assert.equal(files.has(hook), false);
+  const movie = window.onlineGalMovie;
+  assert.equal(slices.length, 0);
+  for (const [start, length] of [[-1, 1], [0, 0], [null, 1], [1, 2.5], [1, 15], [12, 4]]) {
+    assert.equal(movie('logo.webm', '//game/archives.rpa', start, length), '');
+  }
+  assert.equal(movie('logo.webm', '/renpy/common/other.webm'), '');
+  assert.equal(movie('music.ogg', '/game/archives.rpa', 0, 4), '');
+  assert.equal(movie('logo.webm', '/game/story.rpy'), '');
+  assert.equal(movie('logo.webm', '//game/archives.rpa', 6, 4), 'blob:movie-1');
+  assert.equal(movie('logo.webm', 'game/archives.rpa', 6, 4), 'blob:movie-1');
+  assert.equal(movie('intro.mp4', '/game/intro.mp4'), 'blob:movie-2');
+  assert.deepEqual(slices.map(blob => blob.type), ['video/webm', 'video/mp4']);
+  assert.deepEqual(await Promise.all(slices.map(blob => blob.text())), ['clip', 'intro']);
+});
+
 test('desktop bytecode cache is isolated, bounded, and optional when browser storage is unavailable', async () => {
   const bundled = new Blob(['compiled']);
   const game = source([['game/cache/bytecode-312.rpyb', bundled]]);
