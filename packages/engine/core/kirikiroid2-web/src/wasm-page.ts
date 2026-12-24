@@ -51,6 +51,7 @@ export interface KiriPageOptions {
   readonly param?: 'xp3' | 'game';
   /** Overrides the default URL-to-key mapping the seam uses to resolve reads. */
   readonly resolveUrl?: (url: string) => string;
+  readonly onRangeError?: (key: string, offset: number, length: number, error: unknown) => void;
   /** Element to append the frame to. Defaults to `document.body`. */
   readonly container?: Element | null;
   /** Lifecycle signals from this build, separate from iframe load readiness. */
@@ -111,6 +112,7 @@ export function createKiriPage(options: KiriPageOptions): KiriPageHandle {
   // threaded straight through.
   const hostSource = hostByteSourceFromGameSource(options.source, {
     resolveUrl: options.resolveUrl,
+    onRangeError: options.onRangeError,
   });
 
   const container: Element | null = options.container ?? options.document.body;

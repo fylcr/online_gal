@@ -3,6 +3,7 @@
 #include <emscripten.h>
 #include <errno.h>
 #include <locale.h>
+#include <lzma.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,6 +14,7 @@
 
 /* Added by libarchive-7z.patch. */
 uint64_t onlinegal_7zip_work_before(struct archive *);
+int onlinegal_7zip_lzma2(struct archive *, double *);
 
 struct reader {
     struct archive *archive;
@@ -22,6 +24,7 @@ struct reader {
     const void *block;
     size_t block_size;
     int64_t block_offset;
+    double layout[4];
     unsigned char input[INPUT_BYTES];
 };
 
@@ -120,6 +123,41 @@ EMSCRIPTEN_KEEPALIVE int sevenzip_next(struct reader *r)
 EMSCRIPTEN_KEEPALIVE const char *sevenzip_path(struct reader *r) { return archive_entry_pathname_utf8(r->entry); }
 EMSCRIPTEN_KEEPALIVE double sevenzip_size(struct reader *r) { return (double)archive_entry_size(r->entry); }
 EMSCRIPTEN_KEEPALIVE double sevenzip_work_before(struct reader *r) { return (double)onlinegal_7zip_work_before(r->archive); }
+EMSCRIPTEN_KEEPALIVE const double *sevenzip_lzma2(struct reader *r)
+{
+    return onlinegal_7zip_lzma2(r->archive, r->layout) ? r->layout : NULL;
+}
+
+/* A worker owns one decoder. The caller supplies one complete LZMA2 packet
+ * per step, starting at a dictionary reset. Output never spans packets. */
+static lzma_stream raw = LZMA_STREAM_INIT;
+static uint8_t packet[65536 + 6];
+static uint8_t unpacked[1 << 21];
+
+EMSCRIPTEN_KEEPALIVE uint8_t *sevenzip_begin(unsigned int prop)
+{
+    if (prop > 28) return NULL; /* 64 MiB */
+    lzma_end(&raw);
+    lzma_options_lzma options = {0};
+    options.dict_size = (2U | (prop & 1U)) << (prop / 2 + 11);
+    const lzma_filter filters[] = {
+        { LZMA_FILTER_LZMA2, &options }, { LZMA_VLI_UNKNOWN, NULL }
+    };
+    return lzma_raw_decoder(&raw, filters) == LZMA_OK ? packet : NULL;
+}
+
+EMSCRIPTEN_KEEPALIVE const uint8_t *sevenzip_packet(unsigned int length, unsigned int expected)
+{
+    if (!length || length > sizeof(packet) || !expected || expected > sizeof(unpacked))
+        return NULL;
+    raw.next_in = packet;
+    raw.avail_in = length;
+    raw.next_out = unpacked;
+    raw.avail_out = expected;
+    if (lzma_code(&raw, LZMA_RUN) != LZMA_OK || raw.avail_in || raw.avail_out)
+        return NULL;
+    return unpacked;
+}
 EMSCRIPTEN_KEEPALIVE int sevenzip_type(struct reader *r) { return archive_entry_filetype(r->entry); }
 EMSCRIPTEN_KEEPALIVE int sevenzip_link(struct reader *r)
 {

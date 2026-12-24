@@ -126,6 +126,14 @@ async function fixtures(directory) {
       assert.deepEqual(Array.from(listing.matchAll(/^Block = (\d+)$/gm), ([, id]) => Number(id)), solid ? [0, 0] : [0, 1]);
       archives.set(archive, { bytes: data, sha256: hash(data), etag: `"${hash(data)}"`, extra: true });
     }
+    // A multi-threaded LZMA2 encoder inserts dictionary resets in one solid folder.
+    // The same distant member in budget-solid.7z has no usable reset.
+    const reset = "reset-solid.7z";
+    run("a", "-t7z", "-m0=LZMA2:d=4m:mf=hc4:c=8m", "-mx=1", "-mmt=2", "-ms=on",
+      "-mtc=off", "-mta=off", "-mtm=off", reset, prefixName, names[0]);
+    assert.match(run("l", "-slt", reset), /^Blocks = 1\r?$/m);
+    const resetData = await readFile(join(directory, reset));
+    archives.set(reset, { bytes: resetData, sha256: hash(resetData), etag: `"${hash(resetData)}"`, extra: true });
     const damaged = Buffer.from(archives.get('non-solid.7z').bytes);
     damaged[Math.floor(damaged.length / 6)] ^= 0xff;
     archives.set('damaged.7z', { bytes: damaged, sha256: hash(damaged), etag: `"${hash(damaged)}"`, extra: true });
@@ -213,6 +221,7 @@ try {
         'dictionary.7z': [['extract', 'large.bin', /dictionary exceeds the 64 MiB limit/]],
         'encrypted.7z': [['index', undefined, /encrypted|password/i]],
         'budget-independent.7z': [['partial', names[0]]],
+        "reset-solid.7z": [["pages", names[0]]],
         'budget-solid.7z': [['partial', names[0], /decode work budget exceeded/]],
         'damaged.7z': [['extract', names[0], /CRC|decompress|decoder|corrupt/i]],
       }[file] : [['index'], ...names.slice(1).flatMap((name) => [['extract', name], ['partial', name], ['cancel', name]])];
@@ -227,7 +236,9 @@ try {
           const { operations, ...result } = await page.evaluate((input) => window.probeRarVfs(input),
             { source, name: 'without-extension', url: `${remoteUrl}/${file}`, action, target, range });
           const reads = operations.map(({ offset, length }) => ({ status: 206, offset, length }));
-          assert.deepEqual(requests, source === 'http' ? [{ status: 206, offset: 0, length: 1 }, ...reads] : []);
+          // Packet batches may reach the server in a different order.
+          const ordered = rows => [...rows].sort((a, b) => a.offset - b.offset || a.length - b.length);
+          assert.deepEqual(ordered(requests), source === "http" ? ordered([{ status: 206, offset: 0, length: 1 }, ...reads]) : []);
           const readBytes = reads.reduce((total, { length }) => total + length, 0);
           print({ file, source, action, target, readBytes, reads: reads.length, ...result,
             operations: fullTrace ? operations : operations.slice(0, 5) });
@@ -242,6 +253,12 @@ try {
             } else if (action === 'cancel') {
               assert(result.cancelled);
               assert.equal(result.reopened, members.get(target).partialHash);
+            } else if (action === "pages") {
+              const original = await readFile(join(directory, target));
+              const expected = Buffer.concat(result.pages.map(([at, n]) => original.subarray(at, at + n)));
+              assert.equal(result.output.bytes, expected.length);
+              assert.equal(result.output.sha256, hash(expected));
+              assert(result.cancelled && reads.every(r => r.length <= 65536));
             } else if (action === 'partial') {
               assert.equal(result.output.bytes, range.length);
               assert.equal(result.output.sha256, members.get(target).partialHash);

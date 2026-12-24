@@ -144,6 +144,15 @@ export class KiriWasmRuntime implements RuntimeInstance {
       param,
       resolveUrl,
       container,
+      onRangeError: (key, offset, length, error) => {
+        if (this.disposed || (error instanceof Error && error.name === 'AbortError')) return;
+        // A source error can contain a signed URL or local directory name.
+        const message = error instanceof Error ? error.message : '';
+        const reason = /^(?:7z|rar|zip|archive) [a-z0-9 -]{1,100}$/i.test(message) ? message
+          : message.startsWith('no such file:') ? 'file not found' : 'range read failed';
+        const file = key.split(/[?#]/, 1)[0]?.split(/[\\/]/).pop();
+        this.host.log('error', `KiriKiri VFS: ${file} offset=${offset} length=${length}: ${reason}`);
+      },
       onLifecycle: this.options.onDiagnostic && ((event) => this.recordPageLifecycle(event)),
     });
     this.handle = handle;

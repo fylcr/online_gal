@@ -6,6 +6,9 @@ interface Module {
   _sevenzip_path(reader: number): number;
   _sevenzip_size(reader: number): number;
   _sevenzip_work_before(reader: number): number;
+  _sevenzip_lzma2(reader: number): number;
+  _sevenzip_begin(property: number): number;
+  _sevenzip_packet(length: number, expected: number): number;
   _sevenzip_type(reader: number): number;
   _sevenzip_link(reader: number): number;
   _sevenzip_encrypted(reader: number): number;

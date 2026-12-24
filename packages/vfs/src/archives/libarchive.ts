@@ -3,6 +3,7 @@ import { checkRange, checkedByteSource, type ByteSource } from './byte-source.js
 import { ARCHIVE_DECODE_BYTES, ARCHIVE_ENTRIES, ARCHIVE_INDEX_BYTES, ARCHIVE_INPUT_CHUNK,
   type LibarchiveFormat, type LibarchiveHeader } from './libarchive-messages.js';
 import { LibarchiveSession, acquireLibarchiveWorker } from './libarchive-session.js';
+import { Lzma2Ranges } from './lzma2-range.js';
 import { readRar5Index, type Rar5Record } from './rar5-index.js';
 import { BaseArchiveReader, readStreamRange, type ArchiveEntry, type ArchiveReadOptions } from './reader.js';
 
@@ -57,6 +58,7 @@ export class LibarchiveReader extends BaseArchiveReader {
   readonly format: ArchiveFormat;
   override readonly streaming = true;
   private readonly records: ReadonlyMap<string, Member>;
+  private ranges?: Lzma2Ranges;
 
   private constructor(name: string, entries: readonly Member[], private readonly version: LibarchiveFormat,
     private readonly source: ByteSource, private readonly sourceSize: number) {
@@ -116,8 +118,17 @@ export class LibarchiveReader extends BaseArchiveReader {
     const entry = this.record(path);
     const count = Math.min(length, Math.max(0, entry.size - offset));
     this.checkBufferLength(count);
+    // Full-member reads must still reach libarchive EOF for CRC validation.
     if (offset === 0 && count === entry.size) return this.readFile(path, options);
     if (!count) return new Uint8Array();
+    if ('lzma2' in entry && entry.lzma2 && entry.lzma2.unpacked > ARCHIVE_DECODE_BYTES) {
+      const folder = entry.lzma2;
+      if (this.ranges?.folder.offset !== folder.offset) {
+        this.ranges?.close();
+        this.ranges = new Lzma2Ranges(folder, this.source, this.sourceSize);
+      }
+      return this.ranges.read(entry.workBefore + offset, count, signal);
+    }
     if ('stored' in entry && entry.stored) {
       const output = new Uint8Array(count);
       for (let i = 0; i < count; i += ARCHIVE_INPUT_CHUNK) {
@@ -130,6 +141,12 @@ export class LibarchiveReader extends BaseArchiveReader {
   }
 
   protected async extract(entry: ArchiveEntry): Promise<Uint8Array> { return this.readFile(entry.path); }
+
+  override async close(): Promise<void> {
+    this.ranges?.close();
+    this.ranges = undefined;
+    await super.close();
+  }
 
   private record(path: string): Member { return this.records.get(this.requireEntry(path).path)!; }
 

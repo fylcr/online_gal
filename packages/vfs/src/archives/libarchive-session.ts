@@ -1,6 +1,6 @@
 import { checkRange, type ByteSource } from './byte-source.js';
 import { ARCHIVE_INPUT_CHUNK, type LibarchiveBlock, type LibarchiveCommand, type LibarchiveFormat,
-  type LibarchiveHeader, type LibarchiveResponse } from './libarchive-messages.js';
+  type LibarchiveHeader, type LibarchiveResponse, type Lzma2Packet } from './libarchive-messages.js';
 
 type Result = Extract<LibarchiveResponse, { type: 'result' }>['value'];
 const COMMAND_TIMEOUT = 30_000;
@@ -63,6 +63,10 @@ export class LibarchiveSession {
   }
   async seek(offset: number): Promise<boolean> { return await this.command({ op: 'seek', offset }) as boolean; }
   async block(): Promise<LibarchiveBlock | null> { return await this.command({ op: 'block' }) as LibarchiveBlock | null; }
+  async packets(input: Uint8Array, packets: Lzma2Packet[], property?: number): Promise<Uint8Array> {
+    const result = await this.command({ op: 'packets', input, packets, property });
+    return (result as LibarchiveBlock).bytes;
+  }
 
   close(reason: unknown = new Error('archive decoder closed')): void {
     if (this.closed) return;
@@ -81,7 +85,7 @@ export class LibarchiveSession {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => this.close(new Error('archive decoder command time budget exceeded')), COMMAND_TIMEOUT);
       this.pending = { resolve, reject, timer };
-      try { this.worker.postMessage(command); }
+      try { this.worker.postMessage(command, command.op === 'packets' ? [command.input.buffer] : []); }
       catch (error) { this.close(error); }
     });
   }

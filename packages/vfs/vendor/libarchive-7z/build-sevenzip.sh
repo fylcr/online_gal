@@ -63,7 +63,7 @@ mkdir archive-build
   emmake make -j"$jobs" libarchive.la
 )
 
-emcc -O2 -Ilibarchive-3.8.5/libarchive "$here/sevenzip.c" \
+emcc -O2 -Ilibarchive-3.8.5/libarchive -Ixz-5.8.1/src/liblzma/api "$here/sevenzip.c" \
   archive-build/.libs/libarchive.a xz-build/liblzma.a \
   -sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=worker -sFILESYSTEM=0 \
   -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sSTACK_SIZE=1048576 \

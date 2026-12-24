@@ -66,6 +66,8 @@ export interface HostByteSourceOptions {
    * Defaults to `defaultUrlKey`.
    */
   resolveUrl?(url: string): string;
+  /** Local diagnostics before an engine converts an I/O failure to a native error. */
+  onRangeError?(key: string, offset: number, length: number, error: unknown): void;
 }
 
 /**
@@ -170,13 +172,16 @@ export function createHostByteSource(
 
   return {
     async readRange(url, offset, length) {
-      void length;
       const key = resolveUrl(url);
-      const file = await openOnce(key);
-      if (file === null) {
-        throw new Error(`no such file: "${url}" (key "${key}")`);
+      try {
+        const file = await openOnce(key);
+        if (file === null) throw new Error(`no such file: "${url}" (key "${key}")`);
+        return await file.readRange(offset, length);
+      } catch (error) {
+        try { options?.onRangeError?.(key, offset, length, error); }
+        catch { /* Logging must not replace the original I/O failure. */ }
+        throw error;
       }
-      return file.readRange(offset, length);
     },
 
     async stat(url) {

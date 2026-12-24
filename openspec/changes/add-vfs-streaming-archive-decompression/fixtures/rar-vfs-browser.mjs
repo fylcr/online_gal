@@ -42,7 +42,16 @@ export async function probeArchiveVfs({ source, url, action, target, range, name
       result.output.peakBlockBytes = Math.max(result.output.peakBlockBytes, bytes.length);
       sampleHeap();
     }
-    if (action === 'seek' || action === 'partial') {
+    if (action === "pages") {
+      const cancel = new AbortController();
+      const pending = reader.readRange(target, 128, 512 * 1024, { signal: cancel.signal });
+      cancel.abort();
+      try { await pending; } catch (error) { result.cancelled = error.name === "AbortError"; }
+      // Cross the 520 MiB reset, continue forward, seek back, and truncate at EOF.
+      result.pages = [[7 * MiB - 32768, 524288], [7 * MiB + 491520, 524288],
+        [123, 524288], [7 * MiB - 32768, 524288], [16 * MiB - 23, 524288]];
+      for (const [at, length] of result.pages) consume(await reader.readRange(target, at, length));
+    } else if (action === 'seek' || action === 'partial') {
       consume(await reader.readRange(target, range.offset, range.length));
     } else if (action === 'buffer-limit') {
       await reader.readFile(target);

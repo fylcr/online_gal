@@ -88,8 +88,8 @@ export async function alphaInputs(root, { catSystem2Files, ethornellFiles } = {}
 const archiveWasm = new Map([
   ['rar.wasm', { path: '_astro/rar-3b96548e.wasm', size: 174335,
     sha256: '3b96548e63baa62d0181942620eca7289d65f295e6ad860526de061060cb7daf' }],
-  ['sevenzip.wasm', { path: '_astro/sevenzip-c8636d81.wasm', size: 181285,
-    sha256: 'c8636d813a71f5ca736b6f2dbcc560d8662a289133ecbc30df0bd30dad3fb161' }],
+  ['sevenzip.wasm', { path: '_astro/sevenzip-4ee47643.wasm', size: 182864,
+    sha256: '4ee47643f6538aee985b38fe451d99b012e83411fa1478fa9cb8a799b7f36f3b' }],
 ]);
 
 export function alphaWorkerAssetFileNames({ names }) {

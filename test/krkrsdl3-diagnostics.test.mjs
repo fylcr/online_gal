@@ -10,10 +10,12 @@ function fixture(t, overrides = {}, onEvent) {
   const { window } = new JSDOM('<div><canvas></canvas></div>', { url: origin });
   t.after(() => window.close());
   const events = [];
+  const logs = [];
+  const source = { name: "private.xp3", capabilities: { randomAccess: true } };
   const runtime = new KiriWasmRuntime({
     canvas: window.document.querySelector('canvas'),
-    source: { name: 'private.xp3', capabilities: { randomAccess: true } },
-    log() {},
+    source,
+    log(level, message) { if (level === "error") logs.push(message); },
   }, {
     runtimeId: 'krkr2-wasm', surface: { width: 640, height: 480 }, mode: 'new',
     pageUrl, gameKey: 'private.xp3', onDiagnostic: event => {
@@ -32,8 +34,26 @@ function fixture(t, overrides = {}, onEvent) {
     frame().dispatchEvent(new window.Event('load'));
     await loading;
   }
-  return { window, runtime, events, frame, signal, load };
+  return { window, runtime, events, frame, signal, load, logs, source };
 }
+
+test("KRKR preserves a VFS range error and logs the failing page locally", async t => {
+  const { frame, load, source, logs, events } = fixture(t);
+  const failure = new Error("7z decode work budget exceeded");
+  source.exists = async () => true;
+  source.readRange = async () => { throw failure; };
+  await load();
+  const host = frame().__onlineGalVfsSource;
+  await assert.rejects(host.readRange("/folder/data.xp3?token=private", 2311585792, 524288), e => e === failure);
+  assert.deepEqual(logs, ["KiriKiri VFS: data.xp3 offset=2311585792 length=524288: 7z decode work budget exceeded"]);
+  source.exists = async () => false;
+  await assert.rejects(host.readRange("/folder/missing.xp3?token=private", 0, 12), /no such file/);
+  assert.equal(logs[1], "KiriKiri VFS: missing.xp3 offset=0 length=12: file not found");
+  failure.message = "https://example.test/game?token=private";
+  await assert.rejects(host.readRange("/folder/data.xp3", 1, 12), e => e === failure);
+  assert.equal(logs[2], "KiriKiri VFS: data.xp3 offset=1 length=12: range read failed");
+  assert.deepEqual(events, []);
+});
 
 test('KRKR diagnostics bind to the live iframe and never copy message data', async t => {
   const { window, runtime, events, frame, signal, load } = fixture(t);

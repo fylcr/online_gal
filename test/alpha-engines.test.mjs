@@ -39,7 +39,7 @@ async function fixture(t) {
 
 const decoders = [
   ['libarchive/rar.wasm', '_astro/rar-3b96548e.wasm'],
-  ['libarchive-7z/sevenzip.wasm', '_astro/sevenzip-c8636d81.wasm'],
+  ['libarchive-7z/sevenzip.wasm', '_astro/sevenzip-4ee47643.wasm'],
 ];
 
 async function archiveFixture(root) {
