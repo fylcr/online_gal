@@ -450,7 +450,10 @@ export class GameLibrary {
     if (!original || original.source.kind !== 'archive' || !expected) throw new Error('压缩包记录已删除。');
     const { source, descriptor, selection } = await this.prepareArchive(input, original.name, expected);
     const detection = await this.detectAndClose(source);
-    if (detection.runtimeId !== original.detection.runtimeId) throw new Error('所选压缩包与原游戏的引擎不符。');
+    // A previous version may not have recognised the engine inside a wrapper directory.
+    if (original.detection.runtimeId !== null && detection.runtimeId !== original.detection.runtimeId) {
+      throw new Error('所选压缩包与原游戏的引擎不符。');
+    }
     const record = await this.db.transaction([STORE_GAMES], 'readwrite', async (transaction) => {
       const games = transaction.objectStore(STORE_GAMES);
       const current = await request<GameRecord | undefined>(games.get(id));

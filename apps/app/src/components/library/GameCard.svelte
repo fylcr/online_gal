@@ -1,11 +1,13 @@
 <script lang="ts">
   import { ethornellPatch, formatPlayTime, relativeTime, type GameRecord } from '../../lib/platform';
 
-  let { game, blocked, onMenu, onPatch }: {
+  let { game, blocked, onMenu, onPatch, onRetry, busy }: {
     game: GameRecord;
     blocked: string | null;
     onMenu: (event: MouseEvent) => void;
     onPatch?: (origin: HTMLElement) => void;
+    onRetry?: () => void;
+    busy?: boolean;
   } = $props();
   const name = $derived(game.title || game.name);
   const patchCount = $derived(ethornellPatch(game)?.files.length ?? 0);
@@ -48,8 +50,12 @@
       <span aria-hidden="true" class="text-6xl font-bold text-base-content/25">{Array.from(name)[0]}</span>
     {/if}
     {#if blocked}
-      <div class="absolute inset-0 grid place-items-center bg-base-100/60 p-2">
+      <div class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-base-100/60 p-2">
         <span class="rounded-xl bg-base-content px-3 py-1 text-center text-xs text-base-100">{blocked}</span>
+        {#if onRetry}
+          <button type="button" class="btn btn-sm" disabled={busy} aria-label={`重新识别 ${name}`}
+            title="选择原压缩包重新识别" onclick={onRetry}>重新识别</button>
+        {/if}
       </div>
     {:else}
       <span class="absolute top-2 left-2 rounded-full bg-base-100/90 px-2 py-0.5 text-xs font-medium tabular-nums">

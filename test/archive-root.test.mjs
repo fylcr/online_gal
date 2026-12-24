@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { GameLibrary } from '../packages/core/dist/library.js';
+import { DefaultProbeContext } from '../packages/engine-api/dist/registry.js';
+import { findKiriMount } from '../packages/engine/core/kirikiroid2-web/dist/wasm-config.js';
+import { probeKirikiri } from '../packages/engine/interpreter/kirikiri-kag3/dist/runtime.js';
 import { archiveToGameSource, openBlobArchive } from '../packages/vfs/dist/archives/index.js';
 
 const { ZipWriter, BlobWriter, TextReader } =
@@ -41,6 +44,16 @@ test('a standalone ZIP uses its one implicit directory for listing and lazy read
   assert.equal(range.size, 5);
   assert.equal(new TextDecoder().decode(await range.readRange(1, 3)), 'oic');
   assert.equal(new TextDecoder().decode(await source.readRange('../cg/a.bin', 1, 3)), 'ict');
+});
+
+test('KiriKiri detects wrapped XP3 packages and prefers data.xp3 to the outer archive', async t => {
+  const source = await mount(t, {
+    'Game/audio.xp3': '', 'Game/data.xp3': '', 'Game/video.xp3': '',
+  });
+  const context = new DefaultProbeContext(source);
+  const probe = await probeKirikiri(context);
+  assert.ok(probe.score > 0);
+  assert.deepEqual(await findKiriMount(context), { param: 'xp3', key: 'data.xp3' });
 });
 
 test('only one explicit enclosing directory is removed, not a directory chain', async t => {

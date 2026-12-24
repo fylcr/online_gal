@@ -75,6 +75,10 @@ try {
       return put.call(this, value, ...keys);
     };
     window.readBytes = 0;
+    window.readRequest = (request) => new Promise((ok, fail) => {
+      request.onsuccess = () => ok(request.result);
+      request.onerror = () => fail(request.error);
+    });
     File.prototype.slice = function (...args) {
       const slice = Blob.prototype.slice.apply(this, args);
       if (this.name === sessionStorage.file) window.readBytes += slice.size;
@@ -135,27 +139,63 @@ try {
     assert(bytes > 0 && bytes < size, 'detection must only read slices of the original archive');
     expected.set(file, { id, name, size, linked, mode });
   }
+  if (wrapped) {
+    // Simulate upgrading from a version that stored a negative engine detection.
+    for (const [file, { id, name, mode }] of expected) {
+      await page.evaluate(async ({ id, file, mode }) => {
+        Object.assign(sessionStorage, { file, mode });
+        const read = window.readRequest;
+        const db = await read(indexedDB.open('online-gal'));
+        try {
+          const tx = db.transaction(['games', 'saves'], 'readwrite');
+          const games = tx.objectStore('games');
+          const game = await read(games.get(id));
+          game.detection = { runtimeId: null, runtimeName: null, confidence: 'none', score: 0,
+            availability: 'unknown', evidence: [], alternatives: [], detectedAt: 1 };
+          await read(games.put(game, id));
+          await read(tx.objectStore('saves').put({ gameId: id, slot: 0 }, `${id}\u00000000`));
+        } finally { db.close(); }
+      }, { id, file, mode });
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      const retry = page.getByRole('button', { name: `重新识别 ${name}`, exact: true });
+      await retry.waitFor();
+      const link = page.getByRole('link', { name: `开始 ${name}` });
+      assert.equal(await link.count(), 0);
+      if (mode === 'input') {
+        const pick = async (path) => {
+          const event = page.waitForEvent('filechooser');
+          await retry.click();
+          await (await event).setFiles(join(dir, path));
+        };
+        await pick(fixtures[0][0]);
+        await page.getByText(/重新识别失败.*请选择原压缩包/).waitFor();
+        await pick(file);
+      } else await retry.click();
+      await link.waitFor();
+      assert.equal(new URL(await link.getAttribute('href'), url).searchParams.get('id'), id);
+      assert.equal(await retry.count(), 0);
+    }
+  }
   await page.reload({ waitUntil: 'domcontentloaded' });
   for (const [file, { id, name, size, linked, mode }] of expected) {
     const link = page.getByRole('link', { name: `开始 ${name}` });
     assert.equal(new URL(await link.getAttribute('href'), url).searchParams.get('id'), id);
     const result = await page.evaluate(async ({ id, file, mode }) => {
       Object.assign(sessionStorage, { file, mode, permission: mode === 'prompt' ? 'prompt' : 'granted' });
-      const read = (request) => new Promise((ok, fail) => {
-        request.onsuccess = () => ok(request.result);
-        request.onerror = () => fail(request.error);
-      });
+      const read = window.readRequest;
       const db = await read(indexedDB.open('online-gal'));
       try {
-        const tx = db.transaction(['games', 'fileIndex']);
-        const [record, copies] = await Promise.all([
+        const tx = db.transaction(['games', 'fileIndex', 'saves']);
+        const [record, copies, count, save] = await Promise.all([
           read(tx.objectStore('games').get(id)), read(tx.objectStore('fileIndex').count()),
+          read(tx.objectStore('games').count()), read(tx.objectStore('saves').get(`${id}\u00000000`)),
         ]);
         const { handle, ...meta } = record.source.archive;
-        return { kind: record.source.kind, meta, linked: handle instanceof FileSystemFileHandle, copies };
+        return { kind: record.source.kind, meta, linked: handle instanceof FileSystemFileHandle, copies, count, save };
       } finally { db.close(); }
     }, { id, file, mode });
-    assert.deepEqual(result, { kind: 'archive', meta: { name: file, size }, linked, copies: 0 });
+    assert.deepEqual(result, { kind: 'archive', meta: { name: file, size }, linked, copies: 0,
+      count: expected.size, save: wrapped ? { gameId: id, slot: 0 } : undefined });
     await link.click();
     await page.waitForURL((target) => target.searchParams.get('id') === id);
     const alert = page.getByRole('alert');

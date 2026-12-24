@@ -16,6 +16,7 @@
   let importDialog: HTMLDialogElement;
   let folderInput: HTMLInputElement;
   let archiveInput: HTMLInputElement;
+  let archiveRetryId: string | undefined;
   let selected = $state<GameRecord | null>(null);
   let patchGame = $state<GameRecord | null>(null);
   let menu = $state<{ game: GameRecord; x: number; y: number } | null>(null);
@@ -39,7 +40,7 @@
     }
   }
 
-  async function importGame(kind: 'folder' | 'archive', files?: readonly File[]): Promise<void> {
+  async function importGame(kind: 'folder' | 'archive', files?: readonly File[], retryId?: string): Promise<void> {
     if (importing) return;
     notice = '';
     importError = '';
@@ -48,9 +49,14 @@
       const platform = getPlatform();
       let result;
       if (kind === 'archive') {
+        // The input fallback delivers its selection in a separate change event.
+        if (!files) archiveRetryId = retryId;
         const archive = files?.[0] ?? await pickGameArchive(archiveInput);
         if (!archive) return;
-        result = await platform.importArchive(archive);
+        archiveRetryId = undefined;
+        result = retryId
+          ? { record: await platform.reselectArchive(retryId, archive), replaced: true }
+          : await platform.importArchive(archive);
       } else if (files) {
         result = await platform.importFileList(files);
       } else {
@@ -66,7 +72,9 @@
       const detection = runtimeName ? `识别为 ${runtimeName}${confidence === 'low' ? '（低置信度）' : ''}` : '未识别引擎';
       const blocked = runtimeName ? playBlockReason(record) : null;
       notice = `${replaced ? '已更新' : '已添加'}「${record.title || record.name}」。${detection}${blocked ? ` · ${blocked}` : ''}。`;
-      if (record.source.kind === 'archive' && !record.source.archive?.handle) {
+      if (!runtimeName && record.source.kind === 'archive') {
+        notice += '请检查游戏入口是否在包内顶层或唯一的顶层文件夹中。';
+      } else if (record.source.kind === 'archive' && !record.source.archive?.handle) {
         notice += '此浏览器无法保留文件授权，启动时请重新选择原压缩包。';
       }
       await reload();
@@ -74,7 +82,8 @@
     } catch (error) {
       if (!(error instanceof DOMException && error.name === 'AbortError')) {
         emitManagerDiagnostic({ code: 'import-failed' });
-        importError = `导入失败：${String(error)}`;
+        if (retryId) notice = `重新识别失败：${String(error)}`;
+        else importError = `导入失败：${String(error)}`;
       }
     } finally {
       importing = false;
@@ -85,7 +94,9 @@
     const input = event.currentTarget as HTMLInputElement;
     const files = Array.from(input.files ?? []);
     input.value = '';
-    if (files.length) void importGame(input === archiveInput ? 'archive' : 'folder', files);
+    if (!files.length) return;
+    if (input === archiveInput) void importGame('archive', files, archiveRetryId);
+    else void importGame('folder', files);
   }
 
   async function openMenu(game: GameRecord, event: MouseEvent): Promise<void> {
@@ -192,6 +203,8 @@
     <ul class="grid grid-cols-2 gap-3 @lg:grid-cols-3 @2xl:grid-cols-4 @4xl:grid-cols-5 @5xl:grid-cols-6 @7xl:grid-cols-7">
       {#each games as game (game.id)}
         <GameCard {game} blocked={playBlockReason(game)} onMenu={(event) => openMenu(game, event)}
+          onRetry={game.source.kind === 'archive' && game.detection.runtimeId === null && !game.config.forcedRuntimeId
+            ? () => void importGame('archive', undefined, game.id) : undefined} busy={importing}
           onPatch={isEthornell(game) ? (origin) => managePatches(game, origin) : undefined} />
       {/each}
     </ul>
