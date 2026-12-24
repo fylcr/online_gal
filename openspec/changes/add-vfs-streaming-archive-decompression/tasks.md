@@ -115,6 +115,7 @@ KiriKiri 本地实包对照：原来读取 `data.xp3` 偏移 2,311,585,792 的 5
 - [x] 3.1 将 `packages/core/src/library.ts` 的可寻址归档导入、打开和恢复接到 `openGameSourceArchive()`，保留原包路径和现有来源优先顺序。用合成游戏验证引擎宿主按范围读取成员，存档写入本地覆层。回归 XP3、NSA、NS2、SAR、ASAR 及既有 ZIP 打开路径。
 - [x] 3.2 在部署候选的真实浏览器里跑 ZIP/Zip64、7z、RAR4、RAR5 的本地 Blob 和跨源 HTTP 范围矩阵。比较输出哈希，并记录建索引、取首块、局部读、整成员读和取消的网络与内存数据。用大于缓冲预算的夹具证明局部访问无需预下载或将全部成员放入缓冲。复测跨源拒绝和 Range 被忽略的错误提示，验证未使用归档时不会请求对应解码器。
 - [ ] 3.2a `integrate-webdav-source` 提供可寻址挂载后，在同一候选上用 WebDAV 重跑第 3.2 项的归档矩阵，另行记录实际 206 响应、请求范围、字节校验和失败场景。
+- [ ] 3.2b **待处理：固实压缩包随机读取性能**。保留已验证的 7z LZMA2 字典重置点读取和现有预算。固实压缩块内频繁跳读仍会反复解码，无可用重置点时远距离访问仍可能超限。后续对比直接读取、ZIP 和固实压缩包的启动时间、重复读取量和内存峰值，评估有界优化；在此之前建议优先使用 ZIP 或解压后的文件夹。
 - [x] 3.3 写回来源与格式支持矩阵、预算和证据。格式或来源组合尚未验证时保留对应未完成项。按项目发布约定保存构建对应源码及许可通知，运行 `npm run check` 和相关测试，确认经 Pages 静态分发的 Worker/WASM 可加载。全仓构建前在频道广播确认共享产物空闲。
 
 在独立 worktree 运行 `npm run check`，应用与安装页均为零错误、警告和提示。`run-legacy.mjs` 用 Chromium 回归 XP3、NSA、NS2、SAR、ASAR，读出相同 SHA-256。`run-pages.mjs --build` 从 Pages 静态目录加载，打开前无解码器请求，ZIP、7z、RAR4 和 RAR5 的 237 字节范围与原文件一致。模块 Worker 和胶水以 JavaScript 响应，两个 WASM 均返回 `200 application/wasm`。管理器发布清单把解码资源与许可文件标为按需下载。最终 `npm run build:pages -- --phase=site` 正常生成站点和归档许可证，不含测试路由。WebDAV 的 3.2a 保持开放，等待 `integrate-webdav-source` 的可寻址挂载。
