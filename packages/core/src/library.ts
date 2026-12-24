@@ -19,7 +19,11 @@ import {
 import {
   ARCHIVE_EXTENSIONS,
   archiveToGameSource,
+  blobByteSource,
+  openVolumeArchive,
+  openArchive,
   openGameSourceArchive,
+  orderArchiveVolumes,
   type ArchiveReader,
 } from '@online-gal/vfs/archives';
 import { openArchiveLink } from './archive-url.js';
@@ -60,6 +64,7 @@ export class ArchivePermissionError extends Error {
 }
 
 export type ArchiveInput = FileSystemFileHandle | File;
+export type ArchiveSelection = ArchiveInput | readonly ArchiveInput[];
 
 export function isStandaloneArchive(name: string): boolean {
   return /\.(?:zip|7z|rar)$/i.test(name);
@@ -77,8 +82,9 @@ export interface ImportRequest {
   /** Cancel a pending link probe or detection before the import transaction. */
   readonly signal?: AbortSignal;
   /** Original selection, never passed to IndexedDB as a File. */
-  readonly archive?: ArchiveInput;
-  /** Files, for `files` sources. Ignored for `directory` sources. */
+  readonly archive?: ArchiveSelection;
+  /** Used for this import and current page session only; never written to IndexedDB. */
+  readonly password?: string;
   readonly files?: readonly ImportedFile[];
   /** Overrides the derived display name. */
   readonly title?: string;
@@ -106,8 +112,7 @@ export interface GameLibraryOptions {
  */
 export class GameLibrary {
   private readonly db: Database;
-  // A plain <input> grants access only for this document. Keep a reference, not a copy.
-  private readonly selectedArchives = new Map<string, File>();
+  private readonly selectedArchives = new Map<string, readonly File[]>();
 
   constructor(private readonly options: GameLibraryOptions) {
     this.db = new Database({
@@ -172,9 +177,6 @@ export class GameLibrary {
     });
     this.selectedArchives.delete(id);
   }
-
-  /* ---------------------------------------------------------------- */
-  /* Import                                                           */
   /* ---------------------------------------------------------------- */
 
   /** Imports a game, stores its files, and detects the engine. */
@@ -204,7 +206,8 @@ export class GameLibrary {
       const existing = records.find((record) => {
         if (descriptor.kind === 'remote-archive' || record.source.kind === 'remote-archive') {
           return descriptor.kind === record.source.kind &&
-            descriptor.remoteArchive?.url === record.source.remoteArchive?.url;
+            descriptor.remoteArchive?.url === record.source.remoteArchive?.url &&
+            JSON.stringify(descriptor.remoteArchive?.urls) === JSON.stringify(record.source.remoteArchive?.urls);
         }
         return record.name.toLowerCase() === name && record.detection.runtimeId === detection.runtimeId;
       });
@@ -235,36 +238,67 @@ export class GameLibrary {
     return result;
   }
 
-  private rememberSelection(record: GameRecord, file?: File): void {
-    if (file && !record.source.archive?.handle) this.selectedArchives.set(record.id, file);
+  private rememberSelection(record: GameRecord, files?: readonly File[]): void {
+    const archive = record.source.archive;
+    if (files?.length && archive && !(archive.parts ?? [archive]).every(part => part.handle)) {
+      this.selectedArchives.set(record.id, [...files]);
+    }
     else this.selectedArchives.delete(record.id);
   }
 
-  private async prepareArchive(input: ArchiveInput, name: string, expected?: GameSourceDescriptor['archive']) {
-    const handle = 'getFile' in input ? input : undefined;
-    const file = 'getFile' in input ? await input.getFile() : input;
-    if (expected && (file.name !== expected.name || file.size !== expected.size)) {
-      throw new Error(`请选择原压缩包「${expected.name}」。如需更换版本，请从游戏库重新添加。`);
+  private async prepareArchive(input: ArchiveSelection, name: string, password?: string,
+    expected?: GameSourceDescriptor['archive']) {
+    const selected = 'name' in input ? [input] : input;
+    if (!selected.length) throw new Error('请选择压缩包及全部分卷。');
+    const volumes = selected.length > 1 ? orderArchiveVolumes(selected) : undefined;
+    const archiveName = volumes?.name ?? selected[0]!.name;
+    if (!isStandaloneArchive(archiveName)) throw new Error('请选择 ZIP、7z 或 RAR 压缩包及其全部分卷。');
+    const ordered = await Promise.all((volumes?.parts ?? selected).map(async item => {
+      const file = 'getFile' in item ? await item.getFile() : item;
+      if (item.name !== file.name) throw new Error('分卷文件已变更，请重新选择。');
+      return { file, handle: 'getFile' in item ? item : undefined };
+    }));
+    if (expected) {
+      const expectedParts = expected.parts;
+      if (expectedParts) {
+        if (expectedParts.length !== ordered.length || expectedParts.some((part, index) =>
+          part.name !== ordered[index]!.file.name || part.size !== ordered[index]!.file.size)) {
+          throw new Error(`请选择原压缩包「${expected.name}」的全部分卷。如需更换版本，请从游戏库重新添加。`);
+        }
+      } else if (ordered.length !== 1 || ordered[0]!.file.name !== expected.name || ordered[0]!.file.size !== expected.size) {
+        throw new Error(`请选择原压缩包「${expected.name}」。如需更换版本，请从游戏库重新添加。`);
+      }
     }
-    if (!isStandaloneArchive(file.name)) throw new Error('请选择单卷 ZIP、7z 或 RAR 压缩包。');
+    const totalSize = ordered.reduce((total, part) => total + part.file.size, 0);
+    if (!Number.isSafeInteger(totalSize)) throw new Error('压缩包分卷总大小无效。');
+    const parts = ordered.map(({ file }) => ({ name: file.name, source: blobByteSource(file) }));
+    const options = { password, standaloneOnly: true };
+    const reader = volumes ? await openVolumeArchive(parts, options) : await openArchive(archiveName, parts[0]!.source, options);
     const descriptor: GameSourceDescriptor = {
       kind: 'archive',
-      archive: { name: file.name, size: file.size, ...(handle ? { handle } : {}) },
+      ...((reader.encrypted ?? !!password) ? { encrypted: true } : {}),
+      archive: {
+        name: archiveName,
+        size: totalSize,
+        ...(ordered.length === 1 && ordered[0]!.handle ? { handle: ordered[0]!.handle } : {}),
+        ...(ordered.length > 1 ? { parts: ordered.map(({ file, handle }) => ({ name: file.name, size: file.size, ...(handle ? { handle } : {}) })) } : {}),
+      },
     };
-    const source = await this.fromImportedFiles(name, [{ path: file.name, file }]);
-    return { source, descriptor, selection: file };
+    const inputFiles = ordered.map(({ file }) => ({ path: file.name, file }));
+    const source = new CompositeGameSource(name, [this.contents(reader, true), new FileListSource(name, inputFiles)]);
+    return { source, descriptor, selection: ordered.map(({ file }) => file) };
   }
 
   /** Builds a source for detection before persisting the import. */
   private async materialise(
     request_: ImportRequest,
-  ): Promise<{ source: GameSource; descriptor: GameSourceDescriptor; files?: readonly ImportedFile[]; selection?: File }> {
+  ): Promise<{ source: GameSource; descriptor: GameSourceDescriptor; files?: readonly ImportedFile[]; selection?: readonly File[] }> {
     switch (request_.source.kind) {
       case 'remote-archive':
-        return this.mountLink(request_.source, request_.name, request_.signal);
+        return this.mountLink(request_.source, request_.name, request_.signal, request_.password);
       case 'archive': {
         if (!request_.archive) throw new Error('an archive import needs a file selection');
-        return this.prepareArchive(request_.archive, request_.name);
+        return this.prepareArchive(request_.archive, request_.name, request_.password);
       }
       case 'directory': {
         const handle = request_.source.handle;
@@ -348,11 +382,11 @@ export class GameLibrary {
     return this.fromImportedFiles(name, entries, runtimeId);
   }
 
-  private async mountLink(descriptor: GameSourceDescriptor, name: string, signal?: AbortSignal) {
-    const { reader, file, remoteArchive } = await openArchiveLink(descriptor.remoteArchive, signal);
+  private async mountLink(descriptor: GameSourceDescriptor, name: string, signal?: AbortSignal, password?: string) {
+    const { reader, file, remoteArchive } = await openArchiveLink(descriptor.remoteArchive, signal, password);
     return {
       source: new CompositeGameSource(name, [this.contents(reader, true), file]),
-      descriptor: { kind: 'remote-archive' as const, remoteArchive },
+      descriptor: { kind: 'remote-archive' as const, remoteArchive, ...((reader.encrypted ?? !!password) ? { encrypted: true } : {}) },
     };
   }
 
@@ -403,7 +437,7 @@ export class GameLibrary {
     for (const archivePath of archives) {
       const standalonePackage = standalone && isStandaloneArchive(archivePath);
       try {
-        const reader = await openGameSourceArchive(packages, archivePath);
+        const reader = await openGameSourceArchive(packages, archivePath, { validatePassword: standalonePackage });
         layers.push(this.contents(reader, standalonePackage));
       } catch (error) {
         // Native engines may still consume their own opaque packages. But a
@@ -441,8 +475,8 @@ export class GameLibrary {
    * engine a place to write saves and configuration, which is what makes a
    * browser session behave like a real install.
    */
-  async openSource(record: GameRecord): Promise<GameSource> {
-    const base = await this.openBaseSource(record);
+  async openSource(record: GameRecord, password?: string): Promise<GameSource> {
+    const base = await this.openBaseSource(record, password);
     const store = new IndexedDbStore(saveOverlayNamespace(record.id), this.options.dbName ?? DB_NAME, 'saves');
     return new OverlayGameSource(base, store, { name: record.name, writePrefix: 'userfs' });
   }
@@ -466,12 +500,12 @@ export class GameLibrary {
   }
 
   /** Restore a moved archive without replacing another game's record or saves. */
-  async reselectArchive(id: string, input: ArchiveInput): Promise<GameRecord> {
+  async reselectArchive(id: string, input: ArchiveSelection, password?: string): Promise<GameRecord> {
     assertGameId(id);
     const original = await this.get(id);
     const expected = original?.source.archive;
     if (!original || original.source.kind !== 'archive' || !expected) throw new Error('压缩包记录已删除。');
-    const { source, descriptor, selection } = await this.prepareArchive(input, original.name, expected);
+    const { source, descriptor, selection } = await this.prepareArchive(input, original.name, password, expected);
     const detection = await this.detectAndClose(source);
     // A previous version may not have recognised the engine inside a wrapper directory.
     if (original.detection.runtimeId !== null && detection.runtimeId !== original.detection.runtimeId) {
@@ -490,17 +524,19 @@ export class GameLibrary {
     return record;
   }
 
-  private async openArchiveSource(record: GameRecord): Promise<GameSource> {
+  private async openArchiveSource(record: GameRecord, password?: string): Promise<GameSource> {
     const archive = record.source.archive;
-    if (!archive || (archive.handle && !(await hasPermission(archive.handle)))) {
-      throw new ArchivePermissionError(record.id);
-    }
+    if (!archive) throw new ArchivePermissionError(record.id);
     try {
-      const file = archive.handle ? await archive.handle.getFile() : this.selectedArchives.get(record.id);
-      if (!file || file.name !== archive.name || file.size !== archive.size) {
-        throw new ArchivePermissionError(record.id);
-      }
-      return await this.fromImportedFiles(record.name, [{ path: file.name, file }], record.detection.runtimeId);
+      const descriptors = archive.parts ?? [archive];
+      const files = await Promise.all(descriptors.map(async (part, index) => {
+        if (part.handle && !(await hasPermission(part.handle))) throw new ArchivePermissionError(record.id);
+        const file = part.handle ? await part.handle.getFile() : this.selectedArchives.get(record.id)?.[index];
+        if (!file || file.name !== part.name || file.size !== part.size) throw new ArchivePermissionError(record.id);
+        return file;
+      }));
+      const { source } = await this.prepareArchive(files, record.name, password, archive);
+      return source;
     } catch (error) {
       if (error instanceof DOMException &&
           ['NotAllowedError', 'NotFoundError', 'NotReadableError', 'SecurityError'].includes(error.name)) {
@@ -510,13 +546,13 @@ export class GameLibrary {
     }
   }
 
-  private async openBaseSource(record: GameRecord): Promise<GameSource> {
+  private async openBaseSource(record: GameRecord, password?: string): Promise<GameSource> {
     const { source } = record;
     switch (source.kind) {
       case 'remote-archive':
-        return (await this.mountLink(source, record.name)).source;
+        return (await this.mountLink(source, record.name, undefined, password)).source;
       case 'archive':
-        return this.openArchiveSource(record);
+        return this.openArchiveSource(record, password);
       case 'directory': {
         if (!source.handle || !(await hasPermission(source.handle))) {
           throw new DirectoryPermissionError(record.id);
@@ -603,9 +639,11 @@ async function putImportedRecord(games: IDBObjectStore, record: GameRecord): Pro
     write = games.put(record, record.id);
   } catch (error) {
     const archive = record.source.archive;
-    if (!archive?.handle || !(error instanceof DOMException && error.name === 'DataCloneError')) throw error;
+    if (!archive || !(archive.handle || archive.parts?.some(part => part.handle)) ||
+        !(error instanceof DOMException && error.name === 'DataCloneError')) throw error;
     const { name, size } = archive;
-    record = { ...record, source: { kind: 'archive', archive: { name, size } } };
+    const parts = archive.parts?.map(({ name, size }) => ({ name, size }));
+    record = { ...record, source: { ...record.source, archive: { name, size, ...(parts ? { parts } : {}) } } };
     write = games.put(record, record.id);
   }
   await request(write);

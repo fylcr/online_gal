@@ -23,7 +23,7 @@ const fixtures = [
   ['sample-zip.zip', 'handle'], ['sample-7z.7z', 'prompt'],
   ['sample-rar4.rar', 'input'], ['sample-rar5.rar', 'uncloneable'],
 ];
-const decoder = /\/(?:zip-codec\.|libarchive[.-]|rar-|sevenzip-)/;
+const decoder = /\/(?:zip-codec\.|libarchive[.-]|rar-|sevenzip-|protected-7z[.-]|7zz-|unrar[.-])/;
 let browser;
 try {
   const options = { cwd: dir, stdio: 'pipe', timeout: 60_000 };

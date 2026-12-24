@@ -257,7 +257,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 - RAR4 and RAR5 use [libarchive 3.8.5](https://www.libarchive.org/downloads/libarchive-3.8.5.tar.xz). The decoder configuration, source pin and applicable notices are in [the RAR vendor directory](packages/vfs/vendor/libarchive/README.md).
 - 7z uses the same libarchive release with [XZ Utils 5.8.1](https://tukaani.org/xz/). The patch, source pins and licenses for libarchive, liblzma and the shared Emscripten toolchain runtime are in [the 7z vendor directory](packages/vfs/vendor/libarchive-7z/README.md).
 
-The manager build includes both sets of vendor notices under `/archive-licenses/`.
+- Password-protected 7z invokes 7-Zip 24.09 in its own worker via [7z-wasm 1.2.0](packages/vfs/vendor/protected-7z/licenses/NOTICE.txt). See the linked source, build and modification notes, GNU LGPL 2.1 or later and the unRAR restriction. The worker only invokes the 7z handler.
+- Solid RAR4, password-protected RAR and native multipart RAR use the separate [UnRAR 7.3.3](packages/vfs/vendor/unrar/build.sh) extraction utility, subject to its [own license](packages/vfs/vendor/unrar/licenses/license.txt). UnRAR code cannot be used to develop a RAR (WinRAR) compatible archiver.
+
+The decoders are for reading archives only. The manager includes their notices under `/archive-licenses/`.
 
 ---
 

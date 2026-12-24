@@ -38,6 +38,8 @@ async function fixture(t) {
 }
 
 const decoders = [
+  ['protected-7z/7zz.wasm', '_astro/7zz-e16c6997.wasm'],
+  ['unrar/unrar.wasm', '_astro/unrar-32caa038.wasm'],
   ['libarchive/rar.wasm', '_astro/rar-3b96548e.wasm'],
   ['libarchive-7z/sevenzip.wasm', '_astro/sevenzip-4ee47643.wasm'],
 ];
@@ -51,7 +53,7 @@ async function archiveFixture(root) {
     assert.equal(alphaWorkerAssetFileNames({ names: [source.split('/')[1]] }), path);
     await writeFile(join(dir, path), bytes);
   }
-  for (const chunk of ['zip-codec.', 'libarchive.', 'libarchive-worker-', 'rar-', 'sevenzip-']) {
+  for (const chunk of ['zip-codec.', 'libarchive.', 'libarchive-worker-', 'libarchive-session.', 'rar-', 'sevenzip-', 'protected-7z.', 'protected-7z-worker-', 'unrar.', 'unrar-worker-']) {
     await writeFile(join(dir, '_astro', chunk + 'Ab_4-6cD.js'), 'export {};');
   }
   const files = [];

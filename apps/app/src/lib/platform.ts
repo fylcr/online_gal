@@ -102,20 +102,22 @@ export function pickGameDirectory(): Promise<FileSystemDirectoryHandle> | null {
 }
 
 /** Invoke from the click handler. A plain file input must never imply a persistent copy. */
-export async function pickGameArchive(fallback: HTMLInputElement): Promise<FileSystemFileHandle | null> {
+export async function pickGameArchive(fallback: HTMLInputElement): Promise<FileSystemFileHandle | FileSystemFileHandle[] | null> {
   const picker = window as Window & {
     showOpenFilePicker?: (options: {
       multiple: boolean;
-      types: { description: string; accept: Record<string, string[]> }[];
+      types?: { description: string; accept: Record<string, string[]> }[];
     }) => Promise<FileSystemFileHandle[]>;
   };
   if (picker.showOpenFilePicker) {
     try {
-      const [file] = await picker.showOpenFilePicker({
+      // Volume suffixes (e.g. .001 or .r00) must not be filtered out.
+      const files = await picker.showOpenFilePicker(fallback.multiple ? { multiple: true } : {
         multiple: false,
         types: [{ description: '游戏压缩包', accept: { 'application/octet-stream': ['.zip', '.7z', '.rar'] } }],
       });
-      return file ?? null;
+      if (!files[0]) return null;
+      return fallback.multiple ? files : files[0];
     } catch (error) {
       // A sandboxed browser can expose the API but forbid picker handles.
       if (!(error instanceof DOMException && error.name === 'SecurityError')) throw error;
@@ -123,6 +125,23 @@ export async function pickGameArchive(fallback: HTMLInputElement): Promise<FileS
   }
   fallback.click();
   return null;
+}
+
+/** A linked volume set is only usable when every handle survived persistence. */
+export function hasArchiveHandles(game: GameRecord): boolean {
+  const archive = game.source.archive;
+  return !!archive && (archive.parts ?? [archive]).every(part => !!part.handle);
+}
+
+/** Decoder errors may be wrapped by the runtime during startup. */
+export function isArchivePasswordError(error: unknown): boolean {
+  const seen = new Set<unknown>();
+  while (error && !seen.has(error)) {
+    if (/密码|口令|passphrase|password/i.test(String(error))) return true;
+    seen.add(error);
+    error = error instanceof Error ? error.cause : undefined;
+  }
+  return false;
 }
 
 export function isEthornell(record: GameRecord): boolean {
@@ -170,12 +189,12 @@ export function playBlockReason(record: GameRecord): string | null {
   return unsupportedReason(runtimeId);
 }
 
-export async function startGame(record: GameRecord, canvas: HTMLCanvasElement): Promise<Session> {
+export async function startGame(record: GameRecord, canvas: HTMLCanvasElement, password?: string): Promise<Session> {
   const runtimeId = record.config.forcedRuntimeId ?? record.detection.runtimeId;
   if (alphaEngines && runtimeId && !alphaEngines.includes(runtimeId)) throw new Error('此引擎未包含在 Alpha 中');
   const platform = getPlatform();
   const [source, settings] = await Promise.all([
-    platform.library.openSource(record),
+    platform.library.openSource(record, password),
     platform.loadSettings(),
   ]);
   return launchSession({

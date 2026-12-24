@@ -14,8 +14,30 @@ const DECODE_BYTES = 512 * 1024 * 1024;
 
 export interface ZipOpenOptions extends ArchiveReadOptions {
   readonly password?: string;
+  /** Ordered sizes of native split ZIP disks (.z01, ..., .zip) in the concatenated source. */
+  readonly diskSizes?: readonly number[];
+  /** Check the first encrypted file before returning the index to standalone game detection. */
+  readonly validatePassword?: boolean;
+  /** Alternative for callers that still have the individual disk sources. */
+  readonly zipDisks?: readonly ByteSource[];
 }
 
+async function zipDiskOffsets(size: number, { diskSizes, zipDisks, signal }: ZipOpenOptions): Promise<number[]> {
+  const disks = diskSizes ?? zipDisks;
+  if (!disks) return [0];
+  if (disks.length < 2 || disks.length > 256) throw new Error('invalid ZIP disk count');
+  const offsets: number[] = [];
+  let total = 0;
+  for (let i = 0; i < disks.length; i++) {
+    signal?.throwIfAborted();
+    const length = diskSizes ? diskSizes[i]! : await zipDisks![i]!.size(signal);
+    if (!Number.isSafeInteger(length) || length <= 0 || length > size - total) throw new Error('invalid ZIP disk size');
+    offsets.push(total);
+    total += length;
+  }
+  if (total !== size) throw new Error('ZIP disk sizes do not match source');
+  return offsets;
+}
 
 function checkedPath(filename: string): string {
   const path = filename.replace(/\\/g, '/');
@@ -34,12 +56,13 @@ function decodeFilename(bytes: Uint8Array, encoding: string, type: string): stri
   catch { return new TextDecoder('shift_jis').decode(bytes); }
 }
 
-
 export class ZipArchiveReader extends BaseArchiveReader {
   readonly format = 'zip';
   override readonly streaming = true;
   private readonly active = new Set<Promise<unknown>>();
   private readonly storedOffsets = new WeakMap<FileEntry, number>();
+  #password?: string;
+  get encrypted(): boolean { return !!this.#password; }
 
   private constructor(
     name: string,
@@ -49,21 +72,24 @@ export class ZipArchiveReader extends BaseArchiveReader {
     private readonly zip: ZipReader<ByteSource>,
     private readonly records: ReadonlyMap<string, FileEntry>,
     private readonly readError: (path: string, error: unknown) => unknown,
-    private password?: string,
+    password?: string,
   ) {
     super(name, entries);
+    this.#password = password;
   }
 
   static async open(name: string, source: ByteSource, options: ZipOpenOptions = {}): Promise<ZipArchiveReader> {
     const { signal, password } = options;
     const checked = await checkedByteSource(source, signal);
     const size = await checked.size();
-    const { RangeZipReader, ZipReader, zipReadError } = await import('./zip-codec.js');
+    const offsets = await zipDiskOffsets(size, options);
+    const { RangeZipReader, ZipReader, checkZipPassword, zipReadError } = await import('./zip-codec.js');
     signal?.throwIfAborted();
-    const input = new RangeZipReader(checked, size, signal);
+    const input = new RangeZipReader(checked, size, offsets, signal);
     const zip = new ZipReader(input, { useWebWorkers: false, useCompressionStream: true });
     const entries: ArchiveEntry[] = [];
     const records = new Map<string, FileEntry>();
+    let encrypted: FileEntry | undefined;
     const paths = new Map<string, { path: string; directory: boolean; explicit: boolean }>();
     try {
       for await (const entry of zip.getEntriesGenerator({ decodeText: decodeFilename })) {
@@ -78,7 +104,7 @@ export class ZipArchiveReader extends BaseArchiveReader {
         }
         if (!Number.isSafeInteger(entry.uncompressedSize) || entry.uncompressedSize < 0 ||
             !Number.isSafeInteger(entry.compressedSize) || entry.compressedSize < 0 ||
-            !Number.isSafeInteger(entry.offset) || entry.offset < 0 || entry.offset >= size) {
+            !Number.isSafeInteger(entry.offset) || entry.offset < 0 || entry.offset >= input.diskSize(entry.diskNumberStart)) {
           throw new Error(`invalid ZIP member size or offset: ${path}`);
         }
         const key = path.toLowerCase();
@@ -100,11 +126,17 @@ export class ZipArchiveReader extends BaseArchiveReader {
           parent = dirname(parent);
         }
         entries.push({ path, size: entry.uncompressedSize, isDirectory: entry.directory });
-        if (!entry.directory) records.set(path, entry);
+        if (!entry.directory) {
+          records.set(path, entry);
+          if (entry.encrypted) encrypted ??= entry;
+        }
+      }
+      if (options.validatePassword && encrypted) {
+        await checkZipPassword(encrypted, password, signal);
       }
       signal?.throwIfAborted();
       input.finishIndex();
-      return new ZipArchiveReader(name, entries, checked, input, zip, records, zipReadError, password);
+      return new ZipArchiveReader(name, entries, checked, input, zip, records, zipReadError, encrypted ? password : undefined);
     } catch (error) {
       await zip.close();
       throw error;
@@ -114,7 +146,7 @@ export class ZipArchiveReader extends BaseArchiveReader {
   static async probe(source: ByteSource): Promise<boolean> {
     const magic = await source.readRange(0, 4);
     return magic.length === 4 && magic[0] === 0x50 && magic[1] === 0x4b &&
-      ((magic[2] === 3 && magic[3] === 4) || (magic[2] === 5 && magic[3] === 6));
+      ((magic[2] === 3 && magic[3] === 4) || (magic[2] === 5 && magic[3] === 6) || (magic[2] === 7 && magic[3] === 8));
   }
 
   override async readFile(path: string, options: ArchiveReadOptions = {}): Promise<Uint8Array> {
@@ -148,6 +180,7 @@ export class ZipArchiveReader extends BaseArchiveReader {
         if (dataOffset === undefined) {
           await entry.getData(new WritableStream(), { checkOverlappingEntryOnly: true, checkLocalDirectory: true, signal });
           signal.throwIfAborted();
+          // zip.js has already added getDiskOffset() to this local header's position.
           dataOffset = entry.localDirectory!.dataOffset;
           this.storedOffsets.set(entry, dataOffset);
         }
@@ -160,13 +193,16 @@ export class ZipArchiveReader extends BaseArchiveReader {
         return result;
       }));
     }
-    if (offset + count > DECODE_BYTES) throw new Error('ZIP decode work budget exceeded');
-    return readStreamRange(this.decode(entry, options), offset, count, false);
+    // zip.js verifies AES authentication and ZipCrypto CRC only at EOF. Keep
+    // just the requested window but wait for verification before returning it.
+    const end = offset + count;
+    if ((entry.encrypted ? entry.uncompressedSize : end) > DECODE_BYTES) throw new Error('ZIP decode work budget exceeded');
+    return readStreamRange(this.decode(entry, options, offset, end), 0, count, entry.encrypted);
   }
 
   override async close(): Promise<void> {
     await super.close();
-    this.password = undefined;
+    this.#password = undefined;
     await Promise.allSettled(this.active);
     await this.zip.close();
   }
@@ -184,7 +220,7 @@ export class ZipArchiveReader extends BaseArchiveReader {
     return promise.finally(() => this.active.delete(promise));
   }
 
-  private decode(entry: FileEntry, options: ArchiveReadOptions): ReadableStream<Uint8Array> {
+  private decode(entry: FileEntry, options: ArchiveReadOptions, start = 0, end = entry.uncompressedSize): ReadableStream<Uint8Array> {
     const cancel = new AbortController();
     const signal = AbortSignal.any([this.readSignal(options), cancel.signal]);
     let work: Promise<void> | undefined;
@@ -204,20 +240,22 @@ export class ZipArchiveReader extends BaseArchiveReader {
         signal.addEventListener('abort', abort, { once: true });
         const output = new WritableStream<Uint8Array>({
           async write(chunk) {
+            const position = decoded;
             decoded += chunk.byteLength;
             if (decoded > DECODE_BYTES || decoded > entry.uncompressedSize) {
               throw new Error('ZIP decode work budget or member size exceeded');
             }
             signal.throwIfAborted();
+            if (decoded <= start || position >= end) return;
             if (!demand) await new Promise<void>((resolve) => { wake = resolve; });
             signal.throwIfAborted();
             demand = false;
-            controller.enqueue(chunk);
+            controller.enqueue(chunk.subarray(Math.max(0, start - position), end - position));
           },
         }, { highWaterMark: 1 });
         work = this.track(this.input.run(signal, async () => {
           await entry.getData(output, {
-            password: this.password, signal, checkCrc32: true, checkAuthenticationCode: true,
+            password: entry.encrypted ? this.#password : undefined, signal, checkCrc32: true, checkAuthenticationCode: true,
             checkLocalDirectory: true,
           });
         })).then(() => {

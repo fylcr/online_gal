@@ -23,11 +23,26 @@ export interface GameSourceDescriptor {
   /** Never persist the actual File here, even when the browser has no handle API. */
   readonly archive?: {
     readonly name: string;
+    /** Sum of the selected source files; `parts` preserves their individual boundaries. */
     readonly size: number;
     readonly handle?: FileSystemFileHandle;
+    readonly parts?: readonly {
+      readonly name: string;
+      readonly size: number;
+      readonly handle?: FileSystemFileHandle;
+    }[];
   };
   /** Original direct link, never the redirect target or downloaded bytes. */
-  readonly remoteArchive?: { readonly url: string; readonly size?: number; readonly validator?: string };
+  readonly remoteArchive?: {
+    readonly url: string;
+    readonly urls?: readonly string[];
+    readonly size?: number;
+    readonly sizes?: readonly number[];
+    readonly validator?: string;
+    readonly validators?: readonly (string | undefined)[];
+  };
+  /** Set only after the decoder has confirmed archive encryption; the password is never persisted. */
+  readonly encrypted?: boolean;
   /** Number of files, for `files` sources. */
   readonly fileCount?: number;
   /** Developer shortcut: a same-origin path served by the dev server. */

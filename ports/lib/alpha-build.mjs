@@ -88,6 +88,10 @@ export async function alphaInputs(root, { catSystem2Files, ethornellFiles } = {}
 const archiveWasm = new Map([
   ['rar.wasm', { path: '_astro/rar-3b96548e.wasm', size: 174335,
     sha256: '3b96548e63baa62d0181942620eca7289d65f295e6ad860526de061060cb7daf' }],
+  ['7zz.wasm', { path: '_astro/7zz-e16c6997.wasm', size: 1651931,
+    sha256: 'e16c6997e2eaa89575c0dd1f305074be629c3f4d87246244d37fd19debc8a285' }],
+  ['unrar.wasm', { path: '_astro/unrar-32caa038.wasm', size: 160124,
+    sha256: '32caa038098f874f29a99768b4f3f7a360a1f2378db0a88e554ac37c97f1e6e9' }],
   ['sevenzip.wasm', { path: '_astro/sevenzip-4ee47643.wasm', size: 182864,
     sha256: '4ee47643f6538aee985b38fe451d99b012e83411fa1478fa9cb8a799b7f36f3b' }],
 ]);
@@ -96,8 +100,12 @@ export function alphaWorkerAssetFileNames({ names }) {
   return archiveWasm.get(names[0])?.path ?? '_astro/[name]-[hash].[ext]';
 }
 
-const archiveScripts = ['zip-codec.', 'libarchive.', 'libarchive-worker-', 'rar-', 'sevenzip-'];
+const archiveScripts = ['zip-codec.', 'libarchive.', 'libarchive-worker-', 'libarchive-session.', 'rar-', 'sevenzip-', 'protected-7z.', 'protected-7z-worker-', 'unrar.', 'unrar-worker-'];
 const archiveNotices = [
+  ...['7-Zip-License.txt', 'Emscripten-LICENSE.txt', 'LGPL-2.1.txt', 'License.txt', 'NOTICE.txt',
+    'compiler-rt-LICENSE.txt', 'dlmalloc-NOTICE.txt', 'musl-COPYRIGHT.txt', 'unRarLicense.txt'].map(file => 'protected-7z/' + file),
+  ...['acknow.txt', 'emscripten.txt', 'libcxx.txt', 'libcxxabi.txt', 'libunwind.txt', 'license.txt', 'musl.txt']
+    .map(file => 'unrar/' + file),
   'zip-LICENSE.txt', 'rar/libarchive-COPYING.txt', 'rar/libarchive-NOTICES.txt',
   '7z/libarchive-COPYING.txt', '7z/libarchive-NOTICES.txt', '7z/XZ-COPYING.txt', '7z/XZ-COPYING.0BSD.txt',
   '7z/Emscripten-LICENSE.txt', '7z/compiler-rt-LICENSE.txt', '7z/dlmalloc-NOTICE.txt', '7z/musl-COPYRIGHT.txt',

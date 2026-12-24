@@ -60,6 +60,7 @@ export interface ArchiveEntry {
 export interface ArchiveReader {
   readonly name: string;
   readonly format: string;
+  readonly encrypted?: boolean;
   list(dir?: string): readonly string[];
   has(path: string): boolean;
   isDirectory(path: string): boolean;

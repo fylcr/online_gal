@@ -1,0 +1,26 @@
+Protected 7z reader – third-party notices
+
+7z-wasm 1.2.0 by Alexandru Ciuca (use-strict), based on 7-Zip 24.09
+Copyright (C) 1999-2024 Igor Pavlov. GNU LGPL 2.1 or later, with the
+unRAR restriction. The unRAR code may not be used to develop a RAR
+(WinRAR) compatible archiver. The reader invokes only the 7z handler.
+See License.txt, unRarLicense.txt, 7-Zip-License.txt (including BSD notices)
+and LGPL-2.1.txt. Distributed without warranty.
+
+Package: https://registry.npmjs.org/7z-wasm/-/7z-wasm-1.2.0.tgz
+Source and build scripts (run ./build with Docker):
+https://github.com/use-strict/7z-wasm/tree/521d2cf93f5964f4e77b01049e19f1b29305c454
+7-Zip sources: https://www.7-zip.org/a/7z2409-src.7z
+Emscripten: https://github.com/emscripten-core/emscripten
+See Emscripten-LICENSE.txt, musl-COPYRIGHT.txt, compiler-rt-LICENSE.txt
+and dlmalloc-NOTICE.txt for the runtime notices.
+
+7zz.wasm is unmodified (1,651,931 bytes, SHA-256
+ e16c6997e2eaa89575c0dd1f305074be629c3f4d87246244d37fd19debc8a285).
+7zz.mjs is the package's 7zz.es6.js (upstream SHA-256
+ f2010cb8d734cac7290a2b27278b30f2bbcd0d354f900173b4cad6b7d46a767a)
+with the Node detection and createRequire import replaced by
+"var ENVIRONMENT_IS_NODE=false;var require;" and getHeapMax lowered
+from 2147483648 to 201326592 bytes for the browser worker. To replace
+or relink, substitute the ES module and adjacent WASM and rebuild the
+VFS and application. No npm runtime dependency is needed.

@@ -1,13 +1,14 @@
 import {
   ERR_ENCRYPTED, ERR_INVALID_PASSWORD, ERR_UNSUPPORTED_COMPRESSION,
-  ERR_UNSUPPORTED_ENCRYPTION, Reader, configure,
+  ERR_UNSUPPORTED_ENCRYPTION, Reader, configure, type CreateReadableOptions, type FileEntry,
 } from '@zip.js/zip.js';
-import type { ByteSource } from './byte-source.js';
+import { checkRange, type ByteSource } from './byte-source.js';
 
 export { ZipReader } from '@zip.js/zip.js';
 
 const CHUNK_BYTES = 64 * 1024;
 const INDEX_BYTES = 8 * 1024 * 1024;
+const PASSWORD_PROBE_BYTES = 64;
 const WAITING_READS = 8;
 
 configure({ chunkSize: CHUNK_BYTES });
@@ -19,10 +20,29 @@ export class RangeZipReader extends Reader<ByteSource> {
   private busy = false;
   private readonly queue: (() => void)[] = [];
 
-  constructor(private readonly source: ByteSource, size: number, signal?: AbortSignal) {
+  constructor(
+    private readonly source: ByteSource,
+    size: number,
+    private readonly diskOffsets: readonly number[],
+    signal?: AbortSignal,
+  ) {
     super(source);
     this.size = size;
     this.signal = signal;
+  }
+
+  // zip.js SplitDataReader hooks: directory, Zip64 locator and member offsets
+  // are disk-relative. All actual I/O stays on the same bounded virtual source.
+  get lastDiskNumber() { return this.diskOffsets.length - 1; }
+
+  getDiskOffset(diskNumber: number): number {
+    const offset = this.diskOffsets[diskNumber];
+    if (offset === undefined) throw new Error('invalid ZIP disk number');
+    return offset;
+  }
+
+  diskSize(diskNumber: number): number {
+    return (this.diskOffsets[diskNumber + 1] ?? this.size) - this.getDiskOffset(diskNumber);
   }
 
   finishIndex() {
@@ -30,14 +50,21 @@ export class RangeZipReader extends Reader<ByteSource> {
     this.signal = undefined;
   }
 
+  override createReadable(options?: CreateReadableOptions): ReadableStream<Uint8Array> {
+    // Only checkPasswordOnly streams during open. Cap the whole probe, not
+    // the chunk size: zip.js otherwise prefetches several chunks per header.
+    if (this.indexing && options?.size !== undefined && options.size > PASSWORD_PROBE_BYTES) {
+      return super.createReadable({ ...options, size: PASSWORD_PROBE_BYTES });
+    }
+    return super.createReadable(options);
+  }
+
   override async readUint8Array(offset: number, length: number): Promise<Uint8Array> {
     const signal = this.signal;
+    checkRange(offset, length);
     length = Math.min(length, Math.max(0, this.size - offset));
-    if (!this.indexing || length <= CHUNK_BYTES) {
-      if (this.indexing) this.chargeIndex(length);
-      return this.source.readRange(offset, length, signal);
-    }
-    this.chargeIndex(length);
+    if (this.indexing) this.chargeIndex(length);
+    if (length <= CHUNK_BYTES) return this.source.readRange(offset, length, signal);
     const result = new Uint8Array(length);
     for (let start = 0; start < length; start += CHUNK_BYTES) {
       result.set(await this.source.readRange(offset + start, Math.min(CHUNK_BYTES, length - start), signal), start);
@@ -80,6 +107,20 @@ export class RangeZipReader extends Reader<ByteSource> {
       if (next) next();
       else this.busy = false;
     }
+  }
+}
+
+export async function checkZipPassword(entry: FileEntry, password?: string, signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted();
+  if (!password) throw new Error('ZIP 压缩包已加密，请输入密码。 (ZIP requires a password)');
+  try {
+    await entry.getData(new WritableStream(), { password, signal, checkPasswordOnly: true, checkLocalDirectory: true });
+  } catch (error) {
+    signal?.throwIfAborted();
+    if (error instanceof Error && error.message === ERR_INVALID_PASSWORD) {
+      throw new Error('ZIP 密码错误，请重新输入。 (incorrect ZIP password)');
+    }
+    throw zipReadError(entry.filename, error);
   }
 }
 

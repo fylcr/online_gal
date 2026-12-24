@@ -11,8 +11,10 @@ import { ALPHA_DISPLAY, ALPHA_VERSION, alphaInputs, assertAlphaFiles } from '../
 export const ARTIFACT_FORMAT = 1;
 // Both local sites and release archives defer the decoder, its worker and notices until first use.
 export const DEFAULT_LAZY = [
+  '_astro/protected-7z.*.js', '_astro/protected-7z-worker-*.js', '_astro/7zz-*.wasm',
+  '_astro/unrar.*.js', '_astro/unrar-worker-*.js', '_astro/unrar-*.wasm',
   'engines/**', '_astro/cf/**', '**/*.map', 'archive-licenses/**',
-  '_astro/zip-codec.*.js', '_astro/libarchive.*.js', '_astro/libarchive-worker-*.js',
+  '_astro/zip-codec.*.js', '_astro/libarchive.*.js', '_astro/libarchive-worker-*.js', '_astro/libarchive-session.*.js',
   '_astro/rar-*.js', '_astro/rar-*.wasm', '_astro/sevenzip-*.js', '_astro/sevenzip-*.wasm',
 ];
 export const MANAGER_ROOT_RESERVED = new Set([

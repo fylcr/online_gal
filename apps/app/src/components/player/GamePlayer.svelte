@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { emitManagerDiagnostic } from '../../lib/manager-diagnostics';
-  import { ArchivePermissionError, DirectoryPermissionError, getPlatform, pickGameArchive, pickGameDirectory, playBlockReason, startGame, type GameRecord, type Session } from '../../lib/platform';
+  import { ArchivePermissionError, DirectoryPermissionError, getPlatform, hasArchiveHandles, isArchivePasswordError, pickGameArchive, pickGameDirectory, playBlockReason, startGame, type GameRecord, type Session } from '../../lib/platform';
 
-  let canvas: HTMLCanvasElement;
+  let canvas = $state<HTMLCanvasElement>();
+  let canvasVersion = $state(0);
   let aspect = $state(2);
   let controlsVisible = $state(true);
   let hideControls: number | undefined;
@@ -14,26 +15,29 @@
   let leaving = $state(false);
   let needsDirectory = $state(false);
   let needsArchive = $state(false);
-  let archiveInput: HTMLInputElement;
+  let needsPassword = $state(false);
+  let archivePassword = $state('');
+  let archiveInput = $state<HTMLInputElement>();
   let recovering = $state(false);
   let session: Session | null = null;
   let disposed = false;
 
   onMount(() => {
+    void load();
+    return dispose;
+  });
+
+  function observeSize(node: HTMLCanvasElement) {
     // Engines own the backing buffer (including transferred OffscreenCanvas).
     // Only change the display size, never reset the buffer on a window resize.
     const syncAspect = () => {
-      if (canvas.width && canvas.height) aspect = canvas.width / canvas.height;
+      if (node.width && node.height) aspect = node.width / node.height;
     };
     const observer = new MutationObserver(syncAspect);
-    observer.observe(canvas, { attributeFilter: ['width', 'height'] });
+    observer.observe(node, { attributeFilter: ['width', 'height'] });
     syncAspect();
-    void load();
-    return () => {
-      observer.disconnect();
-      dispose();
-    };
-  });
+    return { destroy: () => observer.disconnect() };
+  }
 
   function showControls(): void {
     if (!playing) return;
@@ -56,21 +60,40 @@
     }
   }
 
+  function showArchiveRecovery(game: GameRecord): void {
+    needsArchive = true;
+    const archive = game.source.archive;
+    const parts = archive?.parts?.length;
+    const first = archive?.parts?.[0]?.name ?? archive?.name ?? game.name;
+    const target = `压缩包「${first}」${parts ? `的全部 ${parts} 个分卷` : ''}`;
+    error = hasArchiveHandles(game)
+      ? `无法读取${target}。请重新授权或重选原压缩包。`
+      : `请选择原${target}继续。本站没有保存原包副本。`;
+  }
+
   async function play(game: GameRecord): Promise<void> {
-    if (disposed) return;
+    if (disposed || !canvas) return;
+    const blocked = playBlockReason(game);
+    if (!blocked && game.source?.encrypted && !archivePassword) {
+      needsPassword = true;
+      if (game.source.kind === 'archive' && !hasArchiveHandles(game)) showArchiveRecovery(game);
+      return;
+    }
     error = '';
     needsDirectory = false;
     needsArchive = false;
+    needsPassword = false;
     status = '正在启动…';
     emitManagerDiagnostic({ code: 'launch-requested' });
-    const blocked = playBlockReason(game);
     if (blocked) {
+      archivePassword = '';
       emitManagerDiagnostic({ code: 'launch-failed' });
       error = blocked;
       return;
     }
     try {
-      const instance = await startGame(game, canvas);
+      const instance = await startGame(game, canvas, archivePassword || undefined);
+      archivePassword = '';
       if (disposed) {
         await instance.stop();
         return;
@@ -83,11 +106,19 @@
       if (disposed) return;
       emitManagerDiagnostic({ code: 'launch-failed' });
       if (cause instanceof ArchivePermissionError) {
-        needsArchive = true;
-        const archive = game.source.archive;
-        error = archive?.handle
-          ? `无法读取压缩包「${archive.name}」。请重新授权或重选原压缩包。`
-          : `请选择原压缩包「${archive?.name ?? game.name}」继续。本站没有保存原包副本。`;
+        needsPassword = !!archivePassword || !!game.source.encrypted;
+        showArchiveRecovery(game);
+        return;
+      }
+      if ((game.source.kind === 'archive' || game.source.kind === 'remote-archive') &&
+          (archivePassword || isArchivePasswordError(cause))) {
+        // A failed runtime load may already have transferred the canvas to a worker.
+        canvasVersion++;
+        needsPassword = true;
+        error = isArchivePasswordError(cause) || (archivePassword && String(cause).includes(archivePassword))
+          ? '无法解密压缩包，请检查密码后重试。'
+          : `启动失败：${String(cause)}。可重新输入密码后重试。`;
+        archivePassword = '';
         return;
       }
       needsDirectory = cause instanceof DirectoryPermissionError;
@@ -122,8 +153,8 @@
     }
   }
 
-  async function recoverArchive(action: 'permission' | 'reselect' | File): Promise<void> {
-    if (!record || recovering) return;
+  async function recoverArchive(action: 'permission' | 'reselect' | File | readonly File[]): Promise<void> {
+    if (!record || !archiveInput || recovering || (needsPassword && !archivePassword)) return;
     recovering = true;
     const game = record;
     try {
@@ -136,12 +167,18 @@
       } else {
         const selection = action === 'reselect' ? await pickGameArchive(archiveInput) : action;
         if (!selection) return;
-        record = await platform.reselectArchive(game.id, selection);
+        record = await platform.reselectArchive(game.id, selection, archivePassword || undefined);
       }
       await play(record);
     } catch (cause) {
       if (!(cause instanceof DOMException && cause.name === 'AbortError')) {
-        error = `恢复压缩包失败：${cause instanceof Error ? cause.message : String(cause)}`;
+        if (isArchivePasswordError(cause) || (archivePassword && String(cause).includes(archivePassword))) {
+          needsPassword = true;
+          archivePassword = '';
+          error = '恢复压缩包失败：请检查密码后重新选择原压缩包。';
+        } else {
+          error = `恢复压缩包失败：${cause instanceof Error ? cause.message : String(cause)}`;
+        }
       }
     } finally {
       recovering = false;
@@ -150,13 +187,21 @@
 
   function onArchive(event: Event): void {
     const input = event.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
+    const files = Array.from(input.files ?? []);
     input.value = '';
-    if (file) void recoverArchive(file);
+    if (files[0]) void recoverArchive(input.multiple ? files : files[0]);
+  }
+
+  function submitArchive(event: SubmitEvent): void {
+    event.preventDefault();
+    if (!record || recovering) return;
+    if (needsArchive) void recoverArchive(hasArchiveHandles(record) ? 'permission' : 'reselect');
+    else if (needsPassword && archivePassword) void play(record);
   }
 
   function dispose(): void {
     disposed = true;
+    archivePassword = '';
     window.clearTimeout(hideControls);
     const instance = session;
     session = null;
@@ -210,23 +255,41 @@
   <main class="relative isolate grid min-h-0 flex-1 place-items-center overflow-hidden bg-black text-white">
     <!-- The wrapper also sizes sibling movie layers. Embedded players own their
          own aspect ratio and must not be constrained by the unused canvas. -->
-    <div class="relative has-[iframe]:size-full">
-      <canvas bind:this={canvas} tabindex="0" aria-label="游戏画面" class="block h-auto touch-none"
-        style:width="min(100dvw, {100 * aspect}dvh)" class:invisible={!playing}></canvas>
-    </div>
+    {#key canvasVersion}
+      <div class="relative has-[iframe]:size-full">
+        <canvas bind:this={canvas} use:observeSize tabindex="0" aria-label="游戏画面" class="block h-auto touch-none"
+          style:width="min(100dvw, {100 * aspect}dvh)" class:invisible={!playing}></canvas>
+      </div>
+    {/key}
     {#if !playing}
-      <div class="absolute inset-0 grid place-items-center px-4 text-center">
-        {#if error}
-          <div class="max-w-prose break-words">
-            <p role="alert">{error}</p>
-            {#if needsArchive}
-              <input bind:this={archiveInput} type="file" accept=".zip,.7z,.rar" hidden onchange={onArchive} />
-              <div class="mt-4 flex flex-wrap justify-center gap-2">
-                {#if record?.source.archive?.handle}
-                  <button type="button" class="btn btn-primary" disabled={recovering} onclick={() => recoverArchive('permission')}>重新授权</button>
+      <div class="absolute inset-0 grid place-items-center overflow-y-auto p-4 text-center">
+        {#if error || needsPassword}
+          <div class="min-w-0 max-w-prose space-y-4 break-words">
+            {#if error}<p role="alert">{error}</p>{/if}
+            {#if needsPassword || needsArchive}
+              <form class="space-y-3" autocomplete="off" onsubmit={submitArchive}>
+                {#if needsPassword}
+                  <label for="player-archive-password" class="block font-medium">压缩包密码</label>
+                  <input id="player-archive-password" type="password" class="input w-full max-w-xs text-base-content"
+                    aria-describedby="player-password-info" autocomplete="off" required bind:value={archivePassword} disabled={recovering} />
+                  <p id="player-password-info" class="text-sm text-white/75">密码仅用于本次启动，不会保存。</p>
                 {/if}
-                <button type="button" class="btn" disabled={recovering} onclick={() => recoverArchive('reselect')}>重选压缩包</button>
-              </div>
+                {#if needsArchive}
+                  {#if record?.source.archive?.parts?.length}
+                    <input bind:this={archiveInput} type="file" multiple hidden onchange={onArchive} />
+                  {:else}
+                    <input bind:this={archiveInput} type="file" accept=".zip,.7z,.rar" hidden onchange={onArchive} />
+                  {/if}
+                  <div class="flex flex-wrap justify-center gap-2">
+                    {#if record && hasArchiveHandles(record)}
+                      <button type="submit" class="btn btn-primary" disabled={recovering || (needsPassword && !archivePassword)}>重新授权</button>
+                    {/if}
+                    <button type="button" class="btn" disabled={recovering || (needsPassword && !archivePassword)} onclick={() => recoverArchive('reselect')}>重选压缩包</button>
+                  </div>
+                {:else}
+                  <button type="submit" class="btn btn-primary" disabled={recovering || !archivePassword}>启动游戏</button>
+                {/if}
+              </form>
             {:else if needsDirectory}
               <div class="mt-4 flex flex-wrap justify-center gap-2">
                 <button type="button" class="btn btn-primary" disabled={recovering} onclick={() => recoverDirectory(false)}>重新授权</button>

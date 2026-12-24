@@ -10,9 +10,10 @@ import { artemisProvider } from '@online-gal/engine-core-artemis-compat';
 import { siglusProvider } from '@online-gal/engine-shell-siglus';
 import { tyranoProvider } from '@online-gal/engine-core-tyranobuilder';
 import { webProvider, renpyWebProvider } from '@online-gal/engine-core-web-html5';
-import { GameLibrary, ensurePermission, isStandaloneArchive, type ArchiveInput, type ImportRequest, type ImportResult } from './library.js';
+import { GameLibrary, ensurePermission, isStandaloneArchive, type ArchiveSelection, type ImportRequest, type ImportResult } from './library.js';
 import { SaveStore, SettingsStore } from './storage.js';
-import { parseArchiveLink } from './archive-url.js';
+import { orderArchiveVolumes } from '@online-gal/vfs/archives';
+import { parseArchiveLinks } from './archive-url.js';
 import { DEFAULT_SETTINGS, type AppSettings, type GameRecord } from './types.js';
 
 /**
@@ -117,27 +118,35 @@ export class Platform {
   }
 
   /** Link a local archive instead of copying its entire contents into IndexedDB. */
-  importArchive(archive: ArchiveInput): Promise<ImportResult> {
+  async importArchive(archive: ArchiveSelection, password?: string): Promise<ImportResult> {
+    const inputs = 'name' in archive ? [archive] : archive;
+    if (!inputs.length) throw new Error('请选择压缩包及全部分卷。');
+    const filename = inputs.length === 1 ? inputs[0]!.name : orderArchiveVolumes(inputs).name;
     return this.library.import({
-      name: archive.name.replace(/\.[^.]+$/, '') || archive.name,
+      name: filename.replace(/\.[^.]+$/, '') || filename,
       source: { kind: 'archive' },
-      archive,
+      archive, password,
     });
   }
 
-  /** Probe a direct link and persist only its address and metadata. */
-  async importArchiveUrl(input: string, signal?: AbortSignal): Promise<ImportResult> {
-    const { url, name } = parseArchiveLink(input);
-    return this.library.import({ name, source: { kind: 'remote-archive', remoteArchive: { url } }, signal });
+  /** Probe direct links and persist only their addresses and metadata. */
+  async importArchiveUrl(input: string, signal?: AbortSignal, password?: string): Promise<ImportResult> {
+    const { name, links } = parseArchiveLinks(input);
+    const remoteArchive = { url: links[0]!.url, ...(links.length > 1 ? { urls: links.map(link => link.url) } : {}) };
+    return this.library.import({ name, source: { kind: 'remote-archive', remoteArchive }, signal, password });
   }
 
-  requestArchivePermission(record: GameRecord): Promise<boolean> {
-    const handle = record.source.archive?.handle;
-    return handle ? ensurePermission(handle) : Promise.resolve(false);
+  async requestArchivePermission(record: GameRecord): Promise<boolean> {
+    const archive = record.source.archive;
+    if (!archive) return false;
+    for (const { handle } of archive.parts ?? [archive]) {
+      if (!handle || !await ensurePermission(handle)) return false;
+    }
+    return true;
   }
 
-  reselectArchive(id: string, archive: ArchiveInput): Promise<GameRecord> {
-    return this.library.reselectArchive(id, archive);
+  reselectArchive(id: string, archive: ArchiveSelection, password?: string): Promise<GameRecord> {
+    return this.library.reselectArchive(id, archive, password);
   }
 
   /** Imports a `FileList` from `<input type="file" webkitdirectory>`. */
