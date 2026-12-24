@@ -2,12 +2,12 @@ import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { archiveNoticesIntegration } from '../apps/app/scripts/archive-notices.mjs';
 import {
-  ALPHA_DISPLAY, ALPHA_VERSION, ALPHA_ENGINES, alphaInputs, alphaWorkerAssetFileNames,
+  ALPHA_DISPLAY, ALPHA_VERSION, ALPHA_ENGINES, KRKR_STORAGE, KRKR_STORAGE_ASSET, alphaInputs, alphaWorkerAssetFileNames,
   assertAlphaDist, assertAlphaFiles, assertAlphaStaging,
 } from '../ports/lib/alpha-build.mjs';
 import { archiveHash as renpyArchiveHash, releaseUrl as renpyReleaseUrl, runtimeInventory as renpyRuntimeInventory, sourceUrl as renpySourceUrl } from '../ports/renpy/release.mjs';
@@ -32,6 +32,8 @@ async function fixture(t) {
   const write = async (path, data) => writeFile(join(root, path), JSON.stringify(data));
   await mkdir(join(root, 'ports/lib'), { recursive: true });
   await mkdir(join(root, '.github'));
+  await mkdir(dirname(join(root, KRKR_STORAGE)), { recursive: true });
+  await writeFile(join(root, KRKR_STORAGE), 'manager storage fixture');
   await write('.github/upstream-pins.json', { engines: pins });
   await write('ports/lib/engine-artifacts.json', manifest);
   return { root, manifest, write, catSystem2Files };
@@ -66,6 +68,25 @@ async function archiveFixture(root) {
   }
   return { dir, files };
 }
+
+test('Alpha verifies the original KRKR release separately from the shipped VFS adapter', async t => {
+  const { root, catSystem2Files } = await fixture(t);
+  const options = { catSystem2Files, ethornellFiles };
+  const staged = await alphaInputs(root, { ...options, staging: true });
+  const built = await alphaInputs(root, options);
+  const krkr = inputs => inputs.find(entry => entry.key === 'krkr');
+  const file = inputs => krkr(inputs).files.find(file => file.name === KRKR_STORAGE_ASSET);
+  assert.equal(file(staged).sha256, digest);
+  assert.deepEqual(krkr(built).managerOverlay, { source: KRKR_STORAGE, original: file(staged) });
+  const bytes = await readFile(join(root, KRKR_STORAGE));
+  assert.deepEqual(file(built), { name: KRKR_STORAGE_ASSET, size: bytes.length,
+    sha256: createHash('sha256').update(bytes).digest('hex') });
+  const rest = inputs => inputs.flatMap(entry => entry.files.filter(item => item !== file(inputs)));
+  assert.deepEqual(rest(built), rest(staged));
+  await rm(join(root, KRKR_STORAGE));
+  await assert.rejects(alphaInputs(root, options), { code: 'ENOENT' });
+  assert.deepEqual(await alphaInputs(root, { ...options, staging: true }), staged);
+});
 
 test('Alpha accepts exactly the five pinned runtime file sets', async (t) => {
   const { root, catSystem2Files } = await fixture(t);

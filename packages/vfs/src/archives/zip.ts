@@ -9,6 +9,7 @@ import {
 // A STORED slice maps directly to the input. Keep one engine page in a
 // single range request; compressed streams and index reads still use 64 KiB.
 const STORED_RANGE_BYTES = 512 * 1024;
+const STORED_PARALLEL_READS = 4;
 const ENTRY_LIMIT = 32_768;
 const DECODE_BYTES = 512 * 1024 * 1024;
 
@@ -186,9 +187,28 @@ export class ZipArchiveReader extends BaseArchiveReader {
         }
         const start = dataOffset + offset;
         if (count <= STORED_RANGE_BYTES) return this.source.readRange(start, count, signal);
+        // Only unencrypted STORED input is directly addressable. Keep the
+        // decoder lock until every bounded range settles, even on failure.
         const result = new Uint8Array(count);
-        for (let done = 0; done < count; done += STORED_RANGE_BYTES) {
-          result.set(await this.source.readRange(start + done, Math.min(STORED_RANGE_BYTES, count - done), signal), done);
+        const cancel = new AbortController();
+        const owner = AbortSignal.any([signal, cancel.signal]);
+        let next = 0;
+        const copy = async () => {
+          while (next < count) {
+            owner.throwIfAborted();
+            const at = next;
+            next += STORED_RANGE_BYTES;
+            const length = Math.min(STORED_RANGE_BYTES, count - at);
+            result.set(await this.source.readRange(start + at, length, owner), at);
+          }
+        };
+        const workers = Array.from({ length: Math.min(STORED_PARALLEL_READS, Math.ceil(count / STORED_RANGE_BYTES)) }, copy);
+        try {
+          await Promise.all(workers);
+        } catch (error) {
+          cancel.abort(error);
+          await Promise.allSettled(workers);
+          throw error;
         }
         return result;
       }));

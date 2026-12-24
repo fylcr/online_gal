@@ -1,7 +1,8 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { cp, mkdir } from 'node:fs/promises';
 import {
-  ALPHA_DISPLAY, ALPHA_ENGINES, alphaInputs, alphaWorkerAssetFileNames, assertAlphaDist, assertAlphaStaging,
+  ALPHA_DISPLAY, ALPHA_ENGINES, KRKR_STORAGE, KRKR_STORAGE_ASSET,
+  alphaInputs, alphaWorkerAssetFileNames, assertAlphaDist, assertAlphaStaging,
 } from '../../ports/lib/alpha-build.mjs';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -172,10 +173,11 @@ const alphaAssets = {
   name: 'online-gal:alpha-engines',
   hooks: {
     async 'astro:build:done'({ dir }) {
-      const inputs = await alphaInputs(REPO_ROOT);
-      await assertAlphaStaging(stagedEngines, inputs);
-      await cp(stagedEngines, fileURLToPath(new URL('engines/', dir)), { recursive: true });
-      await assertAlphaDist(fileURLToPath(dir), inputs);
+      await assertAlphaStaging(stagedEngines, await alphaInputs(REPO_ROOT, { staging: true }));
+      const output = fileURLToPath(new URL('engines/', dir));
+      await cp(stagedEngines, output, { recursive: true });
+      await cp(resolve(REPO_ROOT, KRKR_STORAGE), resolve(output, 'krkr2-wasm', KRKR_STORAGE_ASSET));
+      await assertAlphaDist(fileURLToPath(dir), await alphaInputs(REPO_ROOT));
     },
   },
 };

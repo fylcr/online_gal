@@ -27,7 +27,12 @@ export const ALPHA_ENGINES = Object.freeze({
   'renpy': { key: 'renpy', upstream: 'renpy/renpy', files: Object.keys(renpyExpectedAssets) },
 });
 
-export async function alphaInputs(root, { catSystem2Files, ethornellFiles } = {}) {
+// The upstream KRKR release is immutable. The manager ships its own VFS
+// adapter next to that release's shell; only the staging tree is pristine.
+export const KRKR_STORAGE = 'ports/krkr/krkrsdl3/storage.js';
+export const KRKR_STORAGE_ASSET = 'onlinegal-storage.js';
+
+export async function alphaInputs(root, { catSystem2Files, ethornellFiles, staging = false } = {}) {
   const read = async (path) => JSON.parse(await readFile(join(root, path), 'utf8'));
   const manifest = await read(ALPHA_MANIFEST);
   const pins = (await read('.github/upstream-pins.json')).engines;
@@ -77,6 +82,17 @@ export async function alphaInputs(root, { catSystem2Files, ethornellFiles } = {}
         files.some((name) => !entry.files.some((file) => file?.name === name && /^[a-f0-9]{64}$/.test(file.sha256) &&
           Number.isSafeInteger(file.size) && file.size > 0 && !Object.hasOwn(file, 'url')))) {
       throw new Error('Alpha requires the pinned ' + upstream + ' release and exact runtime files for ' + id);
+    }
+    if (key === 'krkr' && !staging) {
+      const adapter = await readFile(join(root, KRKR_STORAGE));
+      if (!adapter.length) throw new Error('empty Alpha KRKR storage adapter');
+      const index = entry.files.findIndex(file => file.name === KRKR_STORAGE_ASSET);
+      const original = entry.files[index];
+      entry.managerOverlay = { source: KRKR_STORAGE, original };
+      entry.files[index] = {
+        name: KRKR_STORAGE_ASSET, size: adapter.length,
+        sha256: createHash('sha256').update(adapter).digest('hex'),
+      };
     }
     results.push({ ...entry, id, key });
   }

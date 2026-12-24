@@ -9,7 +9,7 @@ import { ALPHA_MANIFEST, alphaInputs, assertAlphaStaging } from '../../../ports/
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const dist = join(root, 'dist');
-const inputs = await alphaInputs(root);
+const inputs = await alphaInputs(root, { staging: true });
 const dest = join(dist, 'alpha-engines');
 const reusable = await assertAlphaStaging(dest, inputs).then(() => true, () => false);
 if (reusable) {

@@ -2,7 +2,7 @@
 function createKrkrStorage(params, browser = window) {
   const frame = browser.frameElement;
   const host = frame?.__onlineGalVfsSource ?? browser.__onlineGalVfsSource;
-  const zipSource = frame?.__onlineGalKrkrGameSource;
+  const gameSource = frame?.__onlineGalKrkrGameSource;
   const archive = params.get('xp3');
   const zip = params.get('game');
   const zipRoot = '/onlinegal-game';
@@ -10,11 +10,22 @@ function createKrkrStorage(params, browser = window) {
   const pages = new Map();
   const pageBytes = 512 * 1024;
   const maxPages = 32;
+  const maxBatchPages = 4;
   const stats = { reads: 0, bytes: 0 };
 
   function sourceKey(path) {
-    if (archive) return path === './data.xp3' ? archive : null;
-    if (zip && zipSource) return null;
+    if (archive) {
+      if (path === './data.xp3') return archive;
+      // A hosted XP3 is an entry point, not the game's entire filesystem.
+      // Keep companion packs and loose scripts inside its VFS directory. Never
+      // turn an engine probe into a URL relative to a standalone HTTP mount.
+      if (!host || !gameSource || !path.startsWith('./')) return null;
+      const relative = path.slice(2);
+      if (/[\\:%?#\0]/.test(relative) ||
+          relative.split('/').some(part => !part || part === '.' || part === '..')) return null;
+      return archive.slice(0, archive.lastIndexOf('/') + 1) + relative;
+    }
+    if (zip && gameSource) return null;
     return path;
   }
 
@@ -60,11 +71,19 @@ function createKrkrStorage(params, browser = window) {
     return bytes;
   }
 
-  function readPage(key, start, size) {
+  function readPages(key, start, size, end) {
     const id = JSON.stringify([key, start]);
     let pending = pages.get(id);
     pages.delete(id);
     if (!pending) {
+      // Batch only full pages already requested by the engine. Stream bulk
+      // reads straight into WASM instead of evicting hot index/script pages.
+      if (host) {
+        let next = start + pageBytes;
+        const limit = Math.min(end, start + maxBatchPages * pageBytes);
+        while (next + pageBytes <= limit && !pages.has(JSON.stringify([key, next]))) next += pageBytes;
+        if (next > start + pageBytes) return fetchRange(key, start, next - start, size);
+      }
       pending = fetchRange(key, start, Math.min(pageBytes, size - start), size);
       pending.catch(() => { if (pages.get(id) === pending) pages.delete(id); });
     }
@@ -86,7 +105,7 @@ function createKrkrStorage(params, browser = window) {
       while (copied < total) {
         const at = offset + copied;
         const start = Math.floor(at / pageBytes) * pageBytes;
-        const page = await readPage(key, start, size);
+        const page = await readPages(key, start, size, offset + total);
         const part = page.subarray(at - start, at - start + total - copied);
         module.HEAPU8.set(part, pointer + copied);
         copied += part.byteLength;
@@ -103,7 +122,7 @@ function createKrkrStorage(params, browser = window) {
   async function mountZip(fs, parent = '') {
     const dir = parent ? `${zipRoot}/${parent}` : zipRoot;
     fs.mkdirTree(dir);
-    for (const name of await zipSource.list(parent)) {
+    for (const name of await gameSource.list(parent)) {
       const entry = name.replace(/\/$/, '');
       if (!entry || entry === '.' || entry === '..' || /[\\/\0]/.test(entry)) continue;
       const key = parent ? `${parent}/${entry}` : entry;
@@ -112,11 +131,11 @@ function createKrkrStorage(params, browser = window) {
         await mountZip(fs, key);
         continue;
       }
-      fs.writeFile(`${dir}/${entry}`, await zipSource.readFile(key));
+      fs.writeFile(`${dir}/${entry}`, await gameSource.readFile(key));
     }
   }
 
-  const project = archive ? '/data.xp3' : zip && zipSource ? zipRoot : null;
+  const project = archive ? '/data.xp3' : zip && gameSource ? zipRoot : null;
   return {
     project,
     request,
