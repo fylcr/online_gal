@@ -1,11 +1,11 @@
 {
   "format": 1,
   "repository": "fylcr/online_gal",
-  "releaseTag": "manager-v0.0.5-alpha-r6",
-  "asset": "online-gal.manager-0.1.0_07597c2e22a5.tar.gz",
-  "archiveSha256": "d4f45fbfc7972d63e683f1592ff6727a912e78446d63c744d87a51ff4b268c1d",
-  "sourceSha": "39548343ab8bafc8f8cf3dcad25437e734f39551",
-  "manifestSha256": "ee6266de7e16b170171a37e076857feb203c1d3ee09f121ad1c7b88c3c36de89",
+  "releaseTag": "manager-v0.0.5-alpha-r7",
+  "asset": "online-gal.manager-0.1.0_289a0ded4491.tar.gz",
+  "archiveSha256": "37a3f18142e8727082b07e4a4ada667cd67926afc7fb87986d73577ff78e2f01",
+  "sourceSha": "9bb94fed152bce4a535d94db90a5181bc278463a",
+  "manifestSha256": "4afc93643b4edcbafedd39cfa821e80d8a44e1c764e9de7cdbf0c12139a10e83",
   "diagnostics": {
     "asset": "online-gal.diagnostics-0.0.1-alpha_8d9c3f5be8fd.tar.gz",
     "archiveSha256": "c44108ad080ef9dd11647ebd0ee5a9b58a71288a3d88518a7bbc979316f00f7f",
@@ -135,10 +135,18 @@
         },
         {
           "name": "onlinegal-storage.js",
+          "size": 5747,
+          "sha256": "eaba3364c52e76ce014e46452945093d1b33a7ee874b14aa2d03a875416e36af"
+        }
+      ],
+      "managerOverlay": {
+        "source": "ports/krkr/krkrsdl3/storage.js",
+        "original": {
+          "name": "onlinegal-storage.js",
           "size": 4647,
           "sha256": "84319cbbf79d4e4bcfe0cd80ee9c4349068d8404487f58c0e11895b30dbd0d23"
         }
-      ]
+      }
     },
     {
       "id": "renpy",
