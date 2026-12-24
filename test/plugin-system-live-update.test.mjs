@@ -80,6 +80,46 @@ const open = (kernel, path = '/', clientId = '', resultingClientId = '') => {
   return kernel.respond(request, kernel.route(request), clientId, resultingClientId);
 };
 
+test('official files retry a stale CDN response once and cache only the verified bytes', async () => {
+  const { make, publish, fetch } = fixture();
+  publish('1.0.0', 'ready', { 'app.js': 'app' });
+  const attempts = [];
+  const kernel = make({ fetch: async (url, init) => {
+    const { pathname, search } = new URL(url);
+    if (pathname.endsWith('/app.js') || pathname.endsWith('/engines/lazy.wasm')) {
+      attempts.push([pathname.split('/').pop(), search, init.cache]);
+      if (!search) return new Response('<html>stale fallback</html>');
+    }
+    return fetch(url);
+  } });
+  assert.equal(await (await open(kernel)).text(), 'ready');
+  assert.equal(await (await open(kernel, '/app.js')).text(), 'app');
+  for (let i = 0; i < 2; i++) assert.equal(await (await open(kernel, '/engines/lazy.wasm')).text(), 'engine-ready');
+  assert.deepEqual(attempts, [
+    ['app.js', '', undefined], ['app.js', `?sha256=${digest('app')}`, 'no-store'],
+    ['lazy.wasm', '', undefined], ['lazy.wasm', `?sha256=${digest('engine-ready')}`, 'no-store'],
+  ]);
+});
+
+test('a same-size digest mismatch on both attempts rejects the update and preserves the old manager', async () => {
+  const { make, publish, fetch, pluginCaches } = fixture();
+  let attempts = 0;
+  const kernel = make({ fetch: async url => {
+    if (new URL(url).pathname.endsWith('/app.js')) {
+      attempts++;
+      return new Response('bad');
+    }
+    return fetch(url);
+  } });
+  publish('1.0.0', 'old');
+  await kernel.install(`official:${manager}`, { activate: true });
+  publish('2.0.0', 'new', { 'app.js': 'app' });
+  await assert.rejects(kernel.install(`official:${manager}`, { activate: true }), { code: 'integrity-failed' });
+  assert.equal(attempts, 2);
+  assert.equal(pluginCaches().length, 1);
+  assert.equal(await (await open(kernel, '/')).text(), 'old');
+});
+
 test('refresh and new window load published updates and retain occupied old generations', async () => {
   const { make, publish, setWindows, pluginCaches } = fixture();
   const kernel = make();

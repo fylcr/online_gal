@@ -813,9 +813,17 @@ export class Kernel {
     owner: string | null,
     signal?: AbortSignal,
   ): Promise<void> {
-    const bytes = await this.fetchBytes(`${base}${encodePath(file.path)}`, signal === undefined ? {} : { signal });
-    if (bytes.byteLength !== file.size || (await sha256(bytes)) !== file.sha256) {
-      throw new KernelError('integrity-failed', `file "${file.path}" does not match its size or sha256`, owner);
+    const url = `${base}${encodePath(file.path)}`;
+    const init = signal === undefined ? {} : { signal };
+    const matches = async (data: ArrayBuffer) => data.byteLength === file.size && (await sha256(data)) === file.sha256;
+    let bytes = await this.fetchBytes(url, init);
+    if (!await matches(bytes)) {
+      // An edge cache can retain a 200 HTML fallback under an immutable asset URL.
+      // Retry official assets once with a distinct cache key, never a weaker check.
+      const mismatch = new KernelError('integrity-failed', `file "${file.path}" does not match its size or sha256`, owner);
+      if (!base.startsWith(`${this.origin}/registry/p/`) || signal?.aborted) throw mismatch;
+      bytes = await this.fetchBytes(`${url}?sha256=${file.sha256}`, { ...init, cache: 'no-store' });
+      if (!await matches(bytes)) throw mismatch;
     }
     await cache.put(
       fileKey(this.origin, file.path),
