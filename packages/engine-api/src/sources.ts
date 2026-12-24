@@ -1,4 +1,4 @@
-import type { GameSource, WritableStore } from './types.js';
+import type { GameSource, GameSourceRange, WritableStore } from './types.js';
 
 function normalise(path: string): string {
   return path
@@ -84,9 +84,23 @@ export class MemoryGameSource implements GameSource {
     path: string,
     offset: number,
     length: number,
+    signal?: AbortSignal,
   ): Promise<Uint8Array> {
-    const data = await this.readFile(path);
-    return data.subarray(offset, offset + length);
+    const file = await this.openRange(path, signal);
+    return file.readRange(offset, length, signal);
+  }
+
+  async openRange(path: string, signal?: AbortSignal): Promise<GameSourceRange> {
+    signal?.throwIfAborted();
+    const data = this.files.get(normalise(path));
+    if (!data) throw new Error(`no such file: "${path}"`);
+    return {
+      size: data.byteLength,
+      async readRange(offset, length, readSignal) {
+        readSignal?.throwIfAborted();
+        return data.slice(offset, offset + length);
+      },
+    };
   }
 
   async getBlob(path: string): Promise<Blob | undefined> {
@@ -205,11 +219,15 @@ export class OverlayGameSource implements GameSource {
     path: string,
     offset: number,
     length: number,
+    signal?: AbortSignal,
   ): Promise<Uint8Array> {
+    signal?.throwIfAborted();
     const stored = await this.store.read(this.storePath(path));
+    signal?.throwIfAborted();
     if (stored) return stored.subarray(offset, offset + length);
-    if (this.base.readRange) return this.base.readRange(path, offset, length);
+    if (this.base.readRange) return this.base.readRange(path, offset, length, signal);
     const whole = await this.base.readFile(path);
+    signal?.throwIfAborted();
     return whole.subarray(offset, offset + length);
   }
 
@@ -228,6 +246,27 @@ export class OverlayGameSource implements GameSource {
   async supportsBoundedRangeRead(path: string): Promise<boolean> {
     if (!(await this.base.supportsBoundedRangeRead?.(path))) return false;
     return !(await this.storedPathsSet()).has(this.storePath(path));
+  }
+
+  async openRange(path: string, signal?: AbortSignal): Promise<GameSourceRange> {
+    signal?.throwIfAborted();
+    const stored = await this.store.read(this.storePath(path));
+    signal?.throwIfAborted();
+    if (stored) {
+      return {
+        size: stored.byteLength,
+        async readRange(offset, length, readSignal) {
+          readSignal?.throwIfAborted();
+          return stored.slice(offset, offset + length);
+        },
+      };
+    }
+    if (this.base.openRange) return this.base.openRange(path, signal);
+    throw new Error(`file does not support opening a version-pinned range: ${path}`);
+  }
+
+  async close(): Promise<void> {
+    await this.base.close?.();
   }
 
   async size(path: string): Promise<number> {

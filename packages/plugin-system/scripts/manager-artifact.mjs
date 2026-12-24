@@ -9,7 +9,12 @@ import { fileListHash, packDirectory } from './pack-plugin.mjs';
 import { ALPHA_DISPLAY, ALPHA_VERSION, alphaInputs, assertAlphaFiles } from '../../../ports/lib/alpha-build.mjs';
 
 export const ARTIFACT_FORMAT = 1;
-export const DEFAULT_LAZY = ['engines/**', '_astro/cf/**', '**/*.map'];
+// Both local sites and release archives defer the decoder, its worker and notices until first use.
+export const DEFAULT_LAZY = [
+  'engines/**', '_astro/cf/**', '**/*.map', 'archive-licenses/**',
+  '_astro/zip-codec.*.js', '_astro/libarchive.*.js', '_astro/libarchive-worker-*.js',
+  '_astro/rar-*.js', '_astro/rar-*.wasm', '_astro/sevenzip-*.js', '_astro/sevenzip-*.wasm',
+];
 export const MANAGER_ROOT_RESERVED = new Set([
   'registry', '__kernel', '__plugins', '__ca', '__cf', '__webdav', 'sw.js', 'sw.js.map',
   '_headers', '_routes.json', '_redirects', '_worker.js', '.well-known',
@@ -158,7 +163,7 @@ export async function buildManagerArtifact({ appDist, manifestPath, packageJsonP
   const alpha = releaseTag.startsWith('manager-v' + ALPHA_VERSION + '-');
   const engines = alpha ? await alphaInputs(repoRoot) : undefined;
   if (engines) {
-    assertAlphaFiles(packed.files, engines);
+    assertAlphaFiles(packed.files, engines, { requireLazyArchives: true });
     const worker = packed.files.find(({ path }) => path === 'ons-host/ons-worker.js');
     const expectedWorker = await readFile(join(repoRoot, 'packages/engine/core/onscripter-yuri/src/wasm/ons-worker.js'));
     if (!worker || worker.lazy || worker.sha256 !== sha256(expectedWorker)) {

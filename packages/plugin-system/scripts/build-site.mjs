@@ -207,7 +207,7 @@ async function packAlpha(lockPath, staging, out, signing) {
   if (cat.files[0].sha256 !== inventory[0].sha256 || cat.files[0].size !== inventory[0].size) {
     throw new Error('the CatSystem2 manifest does not match the Alpha lock');
   }
-  assertAlphaFiles(manager.package.files, lock.engines.map(entry => entry === cat ? { ...entry, files: inventory } : entry));
+  assertAlphaFiles(manager.package.files, lock.engines.map(entry => entry === cat ? { ...entry, files: inventory } : entry), { requireLazyArchives: true });
   const worker = manager.package.files.find(({ path }) => path === 'ons-host/ons-worker.js');
   if (!worker || worker.lazy) throw new Error('the Alpha manager requires an eager ONS Worker');
   const bundle = signing.token ? BUNDLE_FILE : undefined;
@@ -454,7 +454,7 @@ async function main() {
       }
       if (lock?.releaseTag?.startsWith('manager-v' + ALPHA_VERSION + '-') || process.env.ONLINE_GAL_BUILD_PROFILE === 'alpha') {
         if (!diagnostics) throw new Error('Alpha artifact mode requires the locked diagnostics companion');
-        assertAlphaFiles(packed.files, await alphaInputs(repoRoot));
+        assertAlphaFiles(packed.files, await alphaInputs(repoRoot), { requireLazyArchives: true });
       }
     } else {
       if (diagnosticsPath !== undefined) throw new Error('a local diagnostics archive requires manager artifact mode');

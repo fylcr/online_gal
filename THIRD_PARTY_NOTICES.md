@@ -251,6 +251,16 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ---
 
+## VFS archive decoders
+
+- ZIP uses [zip.js](https://github.com/gildas-lormeau/zip.js) 2.25.0 under the BSD-3-Clause license. The manager build copies the installed package notice to `/archive-licenses/zip-LICENSE.txt`.
+- RAR4 and RAR5 use [libarchive 3.8.5](https://www.libarchive.org/downloads/libarchive-3.8.5.tar.xz). The decoder configuration, source pin and applicable notices are in [the RAR vendor directory](packages/vfs/vendor/libarchive/README.md).
+- 7z uses the same libarchive release with [XZ Utils 5.8.1](https://tukaani.org/xz/). The patch, source pins and licenses for libarchive, liblzma and the shared Emscripten toolchain runtime are in [the 7z vendor directory](packages/vfs/vendor/libarchive-7z/README.md).
+
+The manager build includes both sets of vendor notices under `/archive-licenses/`.
+
+---
+
 ## Test fixtures
 
 `.test/fixtures/aetherkiri-startup.tjs` is copied verbatim from AetherKiri's

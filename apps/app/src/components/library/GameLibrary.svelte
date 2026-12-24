@@ -15,6 +15,7 @@
   let deleting = $state(false);
   let importDialog: HTMLDialogElement;
   let folderInput: HTMLInputElement;
+  let archiveInput: HTMLInputElement;
   let selected = $state<GameRecord | null>(null);
   let patchGame = $state<GameRecord | null>(null);
   let menu = $state<{ game: GameRecord; x: number; y: number } | null>(null);
@@ -221,15 +222,18 @@
   oncancel={(event) => { if (importing) event.preventDefault(); }} onclose={() => { importError = ''; }}>
   <div class="modal-box">
     <h2 id="game-import-heading" class="text-xl font-semibold">添加游戏</h2>
-    <p class="mt-2 text-base-content/70">选择已解压的游戏根目录。浏览器不支持目录授权时，文件将保存在本站的浏览器存储中。</p>
+    <p class="mt-2 text-base-content/70">选择游戏根目录，或直接导入 ZIP、7z、RAR 单卷压缩包。游戏文件请放在包的根目录。</p>
     {#if import.meta.env.ONLINE_GAL_ALPHA_DISPLAY}
       <p class="mt-2 text-sm text-base-content/70">支持 ONScripter、KiriKiri，以及实验性的 CatSystem2、Ethornell / BGI 和 Ren’Py。CatSystem2 请选择包含游戏程序与 .int 文件的完整安装目录；BGI 请选择含 system.arc 的根目录，无需另选字体。</p>
       <p class="mt-2 text-sm text-base-content/70">Ren’Py 请选择含 game、renpy 和启动器的完整目录，不用解包 .rpa。仅打开可信游戏；退出前请导出存档，本版不会自动保留。</p>
     {/if}
+    <p class="mt-2 text-sm text-base-content/70">压缩包按需解压，原包会保存在本站的浏览器存储中。加密包、分卷包或 RAR4 固实包请先解压再选择文件夹。浏览器不支持目录授权时，也会保存所选文件。</p>
+    <input bind:this={archiveInput} type="file" accept=".zip,.7z,.rar" hidden onchange={onFiles} />
     <input bind:this={folderInput} type="file" webkitdirectory multiple hidden onchange={onFiles} />
     {#if importError}<p role="alert" class="alert alert-error mt-4">{importError}</p>{/if}
-    <div class="modal-action">
+    <div class="modal-action flex-wrap gap-y-2">
       <form method="dialog"><button class="btn" disabled={importing}>关闭</button></form>
+      <button type="button" class="btn" disabled={importing} onclick={() => archiveInput.click()}>本地压缩包</button>
       <button type="button" class="btn btn-primary" disabled={importing} onclick={() => void importFolder()}>
         {importing ? '正在导入…' : '本地文件夹'}
       </button>

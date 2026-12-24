@@ -1,6 +1,6 @@
 import { matchesAscii, readUtf16le, readXp3Tag, readXp3VarInt } from '../bytes.js';
 import { inflateZlib, BaseArchiveReader, type ArchiveEntry } from './reader.js';
-import type { ByteSource } from './zip.js';
+import type { ByteSource } from './byte-source.js';
 
 /**
  * The XP3 signature.

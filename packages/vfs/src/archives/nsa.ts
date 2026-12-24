@@ -4,7 +4,7 @@ import {
   inflateZlib,
   type ArchiveEntry,
 } from './reader.js';
-import type { ByteSource } from './zip.js';
+import type { ByteSource } from './byte-source.js';
 
 /**
  * Compression codes, from the engine's `BaseReader.h`.

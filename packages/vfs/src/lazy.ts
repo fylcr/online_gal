@@ -1,7 +1,7 @@
 import type { GameSource, GameSourceCapabilities } from '@online-gal/engine-api';
 
 import { normaliseDir, normalisePath } from './path.js';
-import type { ByteSource } from './archives/zip.js';
+import type { ByteSource } from './archives/byte-source.js';
 import type { ArchiveReader } from './archives/reader.js';
 
 /**
@@ -122,16 +122,19 @@ export class BufferLazyFile implements LazyFile {
  *
  * When the archive can produce the entry as a byte range — which every entry in
  * a real NSA can, because they are stored verbatim — the read goes straight to
- * the source and nothing is decoded. Otherwise it decodes the entry once and
- * serves later windows from that.
+ * the source and nothing is decoded. Streaming readers handle other windows
+ * directly; only legacy readers need the decode-once fallback.
  *
  * This is what makes archives usable in a browser. A 1.8 GB NSA exposes 17,525
  * independently readable files without ever being loaded, which is the same
  * property `Blob.slice` gives loose files.
  */
 export class ArchiveEntryLazyFile implements LazyFile {
-  readonly rangeReadsAreBounded = false;
   private decoded: Uint8Array | null = null;
+
+  get rangeReadsAreBounded(): boolean {
+    return this.reader.streaming;
+  }
 
   constructor(
     private readonly reader: ArchiveReader,
@@ -139,8 +142,7 @@ export class ArchiveEntryLazyFile implements LazyFile {
     private readonly entrySize: number,
     /**
      * Range reader for a stored entry, when the enclosing archive offers one.
-     * Returning null means "this entry cannot be sliced" and triggers the
-     * decode-once path.
+     * Returning null delegates the read to the archive reader.
      */
     private readonly ranged?: (
       path: string,
@@ -158,6 +160,7 @@ export class ArchiveEntryLazyFile implements LazyFile {
       const window = await this.ranged(this.entryPath, offset, length);
       if (window !== null) return window;
     }
+    if (this.reader.streaming) return this.reader.readRange(this.entryPath, offset, length);
     if (!this.decoded) this.decoded = await this.reader.readFile(this.entryPath);
     const start = Math.max(0, Math.min(offset, this.decoded.byteLength));
     const end = Math.max(start, Math.min(offset + length, this.decoded.byteLength));

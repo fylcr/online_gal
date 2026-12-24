@@ -13,8 +13,8 @@ import {
   version as renpyVersion,
 } from '../renpy/release.mjs';
 
-export const ALPHA_DISPLAY = 'v0.0.4alpha';
-export const ALPHA_VERSION = '0.0.4-alpha';
+export const ALPHA_DISPLAY = 'v0.0.5alpha';
+export const ALPHA_VERSION = '0.0.5-alpha';
 export const ALPHA_MANIFEST = 'ports/lib/engine-artifacts.json';
 export const ALPHA_ENGINES = Object.freeze({
   'ethornell': {
@@ -83,11 +83,36 @@ export async function alphaInputs(root, { catSystem2Files, ethornellFiles } = {}
   return results;
 }
 
-export function assertAlphaFiles(files, inputs, { allowEnginesRedirect = true } = {}) {
-  const expected = new Map(inputs.flatMap(({ id, files }) => files.map((file) => ['engines/' + id + '/' + file.name, file])));
+// Vite rewrites the worker's new URL() references. Pin the output names as well as the
+// bytes so a matching binary under an arbitrary Vite-looking name is not an exception.
+const archiveWasm = new Map([
+  ['rar.wasm', { path: '_astro/rar-3b96548e.wasm', size: 174335,
+    sha256: '3b96548e63baa62d0181942620eca7289d65f295e6ad860526de061060cb7daf' }],
+  ['sevenzip.wasm', { path: '_astro/sevenzip-c8636d81.wasm', size: 181285,
+    sha256: 'c8636d813a71f5ca736b6f2dbcc560d8662a289133ecbc30df0bd30dad3fb161' }],
+]);
+
+export function alphaWorkerAssetFileNames({ names }) {
+  return archiveWasm.get(names[0])?.path ?? '_astro/[name]-[hash].[ext]';
+}
+
+const archiveScripts = ['zip-codec.', 'libarchive.', 'libarchive-worker-', 'rar-', 'sevenzip-'];
+const archiveNotices = [
+  'zip-LICENSE.txt', 'rar/libarchive-COPYING.txt', 'rar/libarchive-NOTICES.txt',
+  '7z/libarchive-COPYING.txt', '7z/libarchive-NOTICES.txt', '7z/XZ-COPYING.txt', '7z/XZ-COPYING.0BSD.txt',
+  '7z/Emscripten-LICENSE.txt', '7z/compiler-rt-LICENSE.txt', '7z/dlmalloc-NOTICE.txt', '7z/musl-COPYRIGHT.txt',
+];
+
+const isRuntime = (path) => /^(engines|krkr2-web)\//i.test(path) || /\.(wasm|data)$/i.test(path);
+
+function expectedEngines(inputs) {
+  return new Map(inputs.flatMap(({ id, files }) => files.map((file) => ['engines/' + id + '/' + file.name, file])));
+}
+
+function assertRuntimeFiles(files, expected, allowEnginesRedirect) {
   for (const { path, size, sha256 } of files) {
     if (allowEnginesRedirect && path === 'engines/index.html') continue;
-    if (!/^(engines|krkr2-web)\//i.test(path) && !/\.(wasm|data)$/i.test(path)) continue;
+    if (!isRuntime(path)) continue;
     const wanted = expected.get(path);
     if (!wanted || size !== wanted.size || sha256 !== wanted.sha256) throw new Error('unexpected Alpha runtime file: ' + path);
     expected.delete(path);
@@ -95,15 +120,47 @@ export function assertAlphaFiles(files, inputs, { allowEnginesRedirect = true } 
   if (expected.size) throw new Error('missing Alpha runtime files: ' + [...expected.keys()].join(', '));
 }
 
-export async function assertAlphaStaging(dir, inputs) {
+export function assertAlphaFiles(files, inputs, { allowEnginesRedirect = true, requireLazyArchives = false } = {}) {
+  const expected = expectedEngines(inputs);
+  for (const pin of archiveWasm.values()) expected.set(pin.path, pin);
+  assertRuntimeFiles(files, expected, allowEnginesRedirect);
+
+  // A raw Astro dist has no lazy flags yet; both the release and Pages manifests must have them.
+  const byPath = new Map(files.map(file => [file.path, file]));
+  const check = (path) => {
+    const file = byPath.get(path);
+    if (!file?.size || (requireLazyArchives && file.lazy !== true)) {
+      throw new Error('missing, empty or eager Alpha archive asset: ' + path);
+    }
+  };
+  for (const pin of archiveWasm.values()) check(pin.path);
+  for (const notice of archiveNotices) check('archive-licenses/' + notice);
+  for (const name of archiveScripts) {
+    const prefix = '_astro/' + name;
+    const chunks = files.filter(({ path }) => path.startsWith(prefix) && /^[\w-]+\.js$/.test(path.slice(prefix.length)));
+    if (!chunks.length) throw new Error('missing Alpha archive script: ' + prefix);
+    for (const chunk of chunks) check(chunk.path);
+  }
+}
+
+async function readAlphaFiles(dir, prefix) {
   const files = [];
   for (const name of await readdir(dir, { recursive: true })) {
     const abs = join(dir, name);
     const stat = await lstat(abs);
     if (stat.isDirectory()) continue;
-    if (!stat.isFile()) throw new Error('Alpha staging contains a non-regular file');
-    files.push({ path: 'engines/' + name.replaceAll('\\', '/'), size: stat.size,
-      sha256: createHash('sha256').update(await readFile(abs)).digest('hex') });
+    if (!stat.isFile()) throw new Error('Alpha ' + (prefix ? 'staging' : 'dist') + ' contains a non-regular file');
+    const path = prefix + name.replaceAll('\\', '/');
+    files.push({ path, size: stat.size,
+      sha256: isRuntime(path) ? createHash('sha256').update(await readFile(abs)).digest('hex') : undefined });
   }
-  assertAlphaFiles(files, inputs, { allowEnginesRedirect: false });
+  return files;
+}
+
+export async function assertAlphaStaging(dir, inputs) {
+  assertRuntimeFiles(await readAlphaFiles(dir, 'engines/'), expectedEngines(inputs), false);
+}
+
+export async function assertAlphaDist(dir, inputs) {
+  assertAlphaFiles(await readAlphaFiles(dir, ''), inputs);
 }

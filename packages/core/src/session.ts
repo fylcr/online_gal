@@ -253,12 +253,16 @@ export class Session {
   async stop(): Promise<void> {
     if (this.ended) return;
     this.ended = true;
-    this.loop.dispose();
-    this.inputGate.reset();
-    this.detachInput();
-    try { this.runtime.dispose(); }
-    finally { this.options.diagnostics?.end(); }
-    this.accumulatedMs += performance.now() - this.startedAt;
+    try {
+      this.loop.dispose();
+      this.inputGate.reset();
+      this.detachInput();
+      this.runtime.dispose();
+    } finally {
+      if (this.startedAt) this.accumulatedMs += performance.now() - this.startedAt;
+      try { this.options.diagnostics?.end(); }
+      finally { await this.options.source.close?.(); }
+    }
   }
 
   private dispatchInput(event: InputEvent): void {
@@ -399,19 +403,27 @@ export interface LaunchOptions {
  * The selection order mirrors the probe dispatcher: an explicit per-game
  * override wins, then the detection result, then the first provider that
  * recognises the directory at launch time (which catches games imported before
- * their engine's runtime was registered).
+ * their engine's runtime was registered). Takes ownership of the source.
  */
 export async function launchSession(options: LaunchOptions): Promise<Session> {
-  const runtimeId = await resolveRuntime(options);
-  const setup = options.runtimeSetup?.(runtimeId);
   let session: Session | undefined;
+  let setup: ReturnType<NonNullable<LaunchOptions['runtimeSetup']>> | undefined;
   try {
+    const runtimeId = await resolveRuntime(options);
+    setup = options.runtimeSetup?.(runtimeId);
     session = new Session({ ...options, ...setup, runtimeId });
     await session.start();
     return session;
   } catch (error) {
-    if (session) await session.stop().catch(console.error);
-    setup?.diagnostics?.end();
+    try {
+      if (session) await session.stop();
+      else {
+        try { setup?.diagnostics?.end(); }
+        finally { await options.source.close?.(); }
+      }
+    } catch (cleanupError) {
+      console.error(cleanupError);
+    }
     throw error;
   }
 }

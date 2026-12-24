@@ -57,7 +57,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
-          if [[ "$RELEASE_TAG" == manager-v0.0.4-alpha-* ]]; then
+          if [[ "$RELEASE_TAG" == manager-v0.0.5-alpha-* ]]; then
             npm run build:alpha
           else
             npm run build
@@ -74,7 +74,7 @@ jobs:
           managers=(dist/manager-release/online-gal.manager-*.tar.gz)
           test "${#managers[@]}" -eq 1
           node packages/plugin-system/scripts/manager-artifact.mjs --verify "${managers[0]}"
-          if [[ "$RELEASE_TAG" == manager-v0.0.4-alpha-* ]]; then
+          if [[ "$RELEASE_TAG" == manager-v0.0.5-alpha-* ]]; then
             node packages/plugin-system/scripts/diagnostics-artifact.mjs dist/manager-release "$SOURCE_SHA" "$RELEASE_TAG"
             node --test test/plugin-system-diagnostics.test.mjs test/plugin-system-manager-artifact.test.mjs test/ons-alpha-host.test.mjs test/ons-diagnostics.test.mjs test/alpha-engines.test.mjs test/catsystem2-adapter.test.mjs test/ethornell-adapter.test.mjs test/renpy-web.test.mjs
           fi
@@ -88,7 +88,7 @@ jobs:
           archives=(dist/manager-release/*.tar.gz)
           flags=()
           expected=1
-          if [[ "$RELEASE_TAG" == manager-v0.0.4-alpha-* ]]; then
+          if [[ "$RELEASE_TAG" == manager-v0.0.5-alpha-* ]]; then
             flags+=(--prerelease)
             expected=2
           fi

@@ -45,7 +45,7 @@ jobs:
           const lock = JSON.parse(readFileSync(process.env.ONLINE_GAL_ALPHA_LOCK));
           const manager = r.channels.alpha.plugins['online-gal.manager'];
           assert(!r.plugins['online-gal.manager']);
-          assert.equal(r.channels.alpha.label, 'v0.0.4alpha');
+          assert.equal(r.channels.alpha.label, 'v0.0.5alpha');
           assert.equal(manager.digest, lock.manifestSha256);
           const root = 'dist/site/registry/' + manager.path;
           assert(readFileSync(root + 'index.html', 'utf8').includes(r.channels.alpha.label));

@@ -1,0 +1,44 @@
+--- a/libarchive/archive_read_support_format_7zip.c
++++ b/libarchive/archive_read_support_format_7zip.c
+@@ -448 +448 @@
+-static int64_t	skip_stream(struct archive_read *, size_t);
++static int64_t	skip_stream(struct archive_read *, uint64_t);
+@@ -1182 +1182 @@
+-	bytes_skipped = skip_stream(a, (size_t)zip->entry_bytes_remaining);
++	bytes_skipped = skip_stream(a, zip->entry_bytes_remaining);
+@@ -1191,0 +1192,12 @@
++/* Unpacked prefix in the selected folder before the first data read. */
++uint64_t
++onlinegal_7zip_work_before(struct archive *a)
++{
++	struct archive_read *reader = (struct archive_read *)a;
++	struct _7zip *zip = (struct _7zip *)reader->format->data;
++
++	if (zip->entry == NULL || zip->entry->folderIndex >= zip->si.ci.numFolders)
++		return (0);
++	return (zip->si.ci.folders[zip->entry->folderIndex].skipped_bytes);
++}
++
+@@ -1489,0 +1502,7 @@
++		/* Reject oversized dictionaries before allocating the raw decoder. */
++		if (((const lzma_options_lzma *)ff->options)->dict_size > 64U * 1024 * 1024) {
++			free(ff->options);
++			archive_set_error(&a->archive, ARCHIVE_ERRNO_MISC,
++			    "7z LZMA dictionary exceeds the 64 MiB limit");
++			return (ARCHIVE_FAILED);
++		}
+@@ -3997 +4016 @@
+-skip_stream(struct archive_read *a, size_t skip_bytes)
++skip_stream(struct archive_read *a, uint64_t skip_bytes)
+@@ -4002 +4021 @@
+-	size_t bytes = skip_bytes;
++	uint64_t bytes = skip_bytes;
+@@ -4009,2 +4028,2 @@
+-		zip->si.ci.folders[zip->entry->folderIndex].skipped_bytes
+-		    += skip_bytes;
++		uint64_t *prefix = &zip->si.ci.folders[zip->entry->folderIndex].skipped_bytes;
++		*prefix = skip_bytes > UINT64_MAX - *prefix ? UINT64_MAX : *prefix + skip_bytes;
+@@ -4015 +4034,2 @@
+-		skipped_bytes = read_stream(a, &p, bytes, 0);
++		size_t chunk = bytes > SIZE_MAX ? SIZE_MAX : (size_t)bytes;
++		skipped_bytes = read_stream(a, &p, chunk, 0);

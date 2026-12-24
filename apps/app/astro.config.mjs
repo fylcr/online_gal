@@ -1,6 +1,8 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { cp, mkdir } from 'node:fs/promises';
-import { ALPHA_DISPLAY, ALPHA_ENGINES, alphaInputs, assertAlphaStaging } from '../../ports/lib/alpha-build.mjs';
+import {
+  ALPHA_DISPLAY, ALPHA_ENGINES, alphaInputs, alphaWorkerAssetFileNames, assertAlphaDist, assertAlphaStaging,
+} from '../../ports/lib/alpha-build.mjs';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -8,6 +10,7 @@ import { defineConfig } from 'astro/config';
 import svelte from '@astrojs/svelte';
 import tailwindcss from '@tailwindcss/vite';
 
+import { archiveNoticesIntegration } from './scripts/archive-notices.mjs';
 import {
   artemisAssetPlugin,
   artemisAssetsIntegration,
@@ -169,8 +172,10 @@ const alphaAssets = {
   name: 'online-gal:alpha-engines',
   hooks: {
     async 'astro:build:done'({ dir }) {
-      await assertAlphaStaging(stagedEngines, await alphaInputs(REPO_ROOT));
+      const inputs = await alphaInputs(REPO_ROOT);
+      await assertAlphaStaging(stagedEngines, inputs);
       await cp(stagedEngines, fileURLToPath(new URL('engines/', dir)), { recursive: true });
+      await assertAlphaDist(fileURLToPath(dir), inputs);
     },
   },
 };
@@ -186,7 +191,8 @@ export default defineConfig({
   output: 'static',
   // The engine page was folded into settings; keep old links working.
   redirects: { '/engines': '/settings/engines' },
-  integrations: [svelte(), onsWorker, alpha ? alphaAssets : artemisAssetsIntegration(ARTEMIS)],
+  // Alpha checks the final tree after the worker and archive notices have been copied.
+  integrations: [svelte(), onsWorker, archiveNoticesIntegration(), alpha ? alphaAssets : artemisAssetsIntegration(ARTEMIS)],
   server: {
     host: '127.0.0.1',
     port: 4321,
@@ -206,6 +212,7 @@ export default defineConfig({
     },
     worker: {
       format: 'es',
+      ...(alpha ? { rolldownOptions: { output: { assetFileNames: alphaWorkerAssetFileNames } } } : {}),
     },
     environments: {
       client: {

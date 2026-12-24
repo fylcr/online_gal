@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8" /><title>Archive smoke test</title></head>
+  <body>
+    <script>
+      import { openBlobArchive } from '@online-gal/vfs/archives';
+      window.addEventListener('online-gal-archive-smoke', async (event) => {
+        const { blob, path, offset, length, resolve, reject } = (event as CustomEvent).detail;
+        try {
+          const archive = await openBlobArchive(blob);
+          try {
+            resolve({ format: archive.format, bytes: await archive.readRange(path, offset, length) });
+          } finally {
+            await archive.close();
+          }
+        } catch (error) {
+          reject(error);
+        }
+      });
+      document.documentElement.dataset.archiveSmokeReady = 'true';
+    </script>
+  </body>
+</html>

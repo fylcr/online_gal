@@ -1,6 +1,6 @@
 import { u32le } from '../bytes.js';
 import { BaseArchiveReader, type ArchiveEntry } from './reader.js';
-import type { ByteSource } from './zip.js';
+import type { ByteSource } from './byte-source.js';
 
 interface AsarNode {
   readonly files?: Record<string, AsarNode>;
@@ -34,10 +34,11 @@ export class AsarArchiveReader extends BaseArchiveReader {
     if (prefix.byteLength < 16) throw new Error('not an asar archive (truncated)');
     const view = new DataView(prefix.buffer, prefix.byteOffset, prefix.byteLength);
 
-    const indexSize = u32le(view, 4);
-    const headerSize = u32le(view, 8);
+    const headerSize = u32le(view, 4);    // Size of the second pickle, including its length field.
+    const payloadSize = u32le(view, 8);   // Its payload includes the JSON length and alignment padding.
     const jsonSize = u32le(view, 12);
-    if (indexSize <= 0 || jsonSize <= 0) {
+    if (headerSize < 8 || payloadSize < 4 || payloadSize > headerSize - 4 ||
+        jsonSize === 0 || jsonSize > payloadSize - 4) {
       throw new Error('not an asar archive (invalid header)');
     }
 

@@ -19,7 +19,6 @@ import {
 import {
   ARCHIVE_EXTENSIONS,
   archiveToGameSource,
-  openBlobArchive,
   openGameSourceArchive,
 } from '@online-gal/vfs/archives';
 import { Database, keyPrefixRange, request } from './db.js';
@@ -157,12 +156,12 @@ export class GameLibrary {
   async import(request_: ImportRequest): Promise<ImportResult> {
     const id = createId();
     const { source, descriptor, files = [] } = await this.materialise(request_);
-    const detection = await this.detect(source);
-    // Keep multi-gigabyte RPA, game.zip and BGI files off the JS heap.
+    const detection = await this.detectAndClose(source);
+    // Keep the original package as a sliceable Blob, never an archive-sized Uint8Array.
     const keepBlobs = detection.runtimeId === 'ethornell' || detection.runtimeId === 'renpy';
     const contents = await Promise.all(files.map(async ({ path, file }) => ({
       path,
-      bytes: keepBlobs ? file : await blobToBytes(file),
+      bytes: keepBlobs || isArchivePath(path) ? file : await blobToBytes(file),
     })));
     const name = request_.name.toLowerCase();
 
@@ -210,22 +209,12 @@ export class GameLibrary {
         const handle = request_.source.handle;
         if (!handle) throw new Error('a directory import needs a directory handle');
         const source = new FileSystemDirectorySource(handle.name, handle);
-        await source.list('');
-        return { source, descriptor: { kind: 'directory', handle } };
+        return { source: await this.withArchives(source, request_.name), descriptor: { kind: 'directory', handle } };
       }
       case 'files': {
         const files = normaliseImportedFiles(request_.files ?? []);
         if (files.length === 0) throw new Error('a file import needs at least one file');
-        if (looksLikeRenpyDirectory(files)) {
-          return {
-            source: new FileListSource(request_.name, files),
-            files,
-            descriptor: { kind: 'files', fileCount: files.length },
-          };
-        }
-        const loose = new FileListSource(request_.name, files.filter(({ path }) => !isArchivePath(path)));
-        const archives = new Map(files.filter(({ path }) => isArchivePath(path)).map(({ path, file }) => [path, file]));
-        const source = await this.combine(loose, request_.name, [...archives.keys()].sort(), async (path) => archives.get(path) ?? null);
+        const source = await this.fromImportedFiles(request_.name, files);
         return {
           source,
           files,
@@ -290,33 +279,25 @@ export class GameLibrary {
     const prefix = `${id}/`;
     const paths = (await store.list(prefix)).filter((path) => path.startsWith(prefix));
     if (paths.length === 0) throw new Error('the stored files for this game are missing; re-import it');
-    const loose = paths.map((path) => path.slice(prefix.length));
-
-    // Ren'Py Web reads game.zip itself. Mounting it as a generic game archive
-    // would enumerate/extract its contents before the runtime can load it.
-    if (runtimeId === 'renpy') {
-      const entries = (await Promise.all(loose.map(async (path) => {
-        const file = await store.readBlob(prefix + path);
-        return file ? { path, file } : null;
-      }))).filter((entry): entry is ImportedFile => entry !== null);
-      return new FileListSource(name, entries);
-    }
-
     const entries: ImportedFile[] = [];
-    const archives: string[] = [];
-
-    for (const path of loose) {
-      if (isArchivePath(path)) {
-        archives.push(path);
-        continue;
-      }
-      const file = await store.readBlob(prefix + path);
-      if (file) entries.push({ path, file });
+    for (const fullPath of paths) {
+      const file = await store.readBlob(fullPath);
+      if (file) entries.push({ path: fullPath.slice(prefix.length), file });
     }
+    return this.fromImportedFiles(name, entries, runtimeId);
+  }
 
-    return this.combine(new FileListSource(name, entries), name, archives, async (archivePath) =>
-      (await store.readBlob(prefix + archivePath)) ?? null,
-    );
+  private async fromImportedFiles(name: string, files: readonly ImportedFile[], runtimeId?: string | null): Promise<GameSource> {
+    // A loose Ren'Py export owns its game.zip. A single outer package still
+    // needs mounting even if the game inside was detected as Ren'Py.
+    if (files.length > 1 && (runtimeId === 'renpy' || looksLikeRenpyDirectory(files))) {
+      return new FileListSource(name, files);
+    }
+    const loose = new FileListSource(name, files.filter(({ path }) => !isArchivePath(path)));
+    const packages = files.filter(({ path }) => isArchivePath(path));
+    if (!packages.length) return loose;
+    const paths = packages.map(({ path }) => path).sort();
+    return this.combine(loose, name, paths, new FileListSource(name, packages), files.length === 1);
   }
 
   /**
@@ -339,35 +320,38 @@ export class GameLibrary {
     loose: GameSource,
     name: string,
     archives: readonly string[],
-    readArchive: (path: string) => Promise<Blob | null>,
+    packages = loose,
+    standalone = false,
   ): Promise<GameSource> {
-    if (archives.length === 0) return loose;
+    if (!archives.length) return loose;
     const layers: GameSource[] = [loose];
-    const archiveFiles: ImportedFile[] = [];
     for (const archivePath of archives) {
       try {
-        const blob = await readArchive(archivePath);
-        if (!blob) continue;
-        archiveFiles.push({ path: archivePath, file: blob });
-        const reader = await openBlobArchive(blob, archivePath);
+        const reader = await openGameSourceArchive(packages, archivePath);
         layers.push(archiveToGameSource(reader));
       } catch (error) {
-        // An encrypted or unsupported package must not block the import; the
-        // detection result will report the engine from the remaining evidence.
-        void error;
+        // Native engines may still consume their own opaque packages. But a
+        // failed standalone streaming import must not look like a valid game.
+        if (standalone && /\.(?:zip|7z|rar)$/i.test(archivePath)) throw error;
       }
     }
-    if (archiveFiles.length > 0) layers.push(new FileListSource(name, archiveFiles));
+    if (packages !== loose) layers.push(packages);
     return layers.length === 1 ? loose : new CompositeGameSource(name, layers);
   }
 
-  private async withArchives(source: GameSource, name: string): Promise<GameSource> {
-    const entries = await source.list('');
-    const archives = entries.filter((entry) => isArchivePath(entry));
-    return this.combine(source, name, archives, async (path) => {
-      const bytes = await source.readFile(path);
-      return new Blob([bytes as BlobPart]);
-    });
+  private async withArchives(source: GameSource, name: string, entries?: readonly string[]): Promise<GameSource> {
+    const root = entries ?? await source.list('');
+    if (root.includes('index.html') && root.includes('game.zip') &&
+        ['renpy-pre.js', 'renpy.js', 'renpy.wasm'].some((path) => root.includes(path))) return source;
+    return this.combine(source, name, root.filter(isArchivePath));
+  }
+
+  private async detectAndClose(source: GameSource): Promise<DetectionRecord> {
+    try {
+      return await this.detect(source);
+    } finally {
+      await source.close?.();
+    }
   }
 
   /* ---------------------------------------------------------------- */
@@ -393,7 +377,7 @@ export class GameLibrary {
     if (!(await hasDirectoryPermission(handle))) throw new DirectoryPermissionError(id);
     const directory = new FileSystemDirectorySource(handle.name, handle);
     if (!(await hasFiles(directory))) throw new Error('the selected game folder is empty');
-    const detection = await this.detect(directory);
+    const detection = await this.detectAndClose(await this.withArchives(directory, handle.name));
 
     return this.db.transaction([STORE_GAMES], 'readwrite', async (transaction) => {
       const games = transaction.objectStore(STORE_GAMES);
@@ -423,10 +407,7 @@ export class GameLibrary {
           }
           throw error;
         }
-        const archives = record.detection.runtimeId === 'renpy'
-          ? []
-          : entries.filter((entry) => isArchivePath(entry));
-        return this.combine(directory, record.name, archives, (path) => directory.openFile(path));
+        return this.withArchives(directory, record.name, entries);
       }
       case 'files':
         return this.openStoredSource(
@@ -479,7 +460,7 @@ export class GameLibrary {
     const record = await this.get(id);
     if (!record) return null;
     const source = await this.openSource(record);
-    const detection = await this.detect(source);
+    const detection = await this.detectAndClose(source);
     return this.patch(id, { detection });
   }
 

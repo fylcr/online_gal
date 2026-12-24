@@ -1,10 +1,15 @@
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import test from 'node:test';
-import { ALPHA_ENGINES, alphaInputs, assertAlphaFiles, assertAlphaStaging } from '../ports/lib/alpha-build.mjs';
+import { pathToFileURL } from 'node:url';
+import { archiveNoticesIntegration } from '../apps/app/scripts/archive-notices.mjs';
+import {
+  ALPHA_DISPLAY, ALPHA_VERSION, ALPHA_ENGINES, alphaInputs, alphaWorkerAssetFileNames,
+  assertAlphaDist, assertAlphaFiles, assertAlphaStaging,
+} from '../ports/lib/alpha-build.mjs';
 import { archiveHash as renpyArchiveHash, releaseUrl as renpyReleaseUrl, runtimeInventory as renpyRuntimeInventory, sourceUrl as renpySourceUrl } from '../ports/renpy/release.mjs';
 
 const digest = 'a'.repeat(64);
@@ -32,6 +37,34 @@ async function fixture(t) {
   return { root, manifest, write, catSystem2Files };
 }
 
+const decoders = [
+  ['libarchive/rar.wasm', '_astro/rar-3b96548e.wasm'],
+  ['libarchive-7z/sevenzip.wasm', '_astro/sevenzip-c8636d81.wasm'],
+];
+
+async function archiveFixture(root) {
+  const dir = join(root, 'dist');
+  await mkdir(join(dir, '_astro'), { recursive: true });
+  await archiveNoticesIntegration().hooks['astro:build:done']({ dir: pathToFileURL(dir + '/') });
+  for (const [source, path] of decoders) {
+    const bytes = await readFile(new URL('../packages/vfs/vendor/' + source, import.meta.url));
+    assert.equal(alphaWorkerAssetFileNames({ names: [source.split('/')[1]] }), path);
+    await writeFile(join(dir, path), bytes);
+  }
+  for (const chunk of ['zip-codec.', 'libarchive.', 'libarchive-worker-', 'rar-', 'sevenzip-']) {
+    await writeFile(join(dir, '_astro', chunk + 'Ab_4-6cD.js'), 'export {};');
+  }
+  const files = [];
+  for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const abs = join(entry.parentPath, entry.name);
+    const bytes = await readFile(abs);
+    files.push({ path: relative(dir, abs).replaceAll('\\', '/'), size: bytes.length,
+      sha256: createHash('sha256').update(bytes).digest('hex'), lazy: true });
+  }
+  return { dir, files };
+}
+
 test('Alpha accepts exactly the five pinned runtime file sets', async (t) => {
   const { root, catSystem2Files } = await fixture(t);
   const inputs = await alphaInputs(root, { catSystem2Files, ethornellFiles });
@@ -44,6 +77,7 @@ test('Alpha accepts exactly the five pinned runtime file sets', async (t) => {
   assert.deepEqual(renpy.files, renpyRuntimeInventory());
   assert.deepEqual(renpy.files.map(({ name }) => name), ['LICENSE.txt', 'index.html', 'renpy-pre.js', 'renpy.data.deflate', 'renpy.js', 'renpy.wasm.deflate']);
   const files = inputs.flatMap(({ id, files }) => files.map(({ name, ...file }) => ({ ...file, path: 'engines/' + id + '/' + name })));
+  files.push(...(await archiveFixture(root)).files);
   assert.doesNotThrow(() => assertAlphaFiles(files, inputs));
   const withRedirect = [...files, { path: 'engines/index.html', sha256: digest, size: 1 }];
   assert.doesNotThrow(() => assertAlphaFiles(withRedirect, inputs));
@@ -53,6 +87,47 @@ test('Alpha accepts exactly the five pinned runtime file sets', async (t) => {
     assert.throws(() => assertAlphaFiles([...files, { path, sha256: digest, size: 1 }], inputs), /unexpected Alpha runtime file/);
   }
   assert.throws(() => assertAlphaFiles([{ ...files[0], sha256: 'c'.repeat(64) }, ...files.slice(1)], inputs), /unexpected Alpha runtime file/);
+});
+
+test('Alpha pins each archive WASM to one exact output path, size and digest', async (t) => {
+  assert.equal(ALPHA_DISPLAY, 'v0.0.5alpha');
+  assert.equal(ALPHA_VERSION, '0.0.5-alpha');
+  const { root } = await fixture(t);
+  const { files } = await archiveFixture(root);
+  const verify = (entries) => assertAlphaFiles(entries, [], { requireLazyArchives: true });
+  assert.doesNotThrow(() => verify(files));
+  for (const [, path] of decoders) {
+    const file = files.find(entry => entry.path === path);
+    const others = files.filter(entry => entry !== file);
+    const swapped = others.find(entry => entry.path.endsWith('.wasm'));
+    assert.throws(() => verify(others), /missing Alpha runtime files/);
+    assert.throws(() => verify([...files, file]), /unexpected Alpha runtime file/);
+    for (const change of [
+      { sha256: digest }, { size: file.size + 1 }, { ...swapped, path },
+      { path: path.replace(/-[\da-f]+\./, '-deadbeef.') }, { path: path.replace('_astro/', 'assets/') },
+      { path: 'engines/' + path }, { path: 'krkr2-web/' + path }, { path: '_astro/extra.data' },
+    ]) {
+      assert.throws(() => verify([...others, { ...file, ...change }]), /unexpected Alpha runtime file/);
+    }
+  }
+  for (const file of files) {
+    assert.throws(() => verify(files.map(item => item === file ? { ...file, lazy: false } : item)), /eager Alpha archive asset/);
+  }
+});
+
+test('Alpha checks the emitted dist including decoder scripts and notices, not just staging', async (t) => {
+  const { root } = await fixture(t);
+  const { dir } = await archiveFixture(root);
+  await assert.doesNotReject(assertAlphaDist(dir, []));
+  for (const path of ['_astro/libarchive-worker-Ab_4-6cD.js', 'archive-licenses/7z/XZ-COPYING.0BSD.txt', decoders[0][1]]) {
+    const abs = join(dir, path);
+    const bytes = await readFile(abs);
+    await writeFile(abs, Buffer.alloc(bytes.length).subarray(0, path.endsWith('.wasm') ? bytes.length : 0));
+    await assert.rejects(assertAlphaDist(dir, []), /Alpha (archive asset|runtime file)/);
+    await writeFile(abs, bytes);
+  }
+  await rm(join(dir, '_astro/rar-Ab_4-6cD.js'));
+  await assert.rejects(assertAlphaDist(dir, []), /missing Alpha archive script/);
 });
 
 test('Alpha verifies Ren\'Py runtime staging with the accompanying license', async (t) => {
@@ -67,6 +142,9 @@ test('Alpha verifies Ren\'Py runtime staging with the accompanying license', asy
   await assert.rejects(assertAlphaStaging(directory, [input]), /missing Alpha runtime files/);
   await writeFile(join(directory, 'renpy', 'LICENSE.txt'), await readFile(new URL('../ports/renpy/LICENSE.txt', import.meta.url)));
   await assert.doesNotReject(assertAlphaStaging(directory, [input]));
+  await mkdir(join(directory, '_astro'));
+  await writeFile(join(directory, decoders[0][1]), await readFile(new URL('../packages/vfs/vendor/libarchive/rar.wasm', import.meta.url)));
+  await assert.rejects(assertAlphaStaging(directory, [input]), /unexpected Alpha runtime file/);
 });
 
 test('Alpha refuses the previous Kirikiroid2 executable source before downloading', async (t) => {
