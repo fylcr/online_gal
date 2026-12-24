@@ -1,6 +1,7 @@
 // Point ONLINE_GAL_LIBRARY_URL at a cross-origin isolated Alpha build or installed Pages site.
 // Use ARCHIVE_PROBE_TOOLS, CHROMIUM_PATH and RAR_PROBE_RAR as in the OpenSpec fixtures.
 import assert from 'node:assert/strict';
+import { exerciseLinks } from './archive-links.e2e.mjs';
 import { execFileSync } from 'node:child_process';
 import { copyFile, mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -230,6 +231,7 @@ try {
     await page.goto(url, { waitUntil: 'domcontentloaded' });
   }
   console.log(`Chromium ${browser.version()}: four archive imports and launches without storing archive Blobs`);
+  if (process.env.ARCHIVE_TEST_LINKS === '1') await exerciseLinks(page, url, dir, fixtures);
 } finally {
   await browser?.close();
   await rm(dir, { recursive: true, force: true });

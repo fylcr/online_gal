@@ -31,6 +31,8 @@ export const ARCHIVE_EXTENSIONS = [
 ] as const;
 
 export interface OpenArchiveOptions {
+  /** Download links must not fall through to engine-specific package readers. */
+  readonly standaloneOnly?: boolean;
   /** XP3 decryption key, when the game's `startup.tjs` exposed one. */
   readonly xp3Key?: bigint;
   readonly password?: string;
@@ -67,6 +69,7 @@ export async function openArchive(
       const { LibarchiveReader } = await import('./libarchive.js');
       return await LibarchiveReader.open(name, scoped, magic[6] === 0 ? 'rar4' : 'rar5', options);
     }
+    if (options.standaloneOnly) throw new Error('链接内容不是单卷 ZIP、7z 或 RAR 压缩包，请使用文件直链而非分享页。');
     if (await Xp3ArchiveReader.probe(scoped)) {
       return await Xp3ArchiveReader.open(name, scoped, { key: options.xp3Key });
     }

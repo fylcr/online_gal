@@ -11,6 +11,8 @@
   let notice = $state('');
   let importError = $state('');
   let importing = $state(false);
+  let archiveUrl = $state('');
+  let linkRequest = $state<AbortController>();
   let deleteError = $state('');
   let deleting = $state(false);
   let importDialog: HTMLDialogElement;
@@ -40,7 +42,7 @@
     }
   }
 
-  async function importGame(kind: 'folder' | 'archive', files?: readonly File[], retryId?: string): Promise<void> {
+  async function importGame(kind: 'folder' | 'archive' | 'link', files?: readonly File[], retryId?: string): Promise<void> {
     if (importing) return;
     notice = '';
     importError = '';
@@ -48,7 +50,10 @@
     try {
       const platform = getPlatform();
       let result;
-      if (kind === 'archive') {
+      if (kind === 'link') {
+        linkRequest = new AbortController();
+        result = await platform.importArchiveUrl(archiveUrl, linkRequest.signal);
+      } else if (kind === 'archive') {
         // The input fallback delivers its selection in a separate change event.
         if (!files) archiveRetryId = retryId;
         const archive = files?.[0] ?? await pickGameArchive(archiveInput);
@@ -72,7 +77,7 @@
       const detection = runtimeName ? `识别为 ${runtimeName}${confidence === 'low' ? '（低置信度）' : ''}` : '未识别引擎';
       const blocked = runtimeName ? playBlockReason(record) : null;
       notice = `${replaced ? '已更新' : '已添加'}「${record.title || record.name}」。${detection}${blocked ? ` · ${blocked}` : ''}。`;
-      if (!runtimeName && record.source.kind === 'archive') {
+      if (!runtimeName && (record.source.kind === 'archive' || record.source.kind === 'remote-archive')) {
         notice += '请检查游戏入口是否在包内顶层或唯一的顶层文件夹中。';
       } else if (record.source.kind === 'archive' && !record.source.archive?.handle) {
         notice += '此浏览器无法保留文件授权，启动时请重新选择原压缩包。';
@@ -86,6 +91,7 @@
         else importError = `导入失败：${String(error)}`;
       }
     } finally {
+      linkRequest = undefined;
       importing = false;
     }
   }
@@ -239,7 +245,8 @@
 {/if}
 
 <dialog id="game-import" bind:this={importDialog} class="modal" aria-labelledby="game-import-heading"
-  oncancel={(event) => { if (importing) event.preventDefault(); }} onclose={() => { importError = ''; }}>
+  oncancel={(event) => { if (importing) { event.preventDefault(); linkRequest?.abort(); } }}
+  onclose={() => { importError = ''; archiveUrl = ''; }}>
   <div class="modal-box">
     <h2 id="game-import-heading" class="text-xl font-semibold">添加游戏</h2>
     <p class="mt-2 text-base-content/70">选择游戏根目录，或直接导入 ZIP、7z、RAR 单卷压缩包。若压缩包顶层只有一个文件夹，会自动将它作为游戏根目录。</p>
@@ -247,15 +254,32 @@
       <p class="mt-2 text-sm text-base-content/70">支持 ONScripter、KiriKiri，以及实验性的 CatSystem2、Ethornell / BGI 和 Ren’Py。CatSystem2 请选择包含游戏程序与 .int 文件的完整安装目录；BGI 请选择含 system.arc 的根目录，无需另选字体。</p>
       <p class="mt-2 text-sm text-base-content/70">Ren’Py 请选择含 game、renpy 和启动器的完整目录，不用解包 .rpa。仅打开可信游戏；退出前请导出存档，本版不会自动保留。</p>
     {/if}
-    <p class="mt-2 text-sm text-base-content/70">压缩包从本地按需读取，不复制原包。请保留原文件；浏览器无法保留授权时，启动游戏需重选原包。加密包、分卷包或 RAR4 固实包请先解压再选择文件夹。浏览器不支持目录授权时，文件夹中的文件仍会保存到本站。</p>
+    <p class="mt-2 text-sm text-base-content/70">本地压缩包按需读取，不复制原包。请保留原文件；浏览器无法保留授权时，启动游戏需重选原包。加密包、分卷包或 RAR4 固实包请先解压再选择文件夹。浏览器不支持目录授权时，文件夹中的文件仍会保存到本站。</p>
     <input bind:this={archiveInput} type="file" accept=".zip,.7z,.rar" hidden onchange={onFiles} />
     <input bind:this={folderInput} type="file" webkitdirectory multiple hidden onchange={onFiles} />
+    <form class="mt-4 space-y-2 border-t border-base-300 pt-4" novalidate
+      onsubmit={(event) => { event.preventDefault(); void importGame('link'); }}>
+      <label for="game-archive-url" class="font-medium">压缩包直链</label>
+      <div class="flex flex-wrap gap-2">
+        <input id="game-archive-url" class="input min-w-0 flex-1 basis-44" type="url" inputmode="url"
+          placeholder="https://example.com/game.zip" autocomplete="off" spellcheck="false"
+          aria-describedby="game-link-info" bind:value={archiveUrl} disabled={importing} />
+        {#if linkRequest}
+          <button type="button" class="btn" onclick={() => linkRequest?.abort()}>取消读取</button>
+        {:else}
+          <button type="submit" class="btn" disabled={importing || !archiveUrl.trim()}>从直链添加</button>
+        {/if}
+      </div>
+      <p id="game-link-info" class="text-sm text-base-content/70">
+        仅使用可信的文件下载链接，优先选 ZIP。服务器需支持分段读取（Range）并允许跨域访问。完整链接（含参数）会保存在本机浏览器，启动时需联网。
+      </p>
+    </form>
     {#if importError}<p role="alert" class="alert alert-error mt-4">{importError}</p>{/if}
     <div class="modal-action flex-wrap gap-y-2">
       <form method="dialog"><button class="btn" disabled={importing}>关闭</button></form>
       <button type="button" class="btn" disabled={importing} onclick={() => void importGame('archive')}>本地压缩包</button>
       <button type="button" class="btn btn-primary" disabled={importing} onclick={() => void importGame('folder')}>
-        {importing ? '正在导入…' : '本地文件夹'}
+        {importing && !linkRequest ? '正在导入…' : '本地文件夹'}
       </button>
     </div>
   </div>

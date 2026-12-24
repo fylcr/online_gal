@@ -107,8 +107,8 @@ export function blobByteSource(blob: Blob): ByteSource {
 /** Opens a single HTTP file with a real range probe and pins its exposed validators. */
 export async function openHttpByteSource(
   url: string,
-  options: { readonly headers?: HeadersInit; readonly signal?: AbortSignal } = {},
-): Promise<ByteSource> {
+  options: { readonly headers?: HeadersInit; readonly signal?: AbortSignal; readonly anonymous?: boolean } = {},
+): Promise<ByteSource & { readonly validator?: string }> {
   const headers = new Headers(options.headers);
   let size: number | undefined;
   let version: string | undefined;
@@ -125,7 +125,10 @@ export async function openHttpByteSource(
     requestHeaders.set('Range', `bytes=${offset}-${end}`);
     let response: Response;
     try {
-      response = await fetch(url, { headers: requestHeaders, signal, cache: 'no-store' });
+      response = await fetch(url, {
+        headers: requestHeaders, signal, cache: 'no-store',
+        ...(options.anonymous ? { credentials: 'omit', referrerPolicy: 'no-referrer' } as const : {}),
+      });
     } catch (error) {
       signal?.throwIfAborted();
       throw new Error('archive HTTP range request failed, check the connection and CORS', { cause: error });
@@ -165,6 +168,7 @@ export async function openHttpByteSource(
     }
     signal?.throwIfAborted();
     if (received !== length) throw new Error(`archive HTTP range returned ${received} bytes, expected ${length}`);
+    if (invalid) throw new Error('archive source version changed, reopen the archive');
     size = total;
     version = currentVersion;
     return result;
@@ -172,5 +176,5 @@ export async function openHttpByteSource(
 
   await readRange(0, 1, options.signal);
   const pinnedSize = size!;
-  return { async size() { return pinnedSize; }, readRange };
+  return { async size() { return pinnedSize; }, readRange, ...(version ? { validator: version } : {}) };
 }

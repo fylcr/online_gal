@@ -78,7 +78,7 @@
       <h2 bind:this={titleEl} class="line-clamp-2 shrink-0 text-sm leading-5 font-medium">{name}</h2>
       <div class="flex items-center justify-between gap-2">
         <p class="min-w-0 truncate text-xs leading-4 text-base-content/65">{game.developer ?? ''}</p>
-        <span class="shrink-0 text-xs leading-4 text-base-content/65">{status}</span>
+        <span class="shrink-0 text-xs leading-4 text-base-content/65">{game.source.kind === 'remote-archive' ? '直链 · ' : ''}{status}</span>
       </div>
     </div>
   </div>

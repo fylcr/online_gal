@@ -6,7 +6,9 @@ import {
   BaseArchiveReader, readStreamRange, type ArchiveEntry, type ArchiveReadOptions,
 } from './reader.js';
 
-const CHUNK_BYTES = 64 * 1024;
+// A STORED slice maps directly to the input. Keep one engine page in a
+// single range request; compressed streams and index reads still use 64 KiB.
+const STORED_RANGE_BYTES = 512 * 1024;
 const ENTRY_LIMIT = 32_768;
 const DECODE_BYTES = 512 * 1024 * 1024;
 
@@ -37,6 +39,7 @@ export class ZipArchiveReader extends BaseArchiveReader {
   readonly format = 'zip';
   override readonly streaming = true;
   private readonly active = new Set<Promise<unknown>>();
+  private readonly storedOffsets = new WeakMap<FileEntry, number>();
 
   private constructor(
     name: string,
@@ -139,11 +142,20 @@ export class ZipArchiveReader extends BaseArchiveReader {
     if (entry.compressionMethod === 0 && !entry.encrypted) {
       if (entry.compressedSize !== entry.uncompressedSize) throw new Error('invalid ZIP STORED member size');
       return this.track(this.input.run(signal, async () => {
-        await entry.getData(new WritableStream(), { checkOverlappingEntryOnly: true, checkLocalDirectory: true, signal });
-        const start = entry.localDirectory!.dataOffset + offset;
+        // The source is pinned for this reader's lifetime. Cache only the
+        // validated offset, never the entry bytes or a failed/aborted probe.
+        let dataOffset = this.storedOffsets.get(entry);
+        if (dataOffset === undefined) {
+          await entry.getData(new WritableStream(), { checkOverlappingEntryOnly: true, checkLocalDirectory: true, signal });
+          signal.throwIfAborted();
+          dataOffset = entry.localDirectory!.dataOffset;
+          this.storedOffsets.set(entry, dataOffset);
+        }
+        const start = dataOffset + offset;
+        if (count <= STORED_RANGE_BYTES) return this.source.readRange(start, count, signal);
         const result = new Uint8Array(count);
-        for (let done = 0; done < count; done += CHUNK_BYTES) {
-          result.set(await this.source.readRange(start + done, Math.min(CHUNK_BYTES, count - done), signal), done);
+        for (let done = 0; done < count; done += STORED_RANGE_BYTES) {
+          result.set(await this.source.readRange(start + done, Math.min(STORED_RANGE_BYTES, count - done), signal), done);
         }
         return result;
       }));

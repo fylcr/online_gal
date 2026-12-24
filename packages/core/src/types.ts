@@ -1,7 +1,7 @@
 import type { ProbeEvidence, RuntimeAvailability, RuntimeId } from '@online-gal/engine-api';
 
 /** How a game's files are obtained. */
-export type SourceKind = 'directory' | 'archive' | 'files' | 'local';
+export type SourceKind = 'directory' | 'archive' | 'remote-archive' | 'files' | 'local';
 
 /**
  * Progress a player has made in a game. Absent on older records; the library
@@ -26,6 +26,8 @@ export interface GameSourceDescriptor {
     readonly size: number;
     readonly handle?: FileSystemFileHandle;
   };
+  /** Original direct link, never the redirect target or downloaded bytes. */
+  readonly remoteArchive?: { readonly url: string; readonly size?: number; readonly validator?: string };
   /** Number of files, for `files` sources. */
   readonly fileCount?: number;
   /** Developer shortcut: a same-origin path served by the dev server. */

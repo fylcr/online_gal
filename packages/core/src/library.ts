@@ -20,7 +20,9 @@ import {
   ARCHIVE_EXTENSIONS,
   archiveToGameSource,
   openGameSourceArchive,
+  type ArchiveReader,
 } from '@online-gal/vfs/archives';
+import { openArchiveLink } from './archive-url.js';
 import { Database, keyPrefixRange, request } from './db.js';
 import { saveOverlayNamespace, saveSlotPrefix } from './storage.js';
 import {
@@ -72,6 +74,8 @@ export function isArchivePath(path: string): boolean {
 export interface ImportRequest {
   readonly name: string;
   readonly source: GameSourceDescriptor;
+  /** Cancel a pending link probe or detection before the import transaction. */
+  readonly signal?: AbortSignal;
   /** Original selection, never passed to IndexedDB as a File. */
   readonly archive?: ArchiveInput;
   /** Files, for `files` sources. Ignored for `directory` sources. */
@@ -82,7 +86,7 @@ export interface ImportRequest {
 
 export interface ImportResult {
   readonly record: GameRecord;
-  /** True when an existing entry with the same engine and name was updated. */
+  /** True when a matching local game or the same remote URL was updated. */
   readonly replaced: boolean;
 }
 
@@ -178,6 +182,7 @@ export class GameLibrary {
     const id = createId();
     const { source, descriptor, files = [], selection } = await this.materialise(request_);
     const detection = await this.detectAndClose(source);
+    request_.signal?.throwIfAborted();
     // Only managed file sets (e.g. the directory-input fallback) have files to store.
     // Linked archives supply a descriptor instead and never reach storedFiles.put.
     const keepBlobs = detection.runtimeId === 'ethornell' || detection.runtimeId === 'renpy';
@@ -194,9 +199,15 @@ export class GameLibrary {
       const games = transaction.objectStore(STORE_GAMES);
       const storedFiles = transaction.objectStore(STORE_FILE_INDEX);
       const records = await request<GameRecord[]>(games.getAll());
-      const existing = records.find((record) =>
-        record.name.toLowerCase() === name && record.detection.runtimeId === detection.runtimeId,
-      );
+      // Two download endpoints may share a basename. Never discard local
+      // files, handles or saves just because a URL looks like a local import.
+      const existing = records.find((record) => {
+        if (descriptor.kind === 'remote-archive' || record.source.kind === 'remote-archive') {
+          return descriptor.kind === record.source.kind &&
+            descriptor.remoteArchive?.url === record.source.remoteArchive?.url;
+        }
+        return record.name.toLowerCase() === name && record.detection.runtimeId === detection.runtimeId;
+      });
       const record: GameRecord = existing
         ? { ...existing, source: descriptor, detection }
         : {
@@ -249,6 +260,8 @@ export class GameLibrary {
     request_: ImportRequest,
   ): Promise<{ source: GameSource; descriptor: GameSourceDescriptor; files?: readonly ImportedFile[]; selection?: File }> {
     switch (request_.source.kind) {
+      case 'remote-archive':
+        return this.mountLink(request_.source, request_.name, request_.signal);
       case 'archive': {
         if (!request_.archive) throw new Error('an archive import needs a file selection');
         return this.prepareArchive(request_.archive, request_.name);
@@ -335,6 +348,20 @@ export class GameLibrary {
     return this.fromImportedFiles(name, entries, runtimeId);
   }
 
+  private async mountLink(descriptor: GameSourceDescriptor, name: string, signal?: AbortSignal) {
+    const { reader, file, remoteArchive } = await openArchiveLink(descriptor.remoteArchive, signal);
+    return {
+      source: new CompositeGameSource(name, [this.contents(reader, true), file]),
+      descriptor: { kind: 'remote-archive' as const, remoteArchive },
+    };
+  }
+
+  private contents(reader: ArchiveReader, standalone: boolean): GameSource {
+    // The index lists implicit directories too. Never unwrap an engine's asset pack.
+    const top = standalone ? reader.list() : [];
+    return archiveToGameSource(reader, top.length === 1 && top[0]?.endsWith('/') ? top[0] : '');
+  }
+
   private async fromImportedFiles(name: string, files: readonly ImportedFile[], runtimeId?: string | null): Promise<GameSource> {
     // A loose Ren'Py export owns its game.zip. A single outer package still
     // needs mounting even if the game inside was detected as Ren'Py.
@@ -377,11 +404,7 @@ export class GameLibrary {
       const standalonePackage = standalone && isStandaloneArchive(archivePath);
       try {
         const reader = await openGameSourceArchive(packages, archivePath);
-        // Only unwrap a standalone distribution, never an engine's asset pack.
-        // The index lists implicit directories too. Keep the original package layer below.
-        const top = standalonePackage ? reader.list() : [];
-        const root = top.length === 1 && top[0]?.endsWith('/') ? top[0] : '';
-        layers.push(archiveToGameSource(reader, root));
+        layers.push(this.contents(reader, standalonePackage));
       } catch (error) {
         // Native engines may still consume their own opaque packages. But a
         // failed standalone streaming import must not look like a valid game.
@@ -490,6 +513,8 @@ export class GameLibrary {
   private async openBaseSource(record: GameRecord): Promise<GameSource> {
     const { source } = record;
     switch (source.kind) {
+      case 'remote-archive':
+        return (await this.mountLink(source, record.name)).source;
       case 'archive':
         return this.openArchiveSource(record);
       case 'directory': {

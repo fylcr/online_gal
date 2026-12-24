@@ -12,6 +12,7 @@ import { tyranoProvider } from '@online-gal/engine-core-tyranobuilder';
 import { webProvider, renpyWebProvider } from '@online-gal/engine-core-web-html5';
 import { GameLibrary, ensurePermission, isStandaloneArchive, type ArchiveInput, type ImportRequest, type ImportResult } from './library.js';
 import { SaveStore, SettingsStore } from './storage.js';
+import { parseArchiveLink } from './archive-url.js';
 import { DEFAULT_SETTINGS, type AppSettings, type GameRecord } from './types.js';
 
 /**
@@ -122,6 +123,12 @@ export class Platform {
       source: { kind: 'archive' },
       archive,
     });
+  }
+
+  /** Probe a direct link and persist only its address and metadata. */
+  async importArchiveUrl(input: string, signal?: AbortSignal): Promise<ImportResult> {
+    const { url, name } = parseArchiveLink(input);
+    return this.library.import({ name, source: { kind: 'remote-archive', remoteArchive: { url } }, signal });
   }
 
   requestArchivePermission(record: GameRecord): Promise<boolean> {
