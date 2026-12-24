@@ -231,7 +231,16 @@ try {
     await page.goto(url, { waitUntil: 'domcontentloaded' });
   }
   console.log(`Chromium ${browser.version()}: four archive imports and launches without storing archive Blobs`);
-  if (process.env.ARCHIVE_TEST_LINKS === '1') await exerciseLinks(page, url, dir, fixtures);
+  if (process.env.ARCHIVE_TEST_LINKS === '1') {
+    for (const title of ['First', 'Second']) {
+      const folder = join(dir, 'Collection', 'Wrapped', title);
+      await mkdir(folder, { recursive: true });
+      for (const member of ['00.txt', 'default.ttf']) await copyFile(join(root, member), join(folder, member));
+    }
+    await writeFile(join(dir, 'Collection', 'Wrapped', 'readme.txt'), 'Two games');
+    execFileSync(path7za, ['a', 'collection.zip', 'Collection'], options);
+    await exerciseLinks(page, url, dir, fixtures);
+  }
 } finally {
   await browser?.close();
   await rm(dir, { recursive: true, force: true });

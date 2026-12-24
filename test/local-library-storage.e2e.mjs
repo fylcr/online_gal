@@ -349,6 +349,90 @@ try {
     replaced: true, removedDuringCommit: true, remaining: [], remainingFiles: [],
   });
 
+  const discovered = await page.evaluate(async () => {
+    const { Platform, IndexedDbStore } = await import('/library.js');
+    const dbName = 'multi-game-imports';
+    const platform = new Platform({ dbName });
+    const disk = await navigator.storage.getDirectory();
+    const files = { 'Wrap/First/00.txt': 'alpha', 'Wrap/Second/00.txt': 'beta',
+      'Wrap/Second/unique.bin': 'second only', 'Wrap/info.txt': 'readme', 'Wrap/Other/nested/00.txt': 'too deep' };
+    const inputs = Object.entries(files).map(([path, text]) => {
+      const file = new File([text], path.split('/').at(-1));
+      Object.defineProperty(file, 'webkitRelativePath', { value: 'GameSet/' + path });
+      return file;
+    });
+    // Abort after the first game was written. Neither that game nor any
+    // managed files should be committed.
+    const abort = new AbortController();
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      const result = put.apply(this, args);
+      if (this.name === 'games') abort.abort();
+      return result;
+    };
+    let error;
+    try {
+      await platform.library.import({ name: 'GameSet', source: { kind: 'files' }, signal: abort.signal,
+        files: Object.entries(files).map(([path], i) => ({ path, file: inputs[i] })) });
+    } catch (cause) { error = cause.name; }
+    finally { IDBObjectStore.prototype.put = put; }
+    const store = new IndexedDbStore('files', dbName, 'fileIndex');
+    const aborted = [error, (await platform.library.list()).length, (await store.list()).length];
+    const managed = (await platform.importFileList(inputs)).records;
+    const again = (await platform.importFileList(inputs)).records;
+    const ids = games => games.map(game => game.id);
+    const createCollection = async parent => {
+      const dir = await disk.getDirectoryHandle(parent, { create: true });
+      const root = await dir.getDirectoryHandle('GameSet', { create: true });
+      for (const [path, content] of Object.entries(files)) {
+        const parts = path.split('/');
+        const name = parts.pop();
+        let sub = root;
+        for (const part of parts) sub = await sub.getDirectoryHandle(part, { create: true });
+        const writer = await (await sub.getFileHandle(name, { create: true })).createWritable();
+        await writer.write(content);
+        await writer.close();
+      }
+      return root;
+    };
+    const first = await createCollection('one');
+    const linked = (await platform.importDirectory(first)).records;
+    const repeated = (await platform.importDirectory(first)).records;
+    const other = (await platform.importDirectory(await createCollection('two'))).records;
+    return {
+      aborted, managed: ids(managed), again: ids(again), linked: ids(linked), repeated: ids(repeated),
+      other: ids(other), count: (await platform.library.list()).length,
+      keys: await store.list(), roots: managed.map(g => g.source.gameRoot),
+    };
+  });
+  assert.deepEqual(discovered.aborted, ['AbortError', 0, 0]);
+  assert.deepEqual(discovered.roots, ['Wrap/First', 'Wrap/Second']);
+  assert.deepEqual(discovered.managed, discovered.again);
+  assert.deepEqual(discovered.linked, discovered.repeated);
+  assert.equal(discovered.count, 6);
+  assert.equal(new Set([...discovered.linked, ...discovered.other, ...discovered.managed]).size, 6);
+  assert.deepEqual(discovered.keys, [
+    discovered.managed[0] + '/Wrap/First/00.txt', discovered.managed[1] + '/Wrap/Second/00.txt',
+    discovered.managed[1] + '/Wrap/Second/unique.bin',
+  ].sort());
+  await page.reload();
+  const reopened = await page.evaluate(async ids => {
+    const { Platform } = await import('/library.js');
+    const { library } = new Platform({ dbName: 'multi-game-imports' });
+    const result = [];
+    for (const id of ids) {
+      const record = await library.get(id);
+      const source = await library.openSource(record);
+      const range = await source.openRange('00.txt');
+      result.push([record.name, new TextDecoder().decode(await range.readRange(0, 3)),
+        await source.exists('unique.bin'), await source.exists('../Second/unique.bin')]);
+      await source.close();
+    }
+    return result;
+  }, [...discovered.managed, ...discovered.linked]);
+  const expectedGames = [['First', 'alp', false, false], ['Second', 'bet', true, false]];
+  assert.deepEqual(reopened, [...expectedGames, ...expectedGames]);
+
   const prefixes = await page.evaluate(async () => {
     const { IndexedDbStore, Platform } = await import('/library.js');
     const dbName = 'id-prefixes';

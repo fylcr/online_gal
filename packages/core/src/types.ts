@@ -43,6 +43,10 @@ export interface GameSourceDescriptor {
   };
   /** Set only after the decoder has confirmed archive encryption; the password is never persisted. */
   readonly encrypted?: boolean;
+  /** Root-relative directory discovered for this game inside its selected source. */
+  readonly gameRoot?: string;
+  /** Selected collection name, independent of a discovered child's display name. */
+  readonly collectionName?: string;
   /** Number of files, for `files` sources. */
   readonly fileCount?: number;
   /** Developer shortcut: a same-origin path served by the dev server. */

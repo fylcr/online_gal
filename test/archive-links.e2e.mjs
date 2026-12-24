@@ -6,6 +6,7 @@ import { join } from 'node:path';
 
 export async function exerciseLinks(page, site, dir, fixtures) {
   const files = new Map(await Promise.all(fixtures.map(async ([f]) => [f, await readFile(join(dir, f))])));
+  files.set('collection.zip', await readFile(join(dir, 'collection.zip')));
   files.set('share', Buffer.from('<!doctype html><title>not an archive</title>'));
   const reads = [];
   let afterHead = false;
@@ -119,6 +120,45 @@ export async function exerciseLinks(page, site, dir, fixtures) {
       await page.goto(site, { waitUntil: 'domcontentloaded' });
       await page.locator('input[accept=".zip,.7z,.rar"]').waitFor({ state: 'attached' });
     }
+    // An older version persisted an unknown root for this link. Retry
+    // must reuse its ID, add the sibling, and not duplicate either on reimport.
+    const link = origin + '/collection.zip?ticket=fixture-only';
+    const oldId = await page.evaluate(async link => {
+      const read = window.readRequest;
+      const db = await read(indexedDB.open('online-gal'));
+      try {
+        const games = db.transaction('games', 'readwrite').objectStore('games');
+        const old = (await read(games.getAll())).find(g => g.source.kind === 'remote-archive');
+        old.id = 'g_legacy_collection';
+        old.name = 'collection';
+        old.source = { kind: 'remote-archive', remoteArchive: { url: link } };
+        old.detection = { runtimeId: null, runtimeName: null, confidence: 'none', score: 0,
+          availability: 'unknown', evidence: [], alternatives: [], detectedAt: 1 };
+        await read(games.put(old, old.id));
+        return old.id;
+      } finally { db.close(); }
+    }, link);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    const retry = page.getByRole('button', { name: '重新识别 collection', exact: true });
+    await retry.click();
+    await page.getByText(/发现 2 个游戏：First、Second/).waitFor();
+    const result = await state();
+    const games = result.remote.filter(g => g.link.url === link);
+    assert.deepEqual(games.map(g => g.name).sort(), ['First', 'Second']);
+    assert.equal(games.find(g => g.name === 'First').id, oldId);
+    assert.equal(result.count, 0);
+    await open();
+    await address.fill(link);
+    await submit.click();
+    await dialog.waitFor({ state: 'hidden' });
+    assert.deepEqual(await state(), result);
+    for (const game of games) {
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.locator('a[href="/play?id=' + encodeURIComponent(game.id) + '"]').first().click();
+      await page.locator('canvas[aria-label="游戏画面"]').waitFor({ state: 'visible' });
+      await page.goto(site, { waitUntil: 'domcontentloaded' });
+    }
+    console.log('Retried one unrecognized link, reimported without duplicates, reopened and launched both games');
   } finally {
     server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));

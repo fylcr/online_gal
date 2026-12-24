@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { GameLibrary } from '../packages/core/dist/library.js';
+import { Platform } from '../packages/core/dist/platform.js';
 import { DefaultProbeContext } from '../packages/engine-api/dist/registry.js';
 import { findKiriMount } from '../packages/engine/core/kirikiroid2-web/dist/wasm-config.js';
 import { probeKirikiri } from '../packages/engine/interpreter/kirikiri-kag3/dist/runtime.js';
@@ -56,13 +57,13 @@ test('KiriKiri detects wrapped XP3 packages and prefers data.xp3 to the outer ar
   assert.deepEqual(await findKiriMount(context), { param: 'xp3', key: 'data.xp3' });
 });
 
-test('only one explicit enclosing directory is removed, not a directory chain', async t => {
+test('legacy stored archives keep their one-level implicit root', async t => {
   const source = await mount(t, { 'Outer/': '', 'Outer/Inner/00.txt': 'start' });
   assert.deepEqual(await source.list(), ['Game.zip', 'Inner/']);
   assert.deepEqual(await source.list('Inner'), ['00.txt']);
 });
 
-test('top-level files, sibling directories (even empty), and loose imports keep their original roots', async t => {
+test('legacy stored archives with mixed entries keep their original roots', async t => {
   const game = { 'Folder/00.txt': 'start' };
   for (const [entries, expected] of [
     [{ ...game, '.DS_Store': '' }, ['.DS_Store', 'Folder/', 'Game.zip']],
@@ -85,4 +86,54 @@ test('scoping the game view leaves the archive index intact and streams the righ
   assert.deepEqual(await archiveToGameSource(reader).list(), ['Game/']);
   assert.deepEqual(await view.list(), ['a/', 'b/']);
   assert.equal(await new Response(view.openStream('b/x')).text(), 'second');
+});
+
+// Exercise the same candidate selection the public import path uses, without
+// substituting an in-memory implementation of IndexedDB for the browser tests.
+async function discover(paths, archive) {
+  const { library } = new Platform();
+  const entries = Object.fromEntries(paths.map(path => [path, 'fixture']));
+  const input = archive
+    ? { source: { kind: 'archive' }, archive: new File([await zip(entries)], 'collection.zip') }
+    : { source: { kind: 'files' }, files: paths.map(path => ({ path, file: new Blob(['fixture']) })) };
+  const selected = await library.materialise({ name: 'collection', ...input });
+  try {
+    const candidates = await library.detectImportRoots(selected);
+    return candidates.map(({ path, detection }) => [path, detection.runtimeId !== null]);
+  } finally {
+    await selected.source.close?.();
+    await selected.original?.close?.();
+  }
+}
+
+for (const archive of [false, true]) {
+  const kind = archive ? 'ZIP' : 'file collection';
+  test(kind + ': probe current root first and stop at five sole folders', async () => {
+    assert.deepEqual(await discover(['00.txt', 'Bonus/00.txt'], archive), [['', true]]);
+    assert.deepEqual(await discover(['Wrap/js/rmmz_core.js'], archive), [['Wrap', true]]);
+    assert.deepEqual(await discover(['a/b/c/d/e/00.txt'], archive), [['a/b/c/d/e', true]]);
+    assert.deepEqual(await discover(['a/b/c/d/e/f/00.txt'], archive), [['a/b/c/d/e', false]]);
+  });
+
+  test(kind + ': mixed folders scan direct children once, not a new wrapper chain', async () => {
+    assert.deepEqual(await discover(['README', 'A/B/00.txt'], archive), [['', false]]);
+    assert.deepEqual(await discover([
+      'Outer/Inner/help.txt', 'Outer/Inner/Guide/cover.png', 'Outer/Inner/Senrenbanka/data.xp3',
+    ], archive), [['Outer/Inner/Senrenbanka', true]]);
+    assert.deepEqual(await discover([
+      'Outer/Inner/A/00.txt', 'Outer/Inner/B/nscript.dat', 'Outer/Inner/C/scenario.ks',
+      'Outer/Inner/.git/00.txt', 'Outer/Inner/Other/D/00.txt',
+    ], archive), [['Outer/Inner/A', true], ['Outer/Inner/B', true], ['Outer/Inner/C', true]]);
+  });
+}
+
+test('packages inside a collection are mounted only for the containing game', async () => {
+  const { library } = new Platform();
+  const selected = await library.materialise({
+    name: 'collection', source: { kind: 'files' },
+    files: [{ path: 'A/game.zip', file: await zip({ '00.txt': 'first' }) },
+      { path: 'B/00.txt', file: new Blob(['second']) }],
+  });
+  const found = await library.detectImportRoots(selected);
+  assert.deepEqual(found.map(game => game.path), ['A', 'B']);
 });

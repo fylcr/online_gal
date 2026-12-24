@@ -11,8 +11,10 @@ import {
   FileListSource,
   FileSystemDirectorySource,
   IndexedDbStore,
+  basename,
   joinPath,
   normaliseImportedFiles,
+  SubdirectoryGameSource,
   type FileSystemHandlePermission,
   type ImportedFile,
 } from '@online-gal/vfs';
@@ -94,11 +96,52 @@ export interface ImportResult {
   readonly record: GameRecord;
   /** True when a matching local game or the same remote URL was updated. */
   readonly replaced: boolean;
+  /** All records when the selected source contains multiple games. */
+  readonly records?: readonly GameRecord[];
 }
 
 export interface GameLibraryOptions {
   readonly registry: RuntimeRegistry;
   readonly dbName?: string;
+}
+
+interface ImportSource {
+  /** Unmodified tree, without mounted packages or the synthetic outer filename. */
+  source: GameSource;
+  original?: GameSource;
+  descriptor: GameSourceDescriptor;
+  files?: readonly ImportedFile[];
+  selection?: readonly File[];
+}
+
+interface Candidate {
+  path: string;
+  detection: DetectionRecord;
+}
+
+const MAX_WRAPPERS = 5;
+
+function sameSelection(previous: GameRecord, descriptor: GameSourceDescriptor, name: string): boolean {
+  const source = previous.source;
+  if (source.kind !== descriptor.kind) return false;
+  switch (source.kind) {
+    case 'remote-archive':
+      return source.remoteArchive?.url === descriptor.remoteArchive?.url &&
+        JSON.stringify(source.remoteArchive?.urls) === JSON.stringify(descriptor.remoteArchive?.urls);
+    case 'archive': return source.archive?.name === descriptor.archive?.name &&
+      source.archive?.size === descriptor.archive?.size;
+    case 'directory': return source.handle?.name === descriptor.handle?.name;
+    case 'local': return source.localPath === descriptor.localPath;
+    case 'files': return (source.collectionName ?? previous.name) === name;
+  }
+}
+
+function selectionHandle(source: GameSourceDescriptor): FileSystemHandle | undefined {
+  return source.handle ?? source.archive?.handle ?? source.archive?.parts?.[0]?.handle;
+}
+
+function childDirectory(entry: string): boolean {
+  return entry.endsWith('/') && !entry.startsWith('.') && !entry.includes('\\');
 }
 
 /**
@@ -179,63 +222,138 @@ export class GameLibrary {
   }
   /* ---------------------------------------------------------------- */
 
-  /** Imports a game, stores its files, and detects the engine. */
-  async import(request_: ImportRequest): Promise<ImportResult> {
-    const id = createId();
-    const { source, descriptor, files = [], selection } = await this.materialise(request_);
-    const detection = await this.detectAndClose(source);
-    request_.signal?.throwIfAborted();
-    // Only managed file sets (e.g. the directory-input fallback) have files to store.
-    // Linked archives supply a descriptor instead and never reach storedFiles.put.
-    const keepBlobs = detection.runtimeId === 'ethornell' || detection.runtimeId === 'renpy';
-    const contents = await Promise.all(files.map(async ({ path, file }) => ({
-      path,
-      bytes: keepBlobs || isArchivePath(path) ? file : await blobToBytes(file),
-    })));
-    const name = request_.name.toLowerCase();
+  /** Finish all probing and blob reads before opening the shared write transaction. */
+  async import(input: ImportRequest): Promise<ImportResult> {
+    return this.importSource(input, await this.materialise(input));
+  }
 
-    // The lookup and file replacement share a transaction with the record. A
-    // concurrent delete either removes the completed import or runs before it,
-    // in which case the import receives a fresh ID.
-    const result = await this.db.transaction([STORE_GAMES, STORE_FILE_INDEX], 'readwrite', async (transaction) => {
+  private async importSource(input: ImportRequest, selected: ImportSource, retry?: GameRecord): Promise<ImportResult> {
+    const { source, original, descriptor, selection, files = [] } = selected;
+    let candidates: Candidate[];
+    try {
+      candidates = await this.detectImportRoots(selected, input.signal);
+    } finally {
+      await Promise.all([source.close?.(), original?.close?.()]);
+    }
+    input.signal?.throwIfAborted();
+    const pending = await Promise.all(candidates.map(async ({ path, detection }) => {
+      const name = candidates.length > 1 ? basename(path) : input.name;
+      const members = path ? files.filter(file => file.path.startsWith(path + '/')) : files;
+      const saved: GameSourceDescriptor = {
+        ...descriptor,
+        // Explicit '' keeps new root records distinct from legacy records
+        // that did not store a root (and implicitly unwrapped one archive level).
+        gameRoot: path,
+        ...(descriptor.kind === 'files' ? { fileCount: members.length, collectionName: input.name } : {}),
+      };
+      const keepBlobs = detection.runtimeId === 'ethornell' || detection.runtimeId === 'renpy';
+      const contents = await Promise.all(members.map(async ({ path, file }) => ({
+        path, bytes: keepBlobs || isArchivePath(path) ? file : await blobToBytes(file),
+      })));
+      return { name, detection, saved, contents };
+    }));
+
+    // Handle comparison is asynchronous and would auto-close an IndexedDB
+    // write transaction. Only reuse a binding verified before the transaction.
+    const handle = selectionHandle(descriptor);
+    const verified = new Map<string, number>();
+    if (handle) {
+      for (const record of await this.list()) {
+        if (!sameSelection(record, descriptor, input.name)) continue;
+        const old = selectionHandle(record.source);
+        if (old && await handle.isSameEntry(old).catch(() => false)) {
+          verified.set(record.id, record.detection.detectedAt);
+        }
+      }
+    }
+    input.signal?.throwIfAborted();
+    const imported = await this.db.transaction([STORE_GAMES, STORE_FILE_INDEX], 'readwrite', async transaction => {
       const games = transaction.objectStore(STORE_GAMES);
       const storedFiles = transaction.objectStore(STORE_FILE_INDEX);
       const records = await request<GameRecord[]>(games.getAll());
-      // Two download endpoints may share a basename. Never discard local
-      // files, handles or saves just because a URL looks like a local import.
-      const existing = records.find((record) => {
-        if (descriptor.kind === 'remote-archive' || record.source.kind === 'remote-archive') {
-          return descriptor.kind === record.source.kind &&
-            descriptor.remoteArchive?.url === record.source.remoteArchive?.url &&
-            JSON.stringify(descriptor.remoteArchive?.urls) === JSON.stringify(record.source.remoteArchive?.urls);
-        }
-        return record.name.toLowerCase() === name && record.detection.runtimeId === detection.runtimeId;
+      const previous = records.filter(record => {
+        if (!sameSelection(record, descriptor, input.name)) return false;
+        if (retry?.id === record.id) return true;
+        if (!handle && !selectionHandle(record.source)) return true;
+        return verified.get(record.id) === record.detection.detectedAt;
       });
-      const record: GameRecord = existing
-        ? { ...existing, source: descriptor, detection }
-        : {
-          id,
-          name: request_.name,
-          ...(request_.title ? { title: request_.title } : {}),
-          source: descriptor,
-          detection,
-          config: {},
-          addedAt: Date.now(),
-          lastPlayedAt: null,
-          playTimeMs: 0,
-          favorite: false,
-          tags: [],
-        };
-      const prefix = importedFilePrefix(record.id);
-      await request(storedFiles.delete(keyPrefixRange(prefix)));
-      await Promise.all(contents.map(async ({ path, bytes }) =>
-        request(storedFiles.put(bytes, prefix + path)),
-      ));
-      const saved = await putImportedRecord(games, record);
-      return { record: saved, replaced: existing !== undefined };
+      if (retry && !previous.some(record => record.id === retry.id &&
+          record.detection.detectedAt === retry.detection.detectedAt)) {
+        throw new Error('游戏记录已更改，请返回游戏库重试。');
+      }
+      const results: ImportResult[] = [];
+      for (const { name, detection, saved, contents } of pending) {
+        input.signal?.throwIfAborted();
+        const index = previous.findIndex(record => record.source.gameRoot === saved.gameRoot &&
+          (descriptor.kind === 'remote-archive' || retry?.id === record.id || handle ||
+           !record.detection.runtimeId || record.detection.runtimeId === detection.runtimeId));
+        // Upgrade a pre-discovery record in place, once. Never give siblings
+        // the same ID or transfer saves from a different selected collection.
+        const match = index >= 0 ? index : previous.findIndex(record =>
+          retry ? record.id === retry.id : record.source.gameRoot === undefined &&
+            (record.detection.runtimeId === null || (pending.length === 1 &&
+              (descriptor.kind === 'remote-archive' || record.detection.runtimeId === detection.runtimeId))));
+        const existing = match < 0 ? undefined : previous.splice(match, 1)[0];
+        const record: GameRecord = existing
+          ? { ...existing, name, source: saved, detection }
+          : {
+            id: createId(), name,
+            ...(input.title && pending.length === 1 ? { title: input.title } : {}),
+            source: saved, detection, config: {}, addedAt: Date.now(),
+            lastPlayedAt: null, playTimeMs: 0, favorite: false, tags: [],
+          };
+        const prefix = importedFilePrefix(record.id);
+        await request(storedFiles.delete(keyPrefixRange(prefix)));
+        await Promise.all(contents.map(({ path, bytes }) => request(storedFiles.put(bytes, prefix + path))));
+        results.push({ record: await putImportedRecord(games, record), replaced: !!existing });
+      }
+      input.signal?.throwIfAborted();
+      return results;
     });
-    this.rememberSelection(result.record, selection);
-    return result;
+    for (const { record } of imported) this.rememberSelection(record, selection);
+    const first = imported[0]!;
+    return imported.length > 1 ? { ...first, records: imported.map(({ record }) => record) } : first;
+  }
+
+  private async detectImportRoots(selected: ImportSource, signal?: AbortSignal): Promise<Candidate[]> {
+    let path = '';
+    for (let depth = 0; ; depth++) {
+      signal?.throwIfAborted();
+      const entries = await selected.source.list(path);
+      const candidate = await this.probeAtRoot(selected, path, entries);
+      if (candidate.detection.runtimeId !== null) return [candidate];
+      if (entries.length === 1 && childDirectory(entries[0]!)) {
+        if (depth >= MAX_WRAPPERS) return [candidate];
+        path = joinPath(path, entries[0]!);
+        continue;
+      }
+      // A mixed directory gets exactly one pass. Do not start a new wrapper
+      // budget inside each child, and do not descend into an identified game.
+      const found: Candidate[] = [];
+      for (const entry of entries) {
+        if (!childDirectory(entry)) continue;
+        signal?.throwIfAborted();
+        const child = await this.probeAtRoot(selected, joinPath(path, entry));
+        if (child.detection.runtimeId !== null) found.push(child);
+      }
+      return found.length ? found : [candidate];
+    }
+  }
+
+  private async probeAtRoot(selected: ImportSource, path: string, entries?: readonly string[]): Promise<Candidate> {
+    const view = new SubdirectoryGameSource(selected.source, path, false);
+    // Outer files are for native mounts only, never for deciding which folders
+    // to traverse. Do not decompress nested XP3s just to identify their names.
+    if (selected.original) {
+      const source = new CompositeGameSource(view.name, [view, selected.original]);
+      return { path, detection: await this.detect(source, false) };
+    }
+    const mounted = await this.withArchives(view, view.name, entries);
+    try {
+      return { path, detection: await this.detect(mounted, false) };
+    } finally {
+      await mounted.close?.();
+    }
   }
 
   private rememberSelection(record: GameRecord, files?: readonly File[]): void {
@@ -285,14 +403,17 @@ export class GameLibrary {
       },
     };
     const inputFiles = ordered.map(({ file }) => ({ path: file.name, file }));
-    const source = new CompositeGameSource(name, [this.contents(reader, true), new FileListSource(name, inputFiles)]);
-    return { source, descriptor, selection: ordered.map(({ file }) => file) };
+    reader.useStrictPaths();
+    return {
+      source: archiveToGameSource(reader), original: new FileListSource(name, inputFiles),
+      descriptor, selection: ordered.map(({ file }) => file),
+    };
   }
 
   /** Builds a source for detection before persisting the import. */
   private async materialise(
     request_: ImportRequest,
-  ): Promise<{ source: GameSource; descriptor: GameSourceDescriptor; files?: readonly ImportedFile[]; selection?: readonly File[] }> {
+  ): Promise<ImportSource> {
     switch (request_.source.kind) {
       case 'remote-archive':
         return this.mountLink(request_.source, request_.name, request_.signal, request_.password);
@@ -304,12 +425,12 @@ export class GameLibrary {
         const handle = request_.source.handle;
         if (!handle) throw new Error('a directory import needs a directory handle');
         const source = new FileSystemDirectorySource(handle.name, handle);
-        return { source: await this.withArchives(source, request_.name), descriptor: { kind: 'directory', handle } };
+        return { source, descriptor: { kind: 'directory', handle } };
       }
       case 'files': {
         const files = normaliseImportedFiles(request_.files ?? []);
         if (files.length === 0) throw new Error('a file import needs at least one file');
-        const source = await this.fromImportedFiles(request_.name, files);
+        const source = new FileListSource(request_.name, files);
         return {
           source,
           files,
@@ -351,7 +472,7 @@ export class GameLibrary {
         memory.addFile(path, new Uint8Array(await response.arrayBuffer()));
       }),
     );
-    return this.withArchives(memory, name);
+    return memory;
   }
 
   private fileStore(): IndexedDbStore {
@@ -370,6 +491,7 @@ export class GameLibrary {
     store: IndexedDbStore,
     name: string,
     runtimeId: string | null,
+    gameRoot?: string,
   ): Promise<GameSource> {
     const prefix = `${id}/`;
     const paths = (await store.list(prefix)).filter((path) => path.startsWith(prefix));
@@ -379,15 +501,28 @@ export class GameLibrary {
       const file = await store.readBlob(fullPath);
       if (file) entries.push({ path: fullPath.slice(prefix.length), file });
     }
+    if (gameRoot !== undefined) {
+      return this.withArchives(this.atGameRoot(new FileListSource(name, entries), gameRoot), name);
+    }
     return this.fromImportedFiles(name, entries, runtimeId);
   }
 
   private async mountLink(descriptor: GameSourceDescriptor, name: string, signal?: AbortSignal, password?: string) {
     const { reader, file, remoteArchive } = await openArchiveLink(descriptor.remoteArchive, signal, password);
+    reader.useStrictPaths();
     return {
-      source: new CompositeGameSource(name, [this.contents(reader, true), file]),
+      source: archiveToGameSource(reader), original: file,
       descriptor: { kind: 'remote-archive' as const, remoteArchive, ...((reader.encrypted ?? !!password) ? { encrypted: true } : {}) },
     };
+  }
+
+  /** Pre-discovery records used one implicit wrapper; new roots are absolute within the member tree. */
+  private async archiveView(selected: ImportSource, record: GameRecord): Promise<GameSource> {
+    const { source, original } = selected;
+    const top = record.source.gameRoot === undefined ? await source.list() : [];
+    const path = record.source.gameRoot ?? (top.length === 1 && top[0]!.endsWith('/') ? top[0]! : '');
+    const view = path ? new SubdirectoryGameSource(source, path) : source;
+    return new CompositeGameSource(record.name, [view, original!]);
   }
 
   private contents(reader: ArchiveReader, standalone: boolean): GameSource {
@@ -402,8 +537,9 @@ export class GameLibrary {
     if (files.length > 1 && (runtimeId === 'renpy' || looksLikeRenpyDirectory(files))) {
       return new FileListSource(name, files);
     }
-    const loose = new FileListSource(name, files.filter(({ path }) => !isArchivePath(path)));
-    const packages = files.filter(({ path }) => isArchivePath(path));
+    const isPackage = ({ path }: ImportedFile) => !path.includes('/') && isArchivePath(path);
+    const loose = new FileListSource(name, files.filter(file => !isPackage(file)));
+    const packages = files.filter(isPackage);
     if (!packages.length) return loose;
     const paths = packages.map(({ path }) => path).sort();
     return this.combine(loose, name, paths, new FileListSource(name, packages), files.length === 1);
@@ -438,6 +574,7 @@ export class GameLibrary {
       const standalonePackage = standalone && isStandaloneArchive(archivePath);
       try {
         const reader = await openGameSourceArchive(packages, archivePath, { validatePassword: standalonePackage });
+        if (isStandaloneArchive(archivePath)) reader.useStrictPaths();
         layers.push(this.contents(reader, standalonePackage));
       } catch (error) {
         // Native engines may still consume their own opaque packages. But a
@@ -458,7 +595,7 @@ export class GameLibrary {
 
   private async detectAndClose(source: GameSource): Promise<DetectionRecord> {
     try {
-      return await this.detect(source);
+      return await this.detect(source, false);
     } finally {
       await source.close?.();
     }
@@ -484,16 +621,20 @@ export class GameLibrary {
   /** Updates an existing directory binding only after the selected folder can be read. */
   async reselectDirectory(id: string, handle: FileSystemDirectoryHandle): Promise<GameRecord> {
     assertGameId(id);
+    const original = await this.get(id);
+    if (!original || original.source.kind !== 'directory') throw new Error('the directory game no longer exists');
     if (!(await hasPermission(handle))) throw new DirectoryPermissionError(id);
     const directory = new FileSystemDirectorySource(handle.name, handle);
-    if (!(await hasFiles(directory))) throw new Error('the selected game folder is empty');
-    const detection = await this.detectAndClose(await this.withArchives(directory, handle.name));
+    const view = this.atGameRoot(directory, original.source.gameRoot);
+    if (original.source.gameRoot && !(await view.isDirectory(''))) throw new Error('所选文件夹中找不到原游戏目录。');
+    if (!(await hasFiles(view))) throw new Error('the selected game folder is empty');
+    const detection = await this.detectAndClose(await this.withArchives(view, original.name));
 
     return this.db.transaction([STORE_GAMES], 'readwrite', async (transaction) => {
       const games = transaction.objectStore(STORE_GAMES);
       const current = await request<GameRecord | undefined>(games.get(id));
       if (current?.source.kind !== 'directory') throw new Error('the directory game no longer exists');
-      const updated: GameRecord = { ...current, source: { kind: 'directory', handle }, detection };
+      const updated: GameRecord = { ...current, source: { ...current.source, handle }, detection };
       await request(games.put(updated, id));
       return updated;
     });
@@ -501,14 +642,22 @@ export class GameLibrary {
 
   /** Restore a moved archive without replacing another game's record or saves. */
   async reselectArchive(id: string, input: ArchiveSelection, password?: string): Promise<GameRecord> {
+    return (await this.retryArchive(id, input, password)).record;
+  }
+
+  /** A previous failed import may now resolve to several games. */
+  async retryArchive(id: string, input: ArchiveSelection, password?: string): Promise<ImportResult> {
     assertGameId(id);
     const original = await this.get(id);
     const expected = original?.source.archive;
     if (!original || original.source.kind !== 'archive' || !expected) throw new Error('压缩包记录已删除。');
-    const { source, descriptor, selection } = await this.prepareArchive(input, original.name, password, expected);
-    const detection = await this.detectAndClose(source);
-    // A previous version may not have recognised the engine inside a wrapper directory.
-    if (original.detection.runtimeId !== null && detection.runtimeId !== original.detection.runtimeId) {
+    const selected = await this.prepareArchive(input, original.name, password, expected);
+    if (original.detection.runtimeId === null) {
+      return this.importSource({ name: original.name, source: original.source }, selected, original);
+    }
+    const { descriptor, selection } = selected;
+    const detection = await this.detectAndClose(await this.archiveView(selected, original));
+    if (detection.runtimeId !== original.detection.runtimeId) {
       throw new Error('所选压缩包与原游戏的引擎不符。');
     }
     const record = await this.db.transaction([STORE_GAMES], 'readwrite', async (transaction) => {
@@ -518,10 +667,14 @@ export class GameLibrary {
           current.source.archive.size !== expected.size || current.detection.detectedAt !== original.detection.detectedAt) {
         throw new Error('游戏记录已更改，请返回游戏库重试。');
       }
-      return putImportedRecord(games, { ...current, source: descriptor, detection });
+      return putImportedRecord(games, {
+        ...current,
+        source: { ...descriptor, gameRoot: original.source.gameRoot },
+        detection,
+      });
     });
     this.rememberSelection(record, selection);
-    return record;
+    return { record, replaced: true };
   }
 
   private async openArchiveSource(record: GameRecord, password?: string): Promise<GameSource> {
@@ -535,8 +688,8 @@ export class GameLibrary {
         if (!file || file.name !== part.name || file.size !== part.size) throw new ArchivePermissionError(record.id);
         return file;
       }));
-      const { source } = await this.prepareArchive(files, record.name, password, archive);
-      return source;
+      const selected = await this.prepareArchive(files, record.name, password, archive);
+      return this.archiveView(selected, record);
     } catch (error) {
       if (error instanceof DOMException &&
           ['NotAllowedError', 'NotFoundError', 'NotReadableError', 'SecurityError'].includes(error.name)) {
@@ -549,15 +702,17 @@ export class GameLibrary {
   private async openBaseSource(record: GameRecord, password?: string): Promise<GameSource> {
     const { source } = record;
     switch (source.kind) {
-      case 'remote-archive':
-        return (await this.mountLink(source, record.name, undefined, password)).source;
+      case 'remote-archive': {
+        const linked = await this.mountLink(source, record.name, undefined, password);
+        return this.archiveView(linked, record);
+      }
       case 'archive':
         return this.openArchiveSource(record, password);
       case 'directory': {
         if (!source.handle || !(await hasPermission(source.handle))) {
           throw new DirectoryPermissionError(record.id);
         }
-        const directory = new FileSystemDirectorySource(record.name, source.handle);
+        const directory = this.atGameRoot(new FileSystemDirectorySource(record.name, source.handle), source.gameRoot);
         let entries: readonly string[];
         try {
           entries = await directory.list('');
@@ -571,22 +726,23 @@ export class GameLibrary {
         return this.withArchives(directory, record.name, entries);
       }
       case 'files':
-        return this.openStoredSource(
-          record.id,
-          this.fileStore(),
-          record.name,
-          record.detection.runtimeId,
-        );
-      case 'local':
-        return this.openLocalSource(source.localPath ?? '', record.name);
+        return this.openStoredSource(record.id, this.fileStore(), record.name, record.detection.runtimeId, source.gameRoot);
+      case 'local': {
+        const local = await this.openLocalSource(source.localPath ?? '', record.name);
+        return this.withArchives(this.atGameRoot(local, source.gameRoot), record.name);
+      }
       default:
         throw new Error(`unsupported source kind: ${String(source.kind)}`);
     }
   }
 
+  private atGameRoot(source: GameSource, gameRoot?: string): GameSource {
+    return gameRoot ? new SubdirectoryGameSource(source, gameRoot) : source;
+  }
+
   /** Runs every registered provider's probe and records the outcome. */
-  async detect(source: GameSource): Promise<DetectionRecord> {
-    const outcome = await this.options.registry.discover(source);
+  async detect(source: GameSource, recursiveSuffixSearch = true): Promise<DetectionRecord> {
+    const outcome = await this.options.registry.discover(source, { recursiveSuffixSearch });
     const selected = outcome.selected;
 
     const availability = ((): DetectionRecord['availability'] => {
@@ -616,10 +772,19 @@ export class GameLibrary {
     };
   }
 
+  /** Retry the original link without putting its URL back into the form. */
+  async retryLink(id: string, signal?: AbortSignal, password?: string): Promise<ImportResult> {
+    const record = await this.get(id);
+    if (record?.source.kind !== 'remote-archive' || !record.source.remoteArchive) throw new Error('直链记录已删除。');
+    const input = { name: record.name, source: record.source, signal, password };
+    return this.importSource(input, await this.materialise(input), record);
+  }
+
   /** Re-detects a stored game, e.g. after an engine was added to the platform. */
   async redetect(id: string): Promise<GameRecord | null> {
     const record = await this.get(id);
     if (!record) return null;
+    if (record.source.kind === 'remote-archive' && !record.detection.runtimeId) return (await this.retryLink(id)).record;
     const source = await this.openSource(record);
     const detection = await this.detectAndClose(source);
     return this.patch(id, { detection });
@@ -666,13 +831,13 @@ function looksLikeRenpyDirectory(files: readonly ImportedFile[]): boolean {
   return webExport || desktopExport;
 }
 
-async function hasFiles(directory: FileSystemDirectorySource): Promise<boolean> {
+async function hasFiles(directory: GameSource): Promise<boolean> {
   const pending = [''];
   while (pending.length > 0) {
     const path = pending.pop()!;
     for (const entry of await directory.list(path)) {
       if (!entry.endsWith('/')) return true;
-      pending.push(joinPath(path, entry));
+      if (childDirectory(entry)) pending.push(joinPath(path, entry));
     }
   }
   return false;

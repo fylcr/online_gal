@@ -73,6 +73,8 @@ export interface ArchiveReader {
   /** Sum of all uncompressed entry sizes. */
   totalSize(): number;
   entryCount(): number;
+  /** Disable cross-directory basename aliases for a filesystem-style mount. */
+  useStrictPaths(): void;
 }
 
 /** Builds an index from a flat entry list, modelling directories implicitly. */
@@ -100,6 +102,12 @@ export class ArchiveIndex {
       else this.byBasename.set(base, [path]);
       this.registerAncestors(path);
     }
+  }
+
+  useStrictPaths(): void {
+    // Keep exact and case-insensitive path indexes; basename aliases could
+    // otherwise turn a sibling's unique script into this game's entry point.
+    this.byBasename.clear();
   }
 
   private registerAncestors(path: string): void {
@@ -199,6 +207,10 @@ export abstract class BaseArchiveReader implements ArchiveReader {
     protected readonly cacheLimitBytes = 64 * 1024 * 1024,
   ) {
     this.index = new ArchiveIndex(entries);
+  }
+
+  useStrictPaths(): void {
+    this.index.useStrictPaths();
   }
 
   list(dir = ''): readonly string[] {

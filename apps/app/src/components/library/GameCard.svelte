@@ -54,7 +54,7 @@
         <span class="rounded-xl bg-base-content px-3 py-1 text-center text-xs text-base-100">{blocked}</span>
         {#if onRetry}
           <button type="button" class="btn btn-sm" disabled={busy} aria-label={`重新识别 ${name}`}
-            title="选择原压缩包重新识别" onclick={onRetry}>重新识别</button>
+            title={game.source.kind === 'remote-archive' ? '从原直链重新识别' : '选择原压缩包重新识别'} onclick={onRetry}>重新识别</button>
         {/if}
       </div>
     {:else}

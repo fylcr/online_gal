@@ -173,10 +173,15 @@ export class Platform {
       return this.importArchive(single.file);
     }
     const name = deriveDroppedName(files);
+    // As with webkitdirectory, the picked folder itself is depth zero.
+    const prefix = name + '/';
+    const entries = files.every(file => file.path.startsWith(prefix))
+      ? files.map(({ path, file }) => ({ path: path.slice(prefix.length), file }))
+      : files;
     return this.library.import({
       name,
-      source: { kind: 'files', fileCount: files.length },
-      files,
+      source: { kind: 'files', fileCount: entries.length },
+      files: entries,
     });
   }
 

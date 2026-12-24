@@ -40,6 +40,7 @@ export class DefaultProbeContext implements ProbeContext {
   constructor(
     readonly source: GameSource,
     private readonly onWarn: ProbeLogger = () => {},
+    private readonly recursiveSuffixSearch = true,
   ) {}
 
   async has(path: string): Promise<boolean> {
@@ -133,7 +134,7 @@ export class DefaultProbeContext implements ProbeContext {
         if (visited > budget) return false;
         const path = joinPath(dir, entry);
         if (entry.endsWith('/')) {
-          queue.push(path.replace(/\/$/, ''));
+          if (this.recursiveSuffixSearch) queue.push(path.replace(/\/$/, ''));
         } else if (predicate(path)) {
           return true;
         }
@@ -244,8 +245,8 @@ export class RuntimeRegistry {
    *
    * Ranking: score desc, priority desc, registration order asc.
    */
-  async discover(source: GameSource): Promise<DiscoveryOutcome> {
-    const context = new DefaultProbeContext(source, this.options.onLog);
+  async discover(source: GameSource, options: { recursiveSuffixSearch?: boolean } = {}): Promise<DiscoveryOutcome> {
+    const context = new DefaultProbeContext(source, this.options.onLog, options.recursiveSuffixSearch);
     const results = await Promise.all(
       this.providers.map((provider) =>
         this.probeProvider(provider, source, context),
