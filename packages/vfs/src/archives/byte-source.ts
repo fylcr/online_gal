@@ -113,33 +113,49 @@ export async function openHttpByteSource(
   let size: number | undefined;
   let version: string | undefined;
   let invalid = false;
+  let hiddenRange = false;
 
-  async function readRange(offset: number, length: number, signal?: AbortSignal): Promise<Uint8Array> {
-    checkRange(offset, length);
+  async function request(range: string | null, signal?: AbortSignal, retry = false): Promise<Response> {
     signal?.throwIfAborted();
-    if (invalid) throw new Error('archive source version changed, reopen the archive');
-    if (size !== undefined) length = Math.min(length, Math.max(0, size - offset));
-    if (length === 0) return new Uint8Array();
-    const end = offset + length - 1;
     const requestHeaders = new Headers(headers);
-    requestHeaders.set('Range', `bytes=${offset}-${end}`);
+    if (range === null) requestHeaders.delete('Range');
+    else requestHeaders.set('Range', range);
     let response: Response;
     try {
       response = await fetch(url, {
-        headers: requestHeaders, signal, cache: 'no-store',
+        method: range === null ? 'HEAD' : 'GET', headers: requestHeaders, signal,
+        cache: retry ? 'default' : 'no-store',
         ...(options.anonymous ? { credentials: 'omit', referrerPolicy: 'no-referrer' } as const : {}),
       });
     } catch (error) {
       signal?.throwIfAborted();
       throw new Error('archive HTTP range request failed, check the connection and CORS', { cause: error });
     }
-    const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get('Content-Range') ?? '');
+    // Some CDNs ignore the first Range (especially after HEAD). Discard the
+    // entire response and retry once without Chromium's forced no-cache headers.
+    if (options.anonymous && range !== null && !retry && response.status === 200) {
+      await response.body?.cancel();
+      return request(range, signal, true);
+    }
+    return response;
+  }
+
+  async function load(offset: number, length: number, signal?: AbortSignal, checkEnd = false): Promise<Uint8Array> {
+    const end = offset + length - 1;
+    const response = await request(`bytes=${offset}-${checkEnd ? end + 1 : end}`, signal);
+    const rangeHeader = response.headers.get('Content-Range');
+    const range = /^bytes (\d+)-(\d+)\/(\d+)$/i.exec(rangeHeader ?? '');
     const total = Number(range?.[3]);
     const currentVersion = response.headers.get('ETag') ?? response.headers.get('Last-Modified') ?? undefined;
     const encoding = response.headers.get('Content-Encoding');
     const declaredLength = response.headers.get('Content-Length');
-    const valid = response.status === 206 && range && Number(range[1]) === offset &&
-      Number(range[2]) === end && Number.isSafeInteger(total) && total > end &&
+    // Only an initially CORS-filtered direct link can use the HEAD fallback.
+    // Never reinterpret malformed or disappearing exposed headers as hidden.
+    const matches = range
+      ? Number(range[1]) === offset && Number(range[2]) === end && Number.isSafeInteger(total) && total > end
+      : rangeHeader === null && options.anonymous && response.type === 'cors' &&
+        (size === undefined || hiddenRange) && declaredLength === String(length);
+    const valid = response.status === 206 && matches &&
       (!encoding || encoding === 'identity') && (declaredLength === null || Number(declaredLength) === length);
     if (size !== undefined && ((response.status === 206 && range && total !== size) ||
         (valid && version !== currentVersion) || response.status === 416 || response.status === 412)) {
@@ -149,7 +165,7 @@ export async function openHttpByteSource(
     }
     if (!valid || !response.body) {
       await response.body?.cancel();
-      throw new Error(`archive HTTP range rejected (${response.status}); expected 206 with exposed Content-Range`);
+      throw new Error(`archive HTTP range rejected (${response.status}); expected 206 with exposed Content-Range or verified length`);
     }
     const reader = response.body.getReader();
     const result = new Uint8Array(length);
@@ -169,12 +185,39 @@ export async function openHttpByteSource(
     signal?.throwIfAborted();
     if (received !== length) throw new Error(`archive HTTP range returned ${received} bytes, expected ${length}`);
     if (invalid) throw new Error('archive source version changed, reopen the archive');
-    size = total;
-    version = currentVersion;
+    if (size === undefined) {
+      version = currentVersion;
+      if (range) size = total;
+      else hiddenRange = true;
+    }
     return result;
   }
 
-  await readRange(0, 1, options.signal);
-  const pinnedSize = size!;
+  await load(0, 1, options.signal);
+  if (size === undefined) {
+    // A 206 Content-Length describes only its slice, never the archive.
+    const head = await request(null, options.signal);
+    const length = head.headers.get('Content-Length') ?? '';
+    const encoding = head.headers.get('Content-Encoding');
+    const headVersion = head.headers.get('ETag') ?? head.headers.get('Last-Modified');
+    await head.body?.cancel();
+    if (head.status !== 200 || !/^\d+$/.test(length) || !Number.isSafeInteger(Number(length)) ||
+        Number(length) < 1 || (encoding && encoding !== 'identity')) {
+      throw new Error('archive HTTP range rejected (206); expected exposed Content-Range or HEAD Content-Length');
+    }
+    if (version && headVersion && version !== headVersion) throw new Error('archive source version changed, reopen the archive');
+    size = Number(length);
+    // Straddle the advertised EOF. A correct server clamps this two-byte
+    // request to one byte; a stale HEAD or a fixed-size slice must not pass.
+    await load(size - 1, 1, options.signal, true);
+  }
+  const pinnedSize = size;
+  async function readRange(offset: number, length: number, signal?: AbortSignal): Promise<Uint8Array> {
+    checkRange(offset, length);
+    signal?.throwIfAborted();
+    if (invalid) throw new Error('archive source version changed, reopen the archive');
+    length = Math.min(length, Math.max(0, pinnedSize - offset));
+    return length === 0 ? new Uint8Array() : load(offset, length, signal);
+  }
   return { async size() { return pinnedSize; }, readRange, ...(version ? { validator: version } : {}) };
 }

@@ -43,9 +43,9 @@ export function parseArchiveLinks(input: string | readonly string[]) {
 function explain(error: unknown): never {
   const message = error instanceof Error ? error.message : '';
   if (message.includes('version changed')) throw new Error('远程压缩包已变化，请重新添加该直链。');
-  if (message.includes('range rejected (200)')) throw new Error('服务器未支持分段读取（HTTP 206），已停止下载。请检查是否为文件直链。');
+  if (message.includes('range rejected (200)')) throw new Error('分段请求重试后仍返回 HTTP 200 而非 206，已停止下载。请检查直链或稍后重试。');
   if (/range rejected \((401|403|404|410)\)/.test(message)) throw new Error('文件不可访问，请检查直链是否过期或需要登录。');
-  if (message.includes('range rejected')) throw new Error('分段响应无效：请确认返回 HTTP 206，并通过 CORS 暴露 Content-Range。');
+  if (message.includes('range rejected')) throw new Error('无法验证分段响应。请确认服务器返回 HTTP 206，并通过 CORS 暴露 Content-Range，或允许 HEAD 查询文件大小。');
   throw new Error('直链读取失败，请检查网络、链接有效期及服务器跨域设置（CORS）。');
 }
 

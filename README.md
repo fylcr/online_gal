@@ -8,7 +8,7 @@
 
 **压缩包直链**：在「添加游戏 → 压缩包直链」粘贴可信的 ZIP、7z 或 RAR 文件下载地址，点击「从直链添加」。单卷按文件签名识别格式，无需文件后缀。分卷请每行粘贴一个直链，填全所有卷，且链接路径末尾必须保留原分卷文件名。使用 HTTPS 主站时请提供 HTTPS 直链。浏览器直接向源站按需请求数据，不发送 Cookie，不经本站代理。完整地址（包括签名参数）会保存在本机浏览器；不要分享含私密参数的链接。每次启动需要联网，临时链接过期后需重新添加。相同地址更新原记录，不同地址不会覆盖同名本地游戏。
 
-源站必须支持单段 HTTP Range（返回 `206 Partial Content` 和正确的 `Content-Range`），不要对压缩包再做 HTTP 内容压缩。跨域时需用 `Access-Control-Allow-Origin` 允许本站，并设置 `Access-Control-Expose-Headers: Content-Range, ETag, Content-Encoding`。不支持分段读取时会拒绝导入，不自动退回整包下载。网盘分享页、需要登录的链接不适用。
+源站必须支持单段 HTTP Range（返回 `206 Partial Content` 和正确的 `Content-Range`），不要对压缩包再做 HTTP 内容压缩。跨域时需用 `Access-Control-Allow-Origin` 允许本站，建议设置 `Access-Control-Expose-Headers: Content-Range, ETag, Content-Encoding`。若浏览器看不到 `Content-Range`，直链还需支持 `HEAD` 查询文件总大小、每段返回准确的 `Content-Length`，并能将越过文件末尾的范围截短。分段请求若返回 `200`，会取消响应并重试一次，仍失败则停止，不回退到整包下载。网盘分享页、需要登录的链接不适用。
 
 **大文件与固实压缩包**：按需读取不等于可以跳过解密、解码和校验。加密 ZIP 的局部读取仍需流式校验整个目标文件，单个加密成员超过 512 MiB 时请先解压。固实压缩包里的数据可能依赖前面的内容。对未加密 7z 中单一 LZMA2 编码且无额外过滤器的大压缩块，局部读取可以从最近的字典重置点开始。频繁跳读仍可能反复解码，启动明显慢于直接读取文件夹。若提示 `7z decode work budget exceeded`，或启动耗时过长，建议先解压并选择「本地文件夹」。
 

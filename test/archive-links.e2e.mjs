@@ -8,24 +8,33 @@ export async function exerciseLinks(page, site, dir, fixtures) {
   const files = new Map(await Promise.all(fixtures.map(async ([f]) => [f, await readFile(join(dir, f))])));
   files.set('share', Buffer.from('<!doctype html><title>not an archive</title>'));
   const reads = [];
+  let afterHead = false;
   const server = createServer((req, res) => {
     const uri = new URL(req.url, 'http://localhost');
     const path = uri.pathname.slice(1);
     const bytes = files.get(uri.searchParams.get('file') ?? path);
     const match = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range ?? '');
-    reads.push({ path, range: req.headers.range, cookie: req.headers.cookie, referrer: req.headers.referer });
+    const read = { path, method: req.method, range: req.headers.range, cookie: req.headers.cookie, referrer: req.headers.referer, length: 0 };
+    reads.push(read);
     if (path !== 'no-cors') res.setHeader('Access-Control-Allow-Origin', new URL(site).origin);
-    if (path !== 'hidden') res.setHeader('Access-Control-Expose-Headers', 'Content-Range, ETag');
-    if (path === 'whole') {
+    const filtered = path === 'sample-zip.zip';
+    if (path !== 'hidden' && !filtered) res.setHeader('Access-Control-Expose-Headers', 'Content-Range, ETag');
+    if (filtered && bytes && req.method === 'HEAD' && !match && uri.searchParams.get('ticket') === 'fixture-only') {
+      afterHead = true;
+      return res.writeHead(200, { 'Content-Length': bytes.length }).end();
+    }
+    if (path === 'whole' || (filtered && afterHead)) {
+      afterHead = false;
+      read.ignored = true;
       res.writeHead(200, { 'Content-Length': 8000000 });
       res.flushHeaders(); // The client must refuse without waiting for the body.
       return;
     }
     if (path === 'slow') return;
     if (!bytes || !match || uri.searchParams.get('ticket') !== 'fixture-only') return res.writeHead(403).end();
-    const start = Number(match[1]), end = Number(match[2]);
-    if (start > end || end >= bytes.length) return res.writeHead(416).end();
-    reads.at(-1).length = end - start + 1;
+    const start = Number(match[1]), end = Math.min(Number(match[2]), bytes.length - 1);
+    if (start > end) return res.writeHead(416).end();
+    read.length = end - start + 1;
     res.writeHead(206, { 'Content-Range': 'bytes ' + start + '-' + end + '/' + bytes.length,
       'Content-Length': end - start + 1, ETag: '"fixture-v1"' });
     res.end(bytes.subarray(start, end + 1));
@@ -79,8 +88,14 @@ export async function exerciseLinks(page, site, dir, fixtures) {
       const record = result.remote.find(g => g.link.url === link);
       assert(record);
       assert.equal(record.link.size, files.get(file).length);
-      assert.equal(record.link.validator, '"fixture-v1"');
+      assert.equal(record.link.validator, i === 0 ? undefined : '"fixture-v1"');
       assert.equal(reads[0]?.range, 'bytes=0-0');
+      if (!i) {
+        assert.equal(reads[1].method, 'HEAD');
+        assert.equal(reads[2].ignored, true);
+        assert.equal(reads[3].range, reads[2].range);
+        assert.equal(reads[3].length, 1);
+      }
       const total = reads.reduce((n, r) => n + r.length, 0);
       assert(total > 0 && total < record.link.size);
       assert(!(await page.locator('body').innerText()).includes('fixture-only'));
@@ -97,8 +112,10 @@ export async function exerciseLinks(page, site, dir, fixtures) {
       assert.match(await card.innerText(), /直链/);
       await card.click();
       await page.locator('canvas[aria-label="游戏画面"]').waitFor({ state: 'visible' });
-      assert(reads.length > 1 && reads.every(r => r.length && !r.cookie && !r.referrer));
-      console.log(file, 'remote import bytes', total, 'reopened with', reads.length, 'range requests');
+      assert(reads.every(r => !r.cookie && !r.referrer && (r.length || r.ignored || r.method === 'HEAD')));
+      const ranges = reads.filter(r => r.length);
+      assert(ranges.length > 1);
+      console.log(file, 'remote import bytes', total, 'reopened with', ranges.length, 'range requests');
       await page.goto(site, { waitUntil: 'domcontentloaded' });
       await page.locator('input[accept=".zip,.7z,.rar"]').waitFor({ state: 'attached' });
     }
