@@ -4,7 +4,7 @@ import type { ArchiveReader } from './reader.js';
 import { AsarArchiveReader } from './asar.js';
 import { NsaArchiveReader } from './nsa.js';
 import { Xp3ArchiveReader } from './xp3.js';
-import { ZipArchiveReader } from './zip.js';
+import { ZipArchiveReader, type ZipOpenOptions } from './zip.js';
 import { blobByteSource, checkedByteSource, gameSourceByteSource, type ByteSource } from './byte-source.js';
 import { joinArchiveVolumes, orderArchiveVolumes } from './volumes.js';
 
@@ -32,7 +32,7 @@ export const ARCHIVE_EXTENSIONS = [
   '.asar',
 ] as const;
 
-export interface OpenArchiveOptions {
+export interface OpenArchiveOptions extends Pick<ZipOpenOptions, 'maxParallelReads'> {
   /** Download links must not fall through to engine-specific package readers. */
   readonly standaloneOnly?: boolean;
   /** XP3 decryption key, when the game's `startup.tjs` exposed one. */

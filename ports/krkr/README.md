@@ -16,7 +16,7 @@ OnlineGal 的原生 KiriKiri 引擎使用 [KRKRSDL3](https://github.com/krkrsdl3
 
 独立页面使用 `index.html?xp3=/data.xp3` 时，XP3 服务器需要支持 `HEAD`、`206 Partial Content` 和 `Content-Range`。应用 iframe 通过宿主的 `GameSource` 读取主 XP3，并允许引擎在同一游戏目录内按需查找补丁包和散装脚本。独立 HTTP 模式仍只访问指定的 XP3，不会向服务器探测其他文件。
 
-宿主按 512 KiB 分页，最多缓存 32 页。连续大块读取每批最多 4 页，直接写入 WASM 内存，避免挤出常用的索引和脚本页。对于 ZIP 中未加密、未压缩的条目，VFS 最多并行读取 4 个分段；压缩和加密条目继续走原有解码和验证流程。
+宿主按 512 KiB 分页，最多缓存 32 页。连续大块读取每批最多 16 页（8 MiB），直接写入 WASM 内存，避免挤出常用的索引和脚本页。对于 ZIP 中未加密、未压缩的条目，每个 VFS 读取器默认最多并行读取 16 个分段。打开归档时可用 `maxParallelReads` 将并发数调低（整数 1–16），不改变每批的字节上限。压缩和加密条目继续走原有解码和验证流程。
 
 Alpha 构建先验证固定版本的引擎文件，再在应用输出目录中用本仓库的 `storage.js` 替换 `onlinegal-storage.js`。发布清单记录实际交付文件的大小和摘要，并保留原始文件信息；不修改下载缓存。
 

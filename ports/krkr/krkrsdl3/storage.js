@@ -10,7 +10,8 @@ function createKrkrStorage(params, browser = window) {
   const pages = new Map();
   const pageBytes = 512 * 1024;
   const maxPages = 32;
-  const maxBatchPages = 4;
+  // One 8 MiB batch can feed all 16 ZIP range workers. The reader may use fewer.
+  const maxBatchPages = 16;
   const stats = { reads: 0, bytes: 0 };
 
   function sourceKey(path) {

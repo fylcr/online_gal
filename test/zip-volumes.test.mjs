@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import test from 'node:test';
 import { inspect } from 'node:util';
 import { blobByteSource } from '../packages/vfs/dist/archives/byte-source.js';
-import { ZipArchiveReader } from '../packages/vfs/dist/archives/zip.js';
+import { ZipArchiveReader, openArchive } from '../packages/vfs/dist/archives/index.js';
 
 const { BlobWriter, SplitDataWriter, Uint8ArrayReader, ZipWriter, ERR_INVALID_AUTHENTICATION_CODE, ERR_INVALID_CRC32 } =
   createRequire(new URL('../packages/vfs/package.json', import.meta.url))('@zip.js/zip.js');
@@ -116,56 +116,65 @@ test('encrypted ranges charge the entire declared decode before reading even a s
 
 test('STORED bulk reads preserve order, limit concurrency and drain failed ranges before unlocking', async t => {
   const page = 512 * 1024;
-  const data = new Uint8Array(randomBytes(6 * page));
+  const data = new Uint8Array(randomBytes(18 * page));
   const writer = new ZipWriter(new BlobWriter(), { useWebWorkers: false });
   await writer.add('pack.xp3', new Uint8ArrayReader(data), { level: 0 });
   const source = blobByteSource(await writer.close());
-  let phase = 'open', active = 0, peak = 0, aborted = 0;
-  const requests = [];
-  const failure = new Error('failed range');
-  const zip = await ZipArchiveReader.open('game.zip', {
-    size: source.size,
-    async readRange(offset, length, signal) {
-      if (phase === 'open') return source.readRange(offset, length, signal);
-      const i = requests.push([offset, length]);
-      if (phase === 'fail' && length === 1) assert.equal(active, 0, 'next read ran before cancellation drained');
-      peak = Math.max(peak, ++active);
-      try {
-        if (phase === 'fail' && length > 1) {
-          if (i === 2) {
-            await Promise.resolve(); // let all four reads start before one fails
-            throw failure;
+  for (const value of [0, -1, 1.5, 17, NaN, Infinity]) {
+    await assert.rejects(ZipArchiveReader.open('game.zip', source, { maxParallelReads: value }), /maxParallelReads/);
+  }
+
+  for (const options of [{}, { maxParallelReads: 3 }, { maxParallelReads: 1 }]) {
+    const limit = options.maxParallelReads ?? 16;
+    await t.test(`peak ${limit}`, async t => {
+      let phase = 'open', active = 0, peak = 0, aborted = 0;
+      const requests = [];
+      const failure = new Error('failed range');
+      const zip = await openArchive('game.zip', {
+        size: source.size,
+        async readRange(offset, length, signal) {
+          if (phase === 'open') return source.readRange(offset, length, signal);
+          const i = requests.push([offset, length]);
+          if (phase === 'fail' && length === 1) assert.equal(active, 0, 'next read ran before cancellation drained');
+          peak = Math.max(peak, ++active);
+          try {
+            if (phase === 'fail' && length > 1) {
+              if (i === Math.min(2, limit)) {
+                await Promise.resolve(); // let all workers start before one fails
+                throw failure;
+              }
+              await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+              await new Promise(resolve => setImmediate(resolve));
+              aborted++;
+              signal.throwIfAborted();
+            }
+            if (i === 1) await new Promise(resolve => setImmediate(resolve));
+            return await source.readRange(offset, length, signal);
+          } finally {
+            active--;
           }
-          await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
-          await new Promise(resolve => setImmediate(resolve));
-          aborted++;
-          signal.throwIfAborted();
-        }
-        if (i === 1) await new Promise(resolve => setImmediate(resolve));
-        return await source.readRange(offset, length, signal);
-      } finally {
-        active--;
-      }
-    },
-  });
-  t.after(() => zip.close());
-  await zip.readRange('pack.xp3', 0, 1); // validate the local header once
-  phase = 'read';
-  assert.deepEqual(await zip.readRange('pack.xp3', 19, 5 * page + 7), data.slice(19, 19 + 5 * page + 7));
-  assert.equal(peak, 4);
-  const first = requests[0][0];
-  assert.deepEqual(requests, Array.from({ length: 6 }, (_, i) => [first + i * page, i === 5 ? 7 : page]));
-  requests.length = 0;
-  peak = 0;
-  phase = 'fail';
-  const failed = zip.readRange('pack.xp3', 19, 5 * page);
-  const next = zip.readRange('pack.xp3', 20, 1);
-  await assert.rejects(failed, error => error === failure);
-  assert.equal(aborted, 3);
-  assert.deepEqual(await next, data.slice(20, 21));
-  assert.equal(requests.length, 5);
-  assert.equal(peak, 4);
-  assert.equal(active, 0);
+        },
+      }, options);
+      t.after(() => zip.close());
+      await zip.readRange('pack.xp3', 0, 1); // validate the local header once
+      phase = 'read';
+      assert.deepEqual(await zip.readRange('pack.xp3', 19, 17 * page + 7), data.subarray(19, 19 + 17 * page + 7));
+      assert.equal(peak, limit);
+      const first = requests[0][0];
+      assert.deepEqual(requests, Array.from({ length: 18 }, (_, i) => [first + i * page, i === 17 ? 7 : page]));
+      requests.length = 0;
+      peak = 0;
+      phase = 'fail';
+      const failed = zip.readRange('pack.xp3', 19, 17 * page);
+      const next = zip.readRange('pack.xp3', 20, 1);
+      await assert.rejects(failed, error => error === failure);
+      assert.equal(aborted, limit - 1);
+      assert.deepEqual(await next, data.slice(20, 21));
+      assert.equal(requests.length, limit + 1);
+      assert.equal(peak, limit);
+      assert.equal(active, 0);
+    });
+  }
 });
 
 test('unencrypted DEFLATE ranges still stop early with validation enabled', async t => {

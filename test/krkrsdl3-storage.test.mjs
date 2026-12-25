@@ -75,7 +75,7 @@ test('hosted XP3 reads sibling packs and loose scripts only inside the mounted g
   assert.deepEqual(reads, Array.from(files.keys(), key => [key, 0, 1]));
 });
 
-test('KRKR batches at most four pages and retains hot pages across a large unaligned read', async () => {
+test('KRKR batches at most 16 pages and retains hot pages across a large unaligned read', async () => {
   const page = 512 * 1024;
   const requests = [];
   const size = 40 * page + 7;
@@ -103,9 +103,10 @@ test('KRKR batches at most four pages and retains hot pages across a large unali
     assert.equal(module.HEAPU8[at], i);
   }
   assert.equal(module.HEAPU8[8 + size - 19], 0xff);
-  assert.deepEqual(requests.slice(0, 3), [[2 * page, page], [0, 2 * page], [3 * page, 4 * page]]);
-  assert.deepEqual(requests.at(-1), [40 * page, 7]);
-  assert.ok(requests.every(([, length]) => length <= 4 * page));
+  assert.deepEqual(requests, [
+    [2 * page, page], [0, 2 * page],
+    [3 * page, 16 * page], [19 * page, 16 * page], [35 * page, 5 * page], [40 * page, 7],
+  ]);
   assert.equal(await read(2 * page, 1), 1);
   assert.equal(mount.stats.bytes, size);
 });

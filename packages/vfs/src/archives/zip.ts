@@ -9,11 +9,13 @@ import {
 // A STORED slice maps directly to the input. Keep one engine page in a
 // single range request; compressed streams and index reads still use 64 KiB.
 const STORED_RANGE_BYTES = 512 * 1024;
-const STORED_PARALLEL_READS = 4;
+const MAX_STORED_PARALLEL_READS = 16;
 const ENTRY_LIMIT = 32_768;
 const DECODE_BYTES = 512 * 1024 * 1024;
 
 export interface ZipOpenOptions extends ArchiveReadOptions {
+  /** Per-reader concurrency for unencrypted STORED ranges (1–16, default 16). */
+  readonly maxParallelReads?: number;
   readonly password?: string;
   /** Ordered sizes of native split ZIP disks (.z01, ..., .zip) in the concatenated source. */
   readonly diskSizes?: readonly number[];
@@ -73,6 +75,7 @@ export class ZipArchiveReader extends BaseArchiveReader {
     private readonly zip: ZipReader<ByteSource>,
     private readonly records: ReadonlyMap<string, FileEntry>,
     private readonly readError: (path: string, error: unknown) => unknown,
+    private readonly maxParallelReads: number,
     password?: string,
   ) {
     super(name, entries);
@@ -80,7 +83,10 @@ export class ZipArchiveReader extends BaseArchiveReader {
   }
 
   static async open(name: string, source: ByteSource, options: ZipOpenOptions = {}): Promise<ZipArchiveReader> {
-    const { signal, password } = options;
+    const { signal, password, maxParallelReads = MAX_STORED_PARALLEL_READS } = options;
+    if (!Number.isInteger(maxParallelReads) || maxParallelReads < 1 || maxParallelReads > MAX_STORED_PARALLEL_READS) {
+      throw new RangeError(`maxParallelReads must be an integer from 1 to ${MAX_STORED_PARALLEL_READS}`);
+    }
     const checked = await checkedByteSource(source, signal);
     const size = await checked.size();
     const offsets = await zipDiskOffsets(size, options);
@@ -137,7 +143,9 @@ export class ZipArchiveReader extends BaseArchiveReader {
       }
       signal?.throwIfAborted();
       input.finishIndex();
-      return new ZipArchiveReader(name, entries, checked, input, zip, records, zipReadError, encrypted ? password : undefined);
+      return new ZipArchiveReader(
+        name, entries, checked, input, zip, records, zipReadError, maxParallelReads, encrypted ? password : undefined,
+      );
     } catch (error) {
       await zip.close();
       throw error;
@@ -202,7 +210,7 @@ export class ZipArchiveReader extends BaseArchiveReader {
             result.set(await this.source.readRange(start + at, length, owner), at);
           }
         };
-        const workers = Array.from({ length: Math.min(STORED_PARALLEL_READS, Math.ceil(count / STORED_RANGE_BYTES)) }, copy);
+        const workers = Array.from({ length: Math.min(this.maxParallelReads, Math.ceil(count / STORED_RANGE_BYTES)) }, copy);
         try {
           await Promise.all(workers);
         } catch (error) {
