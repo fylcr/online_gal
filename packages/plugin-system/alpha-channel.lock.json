@@ -1,11 +1,11 @@
 {
   "format": 1,
   "repository": "fylcr/online_gal",
-  "releaseTag": "manager-v0.0.5-alpha-r7",
-  "asset": "online-gal.manager-0.1.0_289a0ded4491.tar.gz",
-  "archiveSha256": "37a3f18142e8727082b07e4a4ada667cd67926afc7fb87986d73577ff78e2f01",
-  "sourceSha": "9bb94fed152bce4a535d94db90a5181bc278463a",
-  "manifestSha256": "4afc93643b4edcbafedd39cfa821e80d8a44e1c764e9de7cdbf0c12139a10e83",
+  "releaseTag": "manager-v0.0.5-alpha-r8",
+  "asset": "online-gal.manager-0.1.0_6172d93a742f.tar.gz",
+  "archiveSha256": "e013379ffbf58e022942761072b3cf53846acc235b3a122d2f9a03888afcd78d",
+  "sourceSha": "7104268a8ee322e1f30706bb7a1ada0456e590cf",
+  "manifestSha256": "44a8a0094a630ecf19e51199eee1123cf5a3da0938c374fcedb3a695929d7bcc",
   "diagnostics": {
     "asset": "online-gal.diagnostics-0.0.1-alpha_8d9c3f5be8fd.tar.gz",
     "archiveSha256": "c44108ad080ef9dd11647ebd0ee5a9b58a71288a3d88518a7bbc979316f00f7f",
@@ -135,8 +135,8 @@
         },
         {
           "name": "onlinegal-storage.js",
-          "size": 5747,
-          "sha256": "eaba3364c52e76ce014e46452945093d1b33a7ee874b14aa2d03a875416e36af"
+          "size": 5830,
+          "sha256": "5b2abbba402fe8b162c016d41e7db9ea504180825db110824bf2ce9e8f5f8910"
         }
       ],
       "managerOverlay": {
