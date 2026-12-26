@@ -1,6 +1,7 @@
 export const IMPORT_OPENED_KEY = 'online-gal:import-dialog-opened';
 const IMPORT_HASH = '#add-game';
-export const GUIDE_LINK = '/library' + IMPORT_HASH;
+// Use the directory URL: the plugin kernel's /library redirect loses Swup's fragment.
+export const GUIDE_LINK = '/library/' + IMPORT_HASH;
 
 let openedHere = false;
 

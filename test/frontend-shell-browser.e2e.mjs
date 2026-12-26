@@ -114,10 +114,11 @@ try {
   const guide = page.getByRole('link', { name: '前往游戏库添加游戏' });
   await guide.waitFor();
   assert.equal(await page.locator('[data-dock]').isVisible(), false);
+  assert.equal(await guide.getAttribute('href'), '/library/#add-game');
   await guide.click();
   const firstImport = page.getByRole('dialog', { name: '添加游戏', exact: true });
   await firstImport.waitFor();
-  await page.waitForURL(`${origin}/library`);
+  await page.waitForURL(`${origin}/library/`);
   await page.keyboard.press('Escape');
   await firstImport.waitFor({ state: 'hidden' });
   await page.getByRole('link', { name: '主页', exact: true }).click();

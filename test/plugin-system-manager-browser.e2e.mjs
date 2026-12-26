@@ -120,6 +120,15 @@ test('assembled manager retains deep links, offline, and one-guarded hard reload
   assert.match(await page.title(), /设置/);
   await context.setOffline(false);
 
+  // Swup follows the kernel's directory redirects, which can lose a fragment.
+  await page.goto(`${origin}/`);
+  await page.getByRole('link', { name: '前往游戏库添加游戏' }).click();
+  await page.getByRole('dialog', { name: '添加游戏', exact: true }).waitFor();
+  assert.equal(page.url(), `${origin}/library/`);
+  await page.keyboard.press('Escape');
+  await page.locator('[data-dock] a[href="/"]').click();
+  await page.getByRole('heading', { name: '最近游玩' }).waitFor();
+
   const installed = await page.evaluate(async () => {
     const response = await fetch('/__kernel/api/install', {
       method: 'POST', headers: { 'content-type': 'application/json' },
