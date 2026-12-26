@@ -113,6 +113,9 @@ try {
   await page.goto(origin);
   const guide = page.getByRole('link', { name: '前往游戏库添加游戏' });
   await guide.waitFor();
+  assert.equal(await page.title(), '主页');
+  assert.equal(await page.locator('#page-title').innerText(), '主页');
+  assert.equal(await page.locator('#site-name').innerText(), 'Online Gal');
   assert.equal(await page.locator('[data-dock]').isVisible(), false);
   assert.equal(await guide.getAttribute('href'), '/library/#add-game');
   await guide.click();
@@ -123,6 +126,8 @@ try {
   await firstImport.waitFor({ state: 'hidden' });
   await page.getByRole('link', { name: '主页', exact: true }).click();
   await page.getByText('暂无游玩记录', { exact: true }).waitFor();
+  assert.equal(await page.title(), '主页');
+  assert.equal(await page.locator('#page-title').innerText(), '主页');
   await page.getByRole('heading', { name: '推荐' }).waitFor();
   await page.getByRole('link', { name: '进入游戏库', exact: true }).click();
   await page.waitForURL(`${origin}/library`);

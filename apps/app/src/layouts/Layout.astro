@@ -51,7 +51,7 @@ const pathname = Astro.url.pathname;
     {/* viewport-fit=cover makes env(safe-area-inset-*) report the notch / home bar (portrait dock). */}
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <link rel="icon" type="image/webp" href={logo.src} />
-    <title>{title} · online_gal</title>
+    <title>{pathname === '/' ? title : `${title} · online_gal`}</title>
   </head>
   <body class="min-h-dvh bg-base-100 font-sans text-base-content antialiased">
     {
@@ -70,8 +70,8 @@ const pathname = Astro.url.pathname;
                 {/* Serve the original asset without re-encoding it at icon size. */}
                 <img src={logo.src} alt="" width="48" height="48" class="size-10 sm:size-12" loading="eager" decoding="async" />
               </a>
-              <h1 id="page-title" class="transition-fade site-title min-w-0 wrap-anywhere text-lg leading-tight font-bold sm:text-2xl" data-home-page-title={pathname === '/' ? '' : undefined}>
-                {pathname === '/' ? <>online <span class="text-home-red">gal</span></> : heading}
+              <h1 id="page-title" class="transition-fade site-title min-w-0 wrap-anywhere text-lg leading-tight font-bold sm:text-2xl">
+                {heading}
               </h1>
               <div class="site-actions contents" role="group" aria-label="操作">
                 <button type="button" data-site-search-trigger aria-label="搜索游戏" aria-haspopup="dialog" aria-controls="site-search" aria-keyshortcuts="Control+k Meta+k" class="btn btn-ghost btn-circle" title="搜索游戏">

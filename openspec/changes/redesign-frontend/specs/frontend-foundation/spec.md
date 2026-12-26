@@ -67,11 +67,11 @@ Alpha 的颜色、圆角、边框与深度 MUST 使用 daisyUI 内置 `light` / 
 - **AND** 导航及卡片右键菜单仍可操作、可退出，游戏库可从汉堡菜单打开导入
 
 ### Requirement: Standalone home and library navigation
-根 `/` MUST 是独立于游戏库 `/library` 和文档站 `/docs/` 的主页，保留 Astro 静态输出和进入 `/library` 的链接。除新手指引首页隐藏 Dock 外，Dock MUST 提供主页、游戏库和设置三个入口，Logo MUST 链接回主页；`/play?id=` 的返回入口 MUST 指向 `/library`。
+根 `/` MUST 是独立于游戏库 `/library` 和文档站 `/docs/` 的主页，保留 Astro 静态输出和进入 `/library` 的链接。新手指引和常规主页的页眉标题与浏览器标签标题 MUST 均为「主页」。除新手指引首页隐藏 Dock 外，Dock MUST 提供主页、游戏库和设置三个入口，Logo MUST 链接回主页；`/play?id=` 的返回入口 MUST 指向 `/library`。
 
 #### Scenario: 主站新手指引与文档首页使用相同的首屏设计
 - **WHEN** 新用户在同一设备分别打开 `/` 的新手指引和 `/docs/`
-- **THEN** 两页的页眉站名和首屏标题均显示 `online gal`，`gal`、按钮与列车插画使用相同的信号红；宽屏左文右图，窄屏单列
+- **THEN** 主站首屏标题显示 `Online Gal`，文档首页保留 `online gal`；两页的第二个单词、按钮与列车插画使用相同的信号红；宽屏左文右图，窄屏单列
 - **AND** 主站保留自己的导航与指引状态，主按钮进入 `/library`，文档首页的「进入文档」仍进入 `/docs/guide/`
 
 #### Scenario: Enter the library from the standalone home

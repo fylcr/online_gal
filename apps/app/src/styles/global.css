@@ -190,22 +190,6 @@ html[data-static-title] #page-title {
 }
 
 /* Scope the docs landing palette and spacing to the swapped home page. */
-#page-title[data-home-page-title] {
-  margin-left: var(--title-gap);
-  letter-spacing: 0;
-  white-space: nowrap;
-  transform-origin: left;
-  transform: scaleX(.915);
-}
-
-@media (max-width: 480px) {
-  #page-title[data-home-page-title] { margin-left: min(4%, 1.6667rem); }
-}
-
-@media (max-width: 359px) {
-  #page-title[data-home-page-title] { font-size: 1rem; }
-}
-
 #swup:has(> [data-home]) {
   --home-bottom: var(--site-footer-height);
   display: flex;
