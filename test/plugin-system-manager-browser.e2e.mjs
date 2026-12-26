@@ -157,6 +157,7 @@ test('assembled manager retains deep links, offline, and one-guarded hard reload
     navigator.serviceWorker.ready.then(() => setTimeout(done, 500));
   }));
   assert.deepEqual(documents, [false]);
-  assert.match(await page.title(), /online_gal/);
+  assert.equal(await page.title(), '主页');
+  assert.equal(await page.locator('#page-title').innerText(), '主页');
   assert.ok(requests.some((path) => path.startsWith('/registry/p/online-gal.manager/')));
 });

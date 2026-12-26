@@ -37,6 +37,8 @@
   - 发布前的 Alpha 前端预览：Edge 验证桌面、390px、320px 下新手指引、添加窗口、取消与返回、普通入口不重复弹窗，用合成记录验证最近游玩倒序、空态、移除与错误。验证设置进入文档、原生内页导航和返回主站。未据此判定真实游戏兼容性。
   - v0.0.6alpha 发布预检：[源码检查](https://github.com/fylcr/online_gal/actions/runs/51915945172)和[正式制品](https://github.com/fylcr/online_gal/actions/runs/51916053409)对应 `1a77abc`。上游 Ethornell 滚动预发布已替换，改从同一提交的 Actions 制品读取原 ZIP，保留原 SHA-256；回读管理器 849 个文件与诊断插件，五组引擎锁未变。
   - 以 `manager-v0.0.6-alpha-r3` 装配本地 Pages，Edge 在真实 Service Worker 下验证首次点击、关闭后回主页、刷新、从设置进入文档及使用指南。目录链接用 `/library/#add-game`，防止内核重定向丢失片段。管理器深链、离线、强制刷新和频道/签名专项通过。发布工作树 `.test/release-006/` 在主站回读前保留制品、校验脚本和日志，既有共享夹具及本地预览不随发布清理。
+- [x] 3.12 新手指引与常规主页的页眉、浏览器标签统一为「主页」，新手首屏改为 `Online Gal`，文档站不变。
+  - [源码检查](https://github.com/fylcr/online_gal/actions/runs/51932145088)和[管理器 r4](https://github.com/fylcr/online_gal/actions/runs/51932275442)对应 `c19515e`。本地 Edge 验证首次访问、添加窗口返回、刷新、离线与强制刷新；正式制品的五组引擎锁及诊断插件未变。
 
 ## 4. 游戏库
 
