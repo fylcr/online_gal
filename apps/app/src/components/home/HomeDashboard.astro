@@ -1,0 +1,39 @@
+<div class="space-y-6 py-4 text-base-content sm:space-y-10 sm:py-8 [[data-hide-dock]_&]:hidden">
+  <section aria-labelledby="recent-title">
+    <div class="mb-3 flex items-center justify-between gap-2 sm:mb-4">
+      <h2 id="recent-title" class="flex items-center gap-3 text-xl font-bold sm:text-2xl">
+        <span class="h-5 w-1 bg-home-red" aria-hidden="true"></span>最近游玩
+      </h2>
+      <a href="/library" class="inline-flex min-h-11 items-center gap-2 text-sm font-medium hover:text-home-red focus-visible:outline-offset-4">
+        进入游戏库
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" class="size-4">
+          <path d="M2 12h19m-8-8 8 8-8 8" />
+        </svg>
+      </a>
+    </div>
+
+    <p data-recent-status role="status" class="grid min-h-[clamp(6rem,16dvh,11rem)] place-items-center bg-base-200/60 px-4 text-sm text-base-content/65">
+      正在读取游玩记录…
+    </p>
+    <ul data-recent-games class="grid grid-cols-2 gap-x-4 gap-y-6 empty:hidden @md:grid-cols-3 @2xl:grid-cols-4 @4xl:grid-cols-5 @6xl:grid-cols-6 @7xl:grid-cols-7"></ul>
+    <template data-recent-card>
+      <li class="min-w-0">
+        <a class="block focus-visible:outline-offset-4 [&[href]:hover]:text-home-red">
+          <div data-cover aria-hidden="true" class="grid aspect-[5/7] place-items-center overflow-hidden bg-base-200 text-5xl font-bold text-base-content/30">
+            <img alt="" loading="lazy" class="size-full object-cover" />
+          </div>
+          <h3 class="mt-2 line-clamp-2 text-sm leading-5 font-semibold break-all"></h3>
+          <time class="mt-1 block text-xs text-base-content/65"></time>
+          <p data-blocked class="mt-1 text-xs text-base-content/65 empty:hidden"></p>
+        </a>
+      </li>
+    </template>
+  </section>
+
+  <section aria-labelledby="recommendations-title">
+    <h2 id="recommendations-title" class="mb-3 flex min-h-11 items-center gap-3 text-xl font-bold sm:mb-4 sm:text-2xl">
+      <span class="h-5 w-1 bg-home-red" aria-hidden="true"></span>推荐
+    </h2>
+    <p class="grid min-h-[clamp(6rem,16dvh,11rem)] place-items-center bg-base-200/60 text-sm text-base-content/65">敬请期待</p>
+  </section>
+</div>

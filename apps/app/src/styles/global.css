@@ -106,6 +106,11 @@
   padding-inline: calc(100% / 12);
 }
 
+/* Hide the whole nav, including its tab stops, until the home check allows it. */
+.site-shell:has(#swup [data-hide-dock]) .site-dock {
+  display: none;
+}
+
 .site-dock {
   top: 50%;
   /* Left edge flush with the navbar logo's left edge. */
@@ -146,7 +151,7 @@
 }
 
 @media (orientation: portrait) {
-  .site-shell {
+  .site-shell:not(:has(#swup [data-hide-dock])) {
     --site-content-end: calc(var(--site-footer-height) + var(--site-dock-gap) + var(--site-dock-size) + 0.75rem);
   }
 
@@ -182,4 +187,54 @@ html[data-static-title] #page-title {
   .transition-fade {
     transition: none;
   }
+}
+
+/* Scope the docs landing palette and spacing to the swapped home page. */
+#page-title[data-home-page-title] {
+  margin-left: var(--title-gap);
+  letter-spacing: 0;
+  white-space: nowrap;
+  transform-origin: left;
+  transform: scaleX(.915);
+}
+
+@media (max-width: 480px) {
+  #page-title[data-home-page-title] { margin-left: min(4%, 1.6667rem); }
+}
+
+@media (max-width: 359px) {
+  #page-title[data-home-page-title] { font-size: 1rem; }
+}
+
+#swup:has(> [data-home]) {
+  --home-bottom: var(--site-footer-height);
+  display: flex;
+  flex-direction: column;
+  width: min(83.3333%, 90rem);
+  margin-inline: auto;
+  padding: 0 0 var(--home-bottom);
+}
+
+@media (orientation: portrait) {
+  #swup:has(> [data-home]:not([data-hide-dock])) { --home-bottom: var(--site-content-end); }
+}
+
+@media (orientation: landscape) {
+  #swup:has(> [data-home]:not([data-hide-dock])) {
+    padding-left: max(0px, calc(var(--logo-left) + var(--site-dock-size) + 1rem - 100% / 12));
+  }
+}
+
+@theme {
+  --color-home-red: #e30613;
+}
+
+.home-hero {
+  min-height: calc(100dvh - var(--site-header-height) - var(--home-bottom));
+}
+
+/* Match the wordmark's compact proportions without tightening text tracking. */
+.home-title {
+  transform-origin: left;
+  transform: scaleX(.893);
 }

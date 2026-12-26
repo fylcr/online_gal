@@ -31,6 +31,11 @@
   - Windows / Edge Chromium `158.0.4370.45`：`node test/frontend-shell-browser.e2e.mjs`、`node test/local-library-browser.e2e.mjs` 通过。合成夹具覆盖桌面与 320×640 触控、安全区、固定壳和末行焦点、菜单切页/主题恢复、本地搜索零网络、目录两种导入入口与同 ID 恢复、`/play` 独立外壳、删除取消/失败重试和另一条记录及源文件不受影响。
   - `pnpm --filter @online-gal/app check`（23 文件，0 error/warning/hint）；使用固定 CF CLI 源及 `pnpm --filter '@online-gal/app^...' --if-present build` 构建依赖后，`pnpm --filter @online-gal/app build` 生成 14 个静态页面；`openspec validate redesign-frontend --strict` 通过。真实 ONS/KRKRSDL3 与隔离 Pages 另由 `prepare-internal-alpha` 验收。
 
+- [x] 3.9 独立文档站（Decision 21）：设置中的「文档」整页打开 `/docs/`，仅文档首页自定义，使用指南沿用 VitePress 默认主题。
+- [x] 3.10 主站与游戏库分离（Decision 22）：新手指引隐藏 Dock，进入 `/library` 后自动打开一次添加窗口，首次实际打开即完成引导。已有游戏记录的用户直接进入常规主页。
+- [x] 3.11 常规主页（Decision 23）：按最后游玩时间倒序展示玩过的游戏，保留进入游戏库的链接；推荐仅作占位。
+  - 发布前的 Alpha 前端预览：Edge 验证桌面、390px、320px 下新手指引、添加窗口、取消与返回、普通入口不重复弹窗，用合成记录验证最近游玩倒序、空态、移除与错误。验证设置进入文档、原生内页导航和返回主站。未据此判定真实游戏兼容性。
+
 ## 4. 游戏库
 
 - [ ] 4.1 拆分 `Library.svelte` 为 `src/components/library/` 下的小组件（导入区、工具栏、卡片、详情、提示）。验证：单文件约 300 行以内；`astro check` 0 error。

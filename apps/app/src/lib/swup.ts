@@ -1,10 +1,9 @@
 /**
- * Page transitions between the shell pages (`/`, `/settings`).
+ * Page transitions between the shell pages (`/`, `/library`, `/settings`).
  *
  * - The content, page title and breadcrumbs are replaced; the rest of the
  *   header, the dock and the footer stay mounted.
- * - `/play` is never a swup visit: it runs an engine with its own lifetime
- *   and needs a clean document, so entering or leaving it is a full load.
+ * - The player and VitePress docs each have their own document outside the shell.
  * - Head plugin merges each page's Astro-injected `<style>`/`<link>` tags.
  * - Scripts plugin re-runs body scripts so Astro islands in the new content
  *   hydrate. Astro's island bootstrap is idempotent; module scripts with the
@@ -17,6 +16,8 @@ import Swup from 'swup';
 import SwupA11yPlugin from '@swup/a11y-plugin';
 import SwupHeadPlugin from '@swup/head-plugin';
 import SwupScriptsPlugin from '@swup/scripts-plugin';
+import { refreshHome } from './home-dashboard';
+import { IMPORT_OPENED_KEY, showGameImport } from './home-onboarding';
 import { matchesSection } from './section-nav';
 import { wireSiteSearch } from './site-search';
 import { wireSiteTheme } from './site-theme';
@@ -27,7 +28,7 @@ declare global {
   }
 }
 
-const PLAYER_PATH = /^\/play\/?$/;
+const FULL_PAGE_PATH = /^\/(?:play|docs)(?:\/|$)/;
 
 /**
  * Marks nav links (`a[data-nav]`, outside `#swup`) for `pathname` and moves
@@ -46,7 +47,7 @@ function markCurrentNav(pathname: string = location.pathname): void {
     dock.toggleAttribute('data-idle', index < 0);
   }
   const importEntry = document.querySelector<HTMLElement>('[data-site-import-entry]');
-  if (importEntry) importEntry.hidden = !matchesSection('/', pathname);
+  if (importEntry) importEntry.hidden = !matchesSection('/library', pathname);
   for (const link of document.querySelectorAll<HTMLAnchorElement>('a[data-nav]')) {
     if (matchesNav(link, pathname)) {
       link.setAttribute('aria-current', 'page');
@@ -129,10 +130,38 @@ function wireNavDropdown(): (() => void) | undefined {
       dropdown.classList.add('dropdown-close');
       toggle.focus({ preventScroll: true });
       syncExpanded();
-      dialog.showModal();
+      showGameImport(dialog);
     }
   });
   return dismiss;
+}
+
+/** Keep the pending/guide state on the swapped home, never on the persistent dock. */
+function wireHome(swup: Swup): void {
+  let revision = 0;
+  function refresh(): void {
+    if (location.pathname !== '/') return;
+    const home = document.querySelector('#swup [data-home]');
+    if (!home) return;
+    // Swup replaces the node; bfcache can restore the same node during an earlier read.
+    const current = ++revision;
+    void refreshHome(home, () => current === revision && home.isConnected && location.pathname === '/');
+  }
+
+  const onPageShow = (event: PageTransitionEvent) => {
+    if (event.persisted) refresh();
+  };
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === IMPORT_OPENED_KEY) refresh();
+  };
+  window.addEventListener('pageshow', onPageShow);
+  window.addEventListener('storage', onStorage);
+  swup.hooks.on('disable', () => {
+    window.removeEventListener('pageshow', onPageShow);
+    window.removeEventListener('storage', onStorage);
+  });
+  swup.hooks.on('page:view', refresh);
+  refresh();
 }
 
 export function startSwup(): void {
@@ -149,7 +178,7 @@ export function startSwup(): void {
     // Tailwind's `transition-colors` / `transition-[translate,opacity]` on the dock, so each phase
     // waited out the dock's 300ms timeout on top of the 180ms fade.
     animationSelector: '.transition-fade',
-    ignoreVisit: (url) => PLAYER_PATH.test(new URL(url, location.href).pathname),
+    ignoreVisit: (url) => FULL_PAGE_PATH.test(new URL(url, location.href).pathname),
     plugins: [
       new SwupA11yPlugin(),
       new SwupHeadPlugin({ awaitAssets: true }),
@@ -172,4 +201,5 @@ export function startSwup(): void {
   // Re-sync after the swap (covers redirects and aborted visits).
   swup.hooks.on('page:view', () => markCurrentNav());
   window.__swup = swup;
+  wireHome(swup);
 }

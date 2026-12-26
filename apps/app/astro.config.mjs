@@ -40,6 +40,22 @@ const ISOLATION_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
 };
 
+// In dev, Vite serves public files by exact path without resolving VitePress directory indexes.
+const docsIndex = {
+  name: 'online-gal:docs-index',
+  configureServer(server) {
+    server.middlewares.use((req, _res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+      const [path] = req.url.split('?', 1);
+      const dir = path === '/docs' ? '/docs/' : path;
+      if (/^\/docs\/(?:[\w-]+\/)*$/.test(dir)) {
+        req.url = `${dir}index.html${req.url.slice(path.length)}`;
+      }
+      next();
+    });
+  },
+};
+
 /* ------------------------------------------------------------------ */
 /* The KiriKiri WebAssembly build                                      */
 /* ------------------------------------------------------------------ */
@@ -236,6 +252,6 @@ export default defineConfig({
         },
       },
     },
-    plugins: [tailwindcss(), ...(alpha ? [] : [kirikiriBuild(), artemisAssetPlugin(ARTEMIS)])],
+    plugins: [tailwindcss(), docsIndex, ...(alpha ? [] : [kirikiriBuild(), artemisAssetPlugin(ARTEMIS)])],
   },
 });

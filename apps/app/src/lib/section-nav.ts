@@ -1,5 +1,6 @@
 export const SECTION_NAV = [
-  { href: '/', label: '游戏库' },
+  { href: '/', label: '主页' },
+  { href: '/library', label: '游戏库' },
   { href: '/settings', label: '设置' },
 ] as const;
 

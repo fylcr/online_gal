@@ -171,7 +171,7 @@ export async function saveEthornellPatch(id: string, patch: EthornellPatch): Pro
   }
 }
 
-export function playBlockReason(record: GameRecord): string | null {
+export function playBlockReason(record: Pick<GameRecord, 'config' | 'detection'>): string | null {
   const runtimeId = record.config.forcedRuntimeId ?? record.detection.runtimeId;
   if (!runtimeId) return '未识别';
   if (runtimeId === 'renpy' && record.detection.runtimeId === 'renpy' && record.detection.availability === 'unavailable') {

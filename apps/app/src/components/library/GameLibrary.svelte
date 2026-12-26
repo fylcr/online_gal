@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import { openRequestedImport } from '../../lib/home-onboarding';
   import GameCard from './GameCard.svelte';
   import EthornellPatchDialog from './EthornellPatchDialog.svelte';
   import { FLOATING_MENU_CLASSES } from '../../lib/floating-menu';
@@ -34,6 +35,7 @@
 
   onMount(() => {
     void reload();
+    openRequestedImport(importDialog);
   });
 
   async function reload(): Promise<void> {

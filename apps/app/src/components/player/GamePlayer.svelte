@@ -224,7 +224,7 @@
     } catch (cause) {
       console.error(cause);
     } finally {
-      location.assign('/');
+      location.assign('/library');
     }
   }
 </script>
@@ -239,7 +239,7 @@
     class:opacity-0={!controlsVisible}
   >
     <a
-      href="/" class="btn btn-sm shrink-0 focus:pointer-events-auto" class:pointer-events-auto={controlsVisible}
+      href="/library" class="btn btn-sm shrink-0 focus:pointer-events-auto" class:pointer-events-auto={controlsVisible}
       onpointerenter={showControls} onclick={leave} aria-disabled={leaving}
     >返回游戏库</a>
     {#if record}<h1 class="truncate text-sm font-medium">{record.title || record.name}</h1>{/if}

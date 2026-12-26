@@ -13,7 +13,7 @@ const { path7za } = require('7zip-bin');
 const { chromium } = require('playwright');
 const rar = process.env.RAR_PROBE_RAR;
 assert(rar, 'Set RAR_PROBE_RAR to RAR 6.23 or wsl:/path/to/rar');
-const url = process.env.ONLINE_GAL_LIBRARY_URL ?? 'http://127.0.0.1:4321';
+const url = new URL('/library', process.env.ONLINE_GAL_LIBRARY_URL ?? 'http://127.0.0.1:4321').href;
 const dir = await mkdtemp(join(tmpdir(), 'archive-library-'));
 // Set ARCHIVE_TEST_WRAPPED=1 to exercise a single enclosing game directory.
 const wrapped = process.env.ARCHIVE_TEST_WRAPPED === '1';

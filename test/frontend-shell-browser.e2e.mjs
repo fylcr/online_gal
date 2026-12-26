@@ -102,7 +102,7 @@ try {
   console.log(`Chromium ${browser.version()}`);
   const staticContext = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: 800 }, colorScheme: 'dark' });
   const staticPage = await staticContext.newPage();
-  await staticPage.goto(origin, { waitUntil: 'domcontentloaded' });
+  await staticPage.goto(`${origin}/library`, { waitUntil: 'domcontentloaded' });
   await staticPage.locator('[data-site-header]').waitFor();
   await staticPage.getByRole('heading', { name: '游戏库', exact: true }).waitFor();
   await staticPage.locator('[data-site-footer]').waitFor();
@@ -111,8 +111,23 @@ try {
   await staticContext.close();
 
   await page.goto(origin);
+  const guide = page.getByRole('link', { name: '前往游戏库添加游戏' });
+  await guide.waitFor();
+  assert.equal(await page.locator('[data-dock]').isVisible(), false);
+  await guide.click();
+  const firstImport = page.getByRole('dialog', { name: '添加游戏', exact: true });
+  await firstImport.waitFor();
+  await page.waitForURL(`${origin}/library`);
+  await page.keyboard.press('Escape');
+  await firstImport.waitFor({ state: 'hidden' });
+  await page.getByRole('link', { name: '主页', exact: true }).click();
+  await page.getByText('暂无游玩记录', { exact: true }).waitFor();
+  await page.getByRole('heading', { name: '推荐' }).waitFor();
+  await page.getByRole('link', { name: '进入游戏库', exact: true }).click();
+  await page.waitForURL(`${origin}/library`);
+  await page.locator('html:not(.is-changing) [data-empty-library]').waitFor();
+  assert.equal(await firstImport.isVisible(), false);
   await hideDevToolbar();
-  await page.locator('section[aria-label="本地游戏"]').waitFor();
   // Empty library: centered, frameless notice with no button.
   await page.getByRole('heading', { name: '暂无游戏' }).waitFor();
   await assertEmptyCentered(page);
@@ -227,7 +242,7 @@ try {
     assert.equal(await query.getAttribute('aria-activedescendant'), await results.nth(1).getAttribute('id'));
     await query.press('ArrowUp');
     assert.equal(await query.getAttribute('aria-activedescendant'), await results.first().getAttribute('id'));
-    assert.equal(page.url(), `${origin}/`);
+    assert.equal(page.url(), `${origin}/library`);
     assert.deepEqual(searchRequests, []);
   } finally {
     page.off('request', recordSearchRequest);
@@ -298,7 +313,7 @@ try {
   assert.equal(await add.count(), 0);
   assert.equal(await page.locator('[data-game-add]').count(), 0);
   await libraryLink.click();
-  await page.waitForURL((url) => url.pathname === '/');
+  await page.waitForURL((url) => url.pathname === '/library');
 
   // Swup can still restore scroll after changing the URL. Wait for the visit
   // before opening a context menu, which intentionally dismisses on scroll.
@@ -399,7 +414,7 @@ try {
     await page.getByRole('link', { name: '设置', exact: true }).first().click();
     await page.waitForURL(/\/settings\/?$/);
     await page.getByRole('link', { name: '游戏库', exact: true }).first().click();
-    await page.waitForURL((url) => url.pathname === '/');
+    await page.waitForURL((url) => url.pathname === '/library');
     await assertShell();
   }
 
@@ -432,7 +447,7 @@ try {
   assert(focusBounds && footerBounds && focusBounds.y + focusBounds.height <= footerBounds.y);
 
   const mobile = await browser.newPage({ viewport: { width: 320, height: 640 }, hasTouch: true });
-  await mobile.goto(origin);
+  await mobile.goto(`${origin}/library`);
   await mobile.addStyleTag({ content: 'astro-dev-toolbar { display: none !important }' });
   await mobile.evaluate(() => window.scrollTo(0, 0));
   const cdp = await mobile.context().newCDPSession(mobile);

@@ -22,10 +22,10 @@ const games = ['Directory Alpha', 'Directory Beta'].map((name) => ({
 }));
 
 async function loadLibrary(page) {
-  await page.goto(origin);
+  await page.goto(new URL('/library', origin).href);
   // Astro's dev toolbar otherwise covers the mobile dock on this narrow viewport.
   await page.addStyleTag({ content: 'astro-dev-toolbar { display: none !important }' });
-  await page.locator('section[aria-label="本地游戏"]').waitFor();
+  await page.locator('section[aria-label="本地游戏"]').waitFor({ state: 'attached' });
 }
 
 async function openPicker(page, keyboard = false) {
@@ -222,7 +222,7 @@ try {
   await page.locator('html:not(.is-changing) #page-title').filter({ hasText: '设置' }).waitFor();
   await page.locator('[data-site-import-entry]').waitFor({ state: 'hidden' });
   await page.getByRole('link', { name: '游戏库', exact: true }).click();
-  await page.waitForURL((url) => url.pathname === '/');
+  await page.waitForURL((url) => url.pathname === '/library');
   await page.locator('html:not(.is-changing) #page-title').filter({ hasText: '游戏库' }).waitFor();
   assert.equal(await page.locator('[data-site-import-entry]').evaluate((entry) => entry.hidden), false);
   await page.getByRole('heading', { name: '暂无游戏' }).waitFor();

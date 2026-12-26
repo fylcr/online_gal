@@ -1,0 +1,44 @@
+<!-- Derived from apps/app/src/components/CoastalRailway.astro for the light docs theme. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 460" fill="#151515">
+  <rect width="720" height="460" fill="#f1f1f1" />
+  <defs>
+    <g id="coast-car">
+      <rect y="-45" width="190" height="45" rx="5" fill="#fff" />
+      <path d="M3-45h183l3 3H1zM25-45l3-4h32l3 4m68 0 3-4h32l3 4M0-38h190v19H0zM0-6h190v6H0zm9 6h28v5H9zm145 0h27v5h-27zM52 0h37v4H52zm45 0h39v3H97z" />
+      <path d="M0-19h190v5H0zM0-9h190v3H0z" fill="#e30613" />
+      <path d="M24-39h17v32H24zm125 0h17v32h-17z" fill="#d4d4d4" />
+      <path d="M27-36h11v16H27zm125 0h11v16h-11z" />
+      <path d="M9-35h1v14H9zm39 0h2v14h-2zm24 0h2v14h-2zm22 0h2v14h-2zm22 0h2v14h-2zm24 0h2v14h-2zm40 0h1v14h-1z" fill="#f1f1f1" />
+    </g>
+    <path id="coast-mast" d="M-2 0h4v-86h-4zM-8-81h31v3H-8zm9 17 17-14h3L1-61zM18-78h2v10h-2z" />
+  </defs>
+
+  <!-- Evening sky and distant headlands. -->
+  <circle cx="464" cy="181" r="128" fill="#e30613" />
+  <path fill="#f1f1f1" d="M284 115h163l-36 3H295zm237 25 143-4v7H505zm-59 10h163v2H451zM241 188h149l31 4H241z" />
+  <path d="M193 107q10-1 15 4 3-8 15-9-11 3-14 13-7-7-16-8m48-23q7-1 12 3 3-6 11-6-7 3-10 9-5-5-13-6m-29-9q5-1 9 2 2-4 8-5-6 3-7 7-5-3-10-4" />
+  <path fill="#d4d4d4" d="m0 205 102-32 61 23 19-2 78 26 32-7 51 15 88 23 99 14 190-36v56H0z" />
+  <path opacity=".19" d="m0 184 33 10 37 4 41 21 65-8 54 13 44 17 12-1 21 7 97 19-404 10zm505 90 94-20 48-21 19-2 54-29v80z" />
+  <path opacity=".52" d="m0 210 83 18 38-1 48 14 32 3 32 12 62 6 44 11H0zm720 30-21 4-16 7-23 2-57 17-38 4h155z" />
+  <path fill="#fff" d="M0 274h720v186H0z" />
+  <path fill="#d4d4d4" d="M0 275h720v4H0zm0 15 222 3-222 5zm269 2 102-4-10 4zm238 2 213-9v9zM0 314l360 3-114 5H0zm490 11 230-11v11zM0 394l349 11-185 6H0zm509 10 211-13v13zm-344 28 383 8H192z" />
+  <path fill="#e30613" opacity=".75" d="M371 276h194l-33 3H391zm47 7 98-2-9 4h-98zm-44 5h90l-66 3zm98 1h63l-30 3h-33zm-52 6 64 1-69 2zm48 6 53-1-7 3h-63zm-58 8 62-2 27 3h-95zm39 10 53-2-4 3h-77zm-35 79 84 2-36 3zm26 12h87l-18 4h-92zm-28 15 41-3 32 3z" />
+
+  <!-- A coastal railway, with the cars, catenary and bridge drawn separately. -->
+  <g stroke="#151515" fill="none">
+    <path d="M-10 271q80 13 158 0 110 13 220 0 110 13 220 0 75 10 145 0M0 283h720" />
+    <path stroke-width="2" d="m232 300 14-9-11-8h-7 7l20 8-13 9m-19 0h28" />
+  </g>
+  <use href="#coast-mast" x="129" y="351" />
+  <use href="#coast-mast" x="349" y="351" />
+  <use href="#coast-mast" x="569" y="351" />
+  <use href="#coast-car" x="141" y="345" />
+  <use href="#coast-car" x="335" y="345" />
+  <path d="M331 313h4v26h-4zM0 350h720v7H0zm0 10h720v14H0zm88 14h83l-22 13v73h-40v-73zm235 0h83l-22 13v73h-40v-73zm235 0h83l-22 13v73h-40v-73z" />
+  <path d="M0 340h720M0 347h720" stroke-width="2" stroke="#151515" />
+  <path d="M0 274 42 281 59 302 102 319 116 351 126 395 154 405 186 432 275 460H0zm720 90-49 30-34 8-31 24-68 34h182z" />
+
+  <!-- Close foreground lines frame the view. -->
+  <path d="M0 53Q286 164 640 51l80-30M0 68Q294 181 640 65l80-30M0 122Q298 230 640 86l80-31M0 131Q344 232 640 91l80-30" fill="none" stroke-width="2" stroke="#151515" />
+  <path d="M637 31h9l6 429h-22zM601 49h83v6h-83zm7 13h65v5h-65zm7 22h51v8h-51zm-8-43h5v9h-5zm63 0h5v9h-5zM632 99l-27-44h3l28 40zm14-17 28-28h4l-32 34zm-15 39h21v5h-21zm17 31h15v29h-15z" />
+</svg>

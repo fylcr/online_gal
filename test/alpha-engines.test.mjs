@@ -113,8 +113,8 @@ test('Alpha accepts exactly the five pinned runtime file sets', async (t) => {
 });
 
 test('Alpha pins each archive WASM to one exact output path, size and digest', async (t) => {
-  assert.equal(ALPHA_DISPLAY, 'v0.0.5alpha');
-  assert.equal(ALPHA_VERSION, '0.0.5-alpha');
+  assert.equal(ALPHA_DISPLAY, 'v0.0.6alpha');
+  assert.equal(ALPHA_VERSION, '0.0.6-alpha');
   const { root } = await fixture(t);
   const { files } = await archiveFixture(root);
   const verify = (entries) => assertAlphaFiles(entries, [], { requireLazyArchives: true });

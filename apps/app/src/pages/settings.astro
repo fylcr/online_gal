@@ -1,17 +1,22 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { SETTINGS_SECTIONS } from '../lib/settings-sections';
+
+const links = [
+  ...SETTINGS_SECTIONS.map(({ id, ...section }) => ({ ...section, href: `/settings/${id}` })),
+  { href: '/docs/', title: '文档', description: '使用指南、游戏文件与存档' },
+];
 ---
 
 <Layout title="设置">
   <nav aria-label="设置分类" class="mx-auto w-full max-w-2xl">
     <ul class="divide-y divide-base-300 overflow-hidden rounded-2xl bg-base-200">
       {
-        SETTINGS_SECTIONS.map((section) => (
+        links.map((section) => (
           <li>
             <a
-              href={`/settings/${section.id}`}
-              class="group flex items-center gap-6 px-6 py-5 transition-colors hover:bg-base-content/5"
+              href={section.href}
+              class="group flex items-center gap-6 px-6 py-5 transition-colors hover:bg-base-content/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
             >
               <span class="flex-1">
                 <span class="block font-bold">{section.title}</span>

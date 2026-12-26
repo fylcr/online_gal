@@ -70,8 +70,8 @@ const pathname = Astro.url.pathname;
                 {/* Serve the original asset without re-encoding it at icon size. */}
                 <img src={logo.src} alt="" width="48" height="48" class="size-10 sm:size-12" loading="eager" decoding="async" />
               </a>
-              <h1 id="page-title" class="transition-fade site-title min-w-0 wrap-anywhere text-lg leading-tight font-bold sm:text-2xl">
-                {heading}
+              <h1 id="page-title" class="transition-fade site-title min-w-0 wrap-anywhere text-lg leading-tight font-bold sm:text-2xl" data-home-page-title={pathname === '/' ? '' : undefined}>
+                {pathname === '/' ? <>online <span class="text-home-red">gal</span></> : heading}
               </h1>
               <div class="site-actions contents" role="group" aria-label="操作">
                 <button type="button" data-site-search-trigger aria-label="搜索游戏" aria-haspopup="dialog" aria-controls="site-search" aria-keyshortcuts="Control+k Meta+k" class="btn btn-ghost btn-circle" title="搜索游戏">
@@ -103,7 +103,7 @@ const pathname = Astro.url.pathname;
                         <span>语言 <span class="ml-1 text-xs">待开放</span></span>
                       </button>
                     </li>
-                    <li data-site-import-entry hidden={!matchesSection('/', pathname)}>
+                    <li data-site-import-entry hidden={!matchesSection('/library', pathname)}>
                       <button type="button" data-site-import-trigger aria-haspopup="dialog" aria-controls="game-import" class="gap-2">
                         <svg class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                           <path d="M12 5v14M5 12h14" />

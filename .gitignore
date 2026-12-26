@@ -4,6 +4,9 @@ node_modules/
 # Build output
 dist/
 apps/app/dist/
+apps/app/public/docs/
+apps/docs/.vitepress/cache/
+apps/docs/.vitepress/.temp/
 packages/*/dist/
 *.tsbuildinfo
 

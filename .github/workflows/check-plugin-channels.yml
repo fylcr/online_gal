@@ -45,10 +45,15 @@ jobs:
           const lock = JSON.parse(readFileSync(process.env.ONLINE_GAL_ALPHA_LOCK));
           const manager = r.channels.alpha.plugins['online-gal.manager'];
           assert(!r.plugins['online-gal.manager']);
-          assert.equal(r.channels.alpha.label, 'v0.0.5alpha');
+          assert.equal(r.channels.alpha.label, 'v0.0.6alpha');
           assert.equal(manager.digest, lock.manifestSha256);
           const root = 'dist/site/registry/' + manager.path;
-          assert(readFileSync(root + 'index.html', 'utf8').includes(r.channels.alpha.label));
+          const home = readFileSync(root + 'index.html', 'utf8');
+          assert(home.includes(r.channels.alpha.label));
+          assert(home.includes('前往游戏库添加游戏') && home.includes('最近游玩'));
+          assert(readFileSync(root + 'library/index.html', 'utf8').includes('游戏库'));
+          assert(readFileSync(root + 'docs/index.html', 'utf8').includes('进入文档'));
+          assert(readFileSync(root + 'docs/guide/index.html', 'utf8').includes('使用指南'));
           assert(readFileSync(root + 'engines/catsystem2/v0.11.0/src/engine.mjs', 'utf8').length > 0);
           const bgi = root + 'engines/ethornell/pre-release/';
           assert.match(readFileSync(bgi + 'index.html', 'utf8'), /<main id="launcher" hidden inert>/);

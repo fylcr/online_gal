@@ -1,0 +1,141 @@
+.docs-home {
+  color-scheme: light;
+  --red: #e30613;
+  --rule: 1px solid #eee;
+  --header-height: calc(4.5rem + 1px + env(safe-area-inset-top));
+  --footer-height: calc(3rem + env(safe-area-inset-bottom));
+  --gutter: calc(100% / 12);
+  --logo-size: 2.5rem;
+  --nav-edge: var(--gutter);
+  --title-gap: min(4vw, 1.6667rem);
+  color: #18181b;
+  background: #fff;
+  font: 100%/1.75 'Helvetica Neue', Helvetica, Arial, 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding-block: var(--header-height) var(--footer-height);
+}
+
+a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+
+.site-nav, .site-footer {
+  position: fixed;
+  z-index: 1;
+  inset-inline: 0;
+  background: #fff;
+}
+
+.site-nav {
+  top: 0;
+  height: var(--header-height);
+  padding-top: env(safe-area-inset-top);
+  border-bottom: var(--rule);
+}
+
+.site-nav-inner, .site-brand, .site-nav-links, .site-footer-text {
+  display: flex;
+  align-items: center;
+}
+
+.site-nav-inner { container-type: inline-size; height: 100%; }
+.site-nav a { color: inherit; text-decoration: none; }
+.site-brand { margin-left: calc(var(--nav-edge) + env(safe-area-inset-left)); }
+.site-brand-icon { width: var(--logo-size); height: var(--logo-size); }
+.site-brand-name {
+  margin-left: var(--title-gap);
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.site-nav-links {
+  gap: clamp(0.75rem, 3vw, 2rem);
+  margin-left: auto;
+  margin-right: calc(var(--nav-edge) + env(safe-area-inset-right));
+  font-size: 0.875rem;
+}
+.site-nav-links a { padding-block: 0.75rem; white-space: nowrap; }
+.site-nav-links a:hover, .site-brand-name span, .hero h1 span { color: var(--red); }
+
+/* Match the main site's logo and title alignment at each header width. */
+@media (min-width: 481px) {
+  .docs-home { --nav-edge: calc(var(--gutter) - var(--logo-size) / 2); --title-gap: 1.6667rem; }
+}
+@media (min-width: 640px) {
+  .docs-home { --header-height: calc(5rem + 1px + env(safe-area-inset-top)); --logo-size: 3rem; --title-gap: 2rem; }
+  .site-brand-name { font-size: 1.5rem; }
+}
+@media (min-width: 1153px) {
+  .docs-home { --nav-edge: calc(var(--gutter) - var(--logo-size)); }
+}
+@media (min-width: 1345px) {
+  .docs-home { --nav-edge: calc((var(--gutter) - var(--logo-size)) / 2); --title-gap: calc((100cqw / 12 - var(--logo-size)) / 2); }
+}
+@media (max-width: 359px) {
+  .site-nav-links { font-size: 0.75rem; }
+  .site-brand-name { font-size: 1rem; }
+}
+
+.site-footer {
+  bottom: 0;
+  height: var(--footer-height);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.site-footer-text {
+  height: 100%;
+  padding-inline: var(--gutter);
+  border-top: var(--rule);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: rgb(24 24 27 / 60%);
+}
+
+.site-main {
+  flex: 1 0 auto;
+  width: min(83.3333%, 90rem);
+  margin-inline: auto;
+  padding-block: clamp(1.5rem, 5dvh, 3rem);
+}
+.hero {
+  container-type: inline-size;
+  display: grid;
+  align-content: center;
+  align-items: center;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 4%;
+}
+.hero h1 {
+  font-size: 8cqw;
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  line-height: 1;
+}
+.hero-image { display: block; width: 100%; height: auto; }
+.headline { margin-top: 1.5rem; font-size: clamp(1.25rem, 2.5cqw, 1.5rem); font-weight: 600; line-height: 1.5; }
+.tagline { margin-top: 0.75rem; color: #555; font-size: clamp(0.875rem, 2cqw, 1rem); white-space: pre-line; }
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.5rem;
+  min-height: 3rem;
+  margin-top: 2rem;
+  padding-inline: 1.5rem;
+  scroll-margin-block: calc(var(--header-height) + 1rem) calc(var(--footer-height) + 1rem);
+  background: var(--red);
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+.action:hover { background: #151515; }
+.action:focus-visible { outline-color: #151515; }
+
+@media (max-width: 48rem) {
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
+  .hero h1 { font-size: min(17cqw, 5rem); }
+  .headline { margin-top: 1rem; }
+  .action { margin-top: 1.5rem; }
+}

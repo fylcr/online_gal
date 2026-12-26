@@ -11,7 +11,7 @@ context: |
   其他进行中的 change：
   - plugin-system：插件系统（Service Worker 内核、插件包格式与来源证明、插件规则层）。其他 change 只能通过它的登记规则（design.md K19）扩展内核。
   - add-orama-search-plugin：plugin-system 主责官方 Orama 搜索插件与发布，frontend 主责接入游戏库搜索。复用同源插件文件路由，不新增服务器搜索服务。
-  - cf-account-admin：管理系统（Cloudflare 账号、/__cf 代理、浏览器版 cf、/admin），由单独的对话负责，在 plugin-system 里登记了 /__cf。
+  - cf-account-admin：管理系统（Cloudflare 账号、/__cf 代理、浏览器版 cf、/admin），在 plugin-system 里登记了 /__cf。
   - integrate-webdav-source：VFS 只读网络文件挂载，首个协议为 WebDAV。文件系统会话负责挂载与适配器，通过 plugin-system K19 登记 /__webdav。直链和其他来源沿用各自流程。
   - site-setup：站点初始化，两阶段构建。npm run build:pages（scripts/build-pages.mjs）检查 Pages 项目有没有 ONLINE_GAL_SITE：
     没有就只构建 apps/setup 初始化页。所有者通过 Cloudflare OAuth 登录，页面自动生成所需密钥并写入生产 secrets 及 ONLINE_GAL_SITE。
@@ -48,19 +48,19 @@ context: |
     `cf-account-admin` 现有 `/__cf/api/**` 通用 REST API 转发是待核对的存量用途。变更该链路时一并核对初始化和管理页的调用方。
   - Cloudflare 的命令行只用 `cf` CLI（v1.0.0-beta.5，已登录），不用 `wrangler`。查部署、读构建日志、上传站点都走 `cf pages`。
   - 进度与决定写回对应 change 的 tasks.md / design.md，不另建交接文档。
-  团队（pi-teammate，频道 onlinegal，成员都在 D:\online_gal 下运行）：
-  - leader：总负责与用户沟通的入口。把用户指令写成 openspec 里的目标与计划，汇总各成员状态向用户汇报，
-    裁定范围与归属，整理需要用户决定的问题。只改 openspec/，不做具体实现和杂活。
+  代理工作方式：
+  - 默认由主代理（leader）直接完成任务。主代理可在用户授权和上述硬约定范围内执行所有操作，包括维护 OpenSpec、跨模块修改代码、构建、测试、部署及其他一次性操作，无需先分派给子代理。
+  - 仅在确有必要、需要处理重复性工作，或并行处理能明显加快进度时，才使用子代理。简单任务直接完成，不为满足角色分工而派单。
+  - 使用子代理时，主代理明确任务范围和可修改的文件，避免并发写入同一处；子代理只处理分配的工作。主代理负责整合、验证并向用户汇报。
+  - 各 change 的归属（如 plugin-system K20、cf-account-admin A11）用于确定代码边界和协作分工，不限制主代理直接操作。修改共享文件须保留其他人的工作。
+  可选分工参考（按需使用，不要求启动对应子代理）：
   - admin-system：cf-account-admin 与 site-setup。plugin-system：plugin-system。
   - file-system：负责 integrate-webdav-source 的 VFS 网络挂载、WebDAV 适配器和浏览器联调，以及 add-vfs-streaming-archive-decompression 的选型、实现和验收。
   - krkr-engine：KRKR 引擎专用会话，负责 Kirikiroid2 Web、KAG3 解释器、`ports/krkr/` 的构建维护，以及 XP3 挂载、Range 流播和浏览器测试。按 `first-public-beta-ons-kirikiri` 推进 KRKR 相关任务，跨 VFS 的通用改动与 file-system 协作。源码、构建和制品入口见 `ports/krkr/README.md`。
   - prepare-internal-alpha：当前按正式链路交付 Alpha。frontend 收敛界面，krkr-engine 负责 KRKRSDL3，plugin-system 负责官方日志插件与装配，small-task-operator 核对 ONS 产物及发布操作，admin-system 核对 Pages。真实游戏由用户验收；Beta 稳定后另启。
   - add-catsystem2-web：基于 catsystem2-web v0.11.0 的可选 Alpha 运行时；只在 v0.0.2alpha 装配，Beta 不开放 CatSystem2。
-  - small-task-operator：杂活与一次性操作（Cloudflare / GitHub 操作、部署、核对、跑命令），由 leader 派单。
-  - redesign-frontend、establish-architecture-and-release-baseline 及 first-public-beta-ons-kirikiri 的其余部分暂无专人，需要时由 leader 派给现有成员。
-  - 实现者只勾选、备注自己 change 的 tasks.md；proposal/design/specs 的改动和新任务发给 leader 写。
-  - 改别人范围的文件时把需求发给负责人，不自己改。范围以各 change 的归属一节为准（plugin-system K20、cf-account-admin A11）。
+  - small-task-operator：一次性操作（Cloudflare / GitHub 操作、部署、核对、跑命令）。
   - apps/app 的页面、组件、布局、样式归 redesign-frontend 的负责人（账号与 admin 文件除外）。first-public-beta 任务里的界面部分
     （2.4、4.2、5.1、6.2、6.3）在重写后的组件里实现；已知限制页只做一份。
     apps/app/astro.config.mjs 与 apps/app/src/lib/platform.ts 归 first-public-beta 的负责人。
-  - 全仓构建和检查（npm run build、build:site、build:pages、check、test）会写共享产物：开始前在频道广播，结束后再广播，同一时刻只跑一个。
+  - 全仓构建和检查（npm run build、build:site、build:pages、check、test）会写共享产物：同一时刻只跑一个。多会话共享工作区时，在 onlinegal 频道广播开始和结束。

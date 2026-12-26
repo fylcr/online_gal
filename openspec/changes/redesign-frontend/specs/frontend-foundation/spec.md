@@ -44,7 +44,7 @@ Alpha 的颜色、圆角、边框与深度 MUST 使用 daisyUI 内置 `light` / 
 
 ### Requirement: Navbar search and hamburger menu
 
-普通外壳 MUST 在导航栏右上角依次显示「搜索游戏」和汉堡菜单控制。控制必须有可访问名称、可见焦点和触控目标。现有站点导航与当前栏目 MUST 保留在 dock 内；汉堡菜单提供主题等操作，不重复站点导航。
+普通外壳 MUST 在导航栏右上角依次显示「搜索游戏」和汉堡菜单控制。控制必须有可访问名称、可见焦点和触控目标。除新手指引页外，站点导航与当前栏目 MUST 保留在 dock 内；汉堡菜单提供主题等操作，不重复站点导航。
 
 #### Scenario: Open and dismiss the navigation menu
 - **WHEN** 用户通过键盘或触控打开汉堡菜单
@@ -65,6 +65,78 @@ Alpha 的颜色、圆角、边框与深度 MUST 使用 daisyUI 内置 `light` / 
 - **WHEN** 用户切换亮色、暗色或跟随系统，再切页、刷新或更改系统外观
 - **THEN** 显式偏好跨切页与刷新保留，跟随系统时响应系统变化
 - **AND** 导航及卡片右键菜单仍可操作、可退出，游戏库可从汉堡菜单打开导入
+
+### Requirement: Standalone home and library navigation
+根 `/` MUST 是独立于游戏库 `/library` 和文档站 `/docs/` 的主页，保留 Astro 静态输出和进入 `/library` 的链接。除新手指引首页隐藏 Dock 外，Dock MUST 提供主页、游戏库和设置三个入口，Logo MUST 链接回主页；`/play?id=` 的返回入口 MUST 指向 `/library`。
+
+#### Scenario: 主站新手指引与文档首页使用相同的首屏设计
+- **WHEN** 新用户在同一设备分别打开 `/` 的新手指引和 `/docs/`
+- **THEN** 两页的页眉站名和首屏标题均显示 `online gal`，`gal`、按钮与列车插画使用相同的信号红；宽屏左文右图，窄屏单列
+- **AND** 主站保留自己的导航与指引状态，主按钮进入 `/library`，文档首页的「进入文档」仍进入 `/docs/guide/`
+
+#### Scenario: Enter the library from the standalone home
+- **WHEN** 用户在常规主页选择「进入游戏库」
+- **THEN** 页面导航到 `/library`，不自动打开「添加游戏」窗口
+- **AND** 主页不挂载游戏库岛，不获取整库列表
+
+#### Scenario: Navigate between the three shell pages
+- **WHEN** 用户使用 Logo 或 Dock 在主页、`/library` 和 `/settings` 之间切换
+- **THEN** Logo 返回 `/`，Dock 分别提供三个对应入口
+- **AND** Swup 正常切换三个页面的外壳；从 `/play?id=` 返回时进入 `/library`
+
+### Requirement: 主站主页在首次打开添加游戏窗口后结束指引
+主站 `/` MUST 向无游戏记录且从未打开过「添加游戏」窗口的用户显示非强制指引。首次实际打开该窗口即完成指引，无需导入成功。已有游戏记录的用户 MUST 跳过指引。主页 MUST NOT 强制跳转或阻断其他导航。指引状态 MUST NOT 影响文档页面或设置列表中的唯一「文档」入口。
+
+#### Scenario: 查看新手指引
+- **WHEN** 无游戏记录且未打开过「添加游戏」窗口的用户打开 `/`
+- **THEN** 主页不显示 Dock，其链接不参与键盘导航；主按钮显示「前往游戏库添加游戏」
+- **AND** 主页不复制游戏库界面、发起导入或弹出权限请求
+
+#### Scenario: 从新手指引进入游戏库
+- **WHEN** 用户选择「前往游戏库添加游戏」
+- **THEN** 导航到游戏库并自动打开已有的「添加游戏」窗口一次，不触发系统文件选择或权限申请
+- **AND** 刷新游戏库或通过历史前进再次进入该页不会重复弹窗；游戏库和设置页的 Dock 不受影响
+
+#### Scenario: 仅访问游戏库不完成指引
+- **WHEN** 新用户仅浏览页面或在窗口实际打开前中断导航
+- **THEN** 返回、刷新或重开 `/` 仍显示指引
+
+#### Scenario: 首次打开添加游戏窗口后返回主页
+- **WHEN** 从新手指引或在游戏库手动首次打开「添加游戏」窗口
+- **THEN** 保持在游戏库；用户经 Swup 导航或浏览器后退回到 `/` 时看到常规主页，收起新手说明并恢复 Dock 和「进入游戏库」按钮
+- **AND** 即使直接关闭、取消、导入失败或之后删除全部游戏，刷新或重开主页仍显示常规主页
+
+#### Scenario: 无法写入指引完成标记
+- **WHEN** 浏览器禁用本地存储，用户打开「添加游戏」窗口
+- **THEN** 添加操作仍可使用，当前 Swup 会话中返回主页时显示常规主页
+
+#### Scenario: 既有用户首次打开新版主页
+- **WHEN** 用户在启用指引前已有游戏记录，首次打开新版 `/`
+- **THEN** 直接显示常规主页，无需再次添加游戏
+
+### Requirement: 主页轻量判断指引状态
+主页 MUST 先检查添加窗口是否已打开过。无完成标记时，MUST 在读取最近游玩的同一次只读查询中判断是否存在任意游戏记录。主页 MUST NOT 挂载游戏库岛、获取整库列表、读取游戏文件或修改 IndexedDB schema。
+
+#### Scenario: 入库状态读取失败
+- **WHEN** 主页没有完成标记且无法读取游戏库状态
+- **THEN** 不将读取失败判为空库或据此显示新手指引，用户仍可进入 `/library`
+
+### Requirement: 常规主页显示最近游玩与推荐
+常规主页 MUST 以「最近游玩」取代指引首屏，并在下方预留「推荐」。最近游玩 MUST 只显示当前游戏库中有有效 `lastPlayedAt` 的游戏，按最后游玩时间从新到旧排列。主页 MUST 通过 platform 只读查询卡片数据，不维护独立历史。
+
+#### Scenario: 返回主页查看最近游玩
+- **WHEN** 用户玩过多部游戏，之后又添加了尚未游玩的游戏并返回主页
+- **THEN** 最新游玩的游戏排在最前，未玩过和已移除的游戏不显示
+- **AND** 卡片显示封面或首字、游戏名和最后游玩时间；可用游戏进入对应的 `/play?id=`，不可用游戏显示原因而不提供启动链接
+
+#### Scenario: 完成指引但没有游玩记录
+- **WHEN** 用户打开过添加窗口，但尚未玩过任何游戏
+- **THEN** 最近游玩显示「暂无游玩记录」，保留 Dock 和「进入游戏库」
+- **AND** 查询失败时另行提示，不能误报没有游玩记录
+
+#### Scenario: 预留推荐
+- **WHEN** 用户查看常规主页
+- **THEN** 「推荐」显示「敬请期待」，不展示虚构游戏或发起推荐请求
 
 ### Requirement: Platform access through the composition root
 组件 MUST 只通过 `src/lib/platform.ts`（或其导出的 `.svelte.ts` 状态模块）访问 `@online-gal/core` 与引擎包。本重构 MUST NOT 修改 `packages/` 下任何包的行为、IndexedDB schema 或 `astro.config.mjs` 中的隔离头与引擎挂载逻辑。
