@@ -5,6 +5,11 @@ Browser support is provided by the upstream WebAssembly release of
 is pinned to the `pre-release` asset built from commit
 `28c5294b80d554e6c7e6d49f6d16d9994b6bc66d`. Its ZIP digest is checked before
 installation; each installed file is checked again before staging the Alpha build.
+The rolling release removed the original asset. A fresh install uses authenticated
+`gh` to download the [original release job's artifact](https://github.com/xmoezzz/ethornell-rs/actions/runs/50940086756/artifacts/17498185318)
+and verifies both the wrapper and the pinned ZIP. If the artifact has expired,
+use `node ports/ethornell/install.mjs /path/to/ethornell-web.zip` with that same
+pinned ZIP, not the latest rolling release.
 
 ## Install and run
 

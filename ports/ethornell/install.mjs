@@ -8,7 +8,6 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import {
@@ -20,7 +19,8 @@ import {
   readFont,
   installed,
   port,
-  releaseUrl,
+  artifactApi,
+  artifactHash,
   readRelease,
   sha256,
   sourceCommit,
@@ -100,8 +100,25 @@ function centralEntries(zip) {
   return entries;
 }
 
-function extractRelease(archive, destination) {
-  const zip = readFileSync(archive);
+function fileBytes(zip, entry) {
+  const { path, method, compressedSize, size, localOffset } = entry;
+  if (zip.readUInt32LE(localOffset) !== 0x04034b50) fail(`invalid local header: ${path}`);
+  const start = localOffset + 30 + zip.readUInt16LE(localOffset + 26) + zip.readUInt16LE(localOffset + 28);
+  const compressed = zip.subarray(start, start + compressedSize);
+  return method === 8 ? inflateRawSync(compressed, { maxOutputLength: size }) : compressed;
+}
+
+function upstreamArchive() {
+  const wrapper = execFileSync('gh', ['api', artifactApi], { maxBuffer: 8 * 1024 * 1024 });
+  if (sha256(wrapper) !== artifactHash) fail('unexpected upstream Actions artifact');
+  const entries = centralEntries(wrapper);
+  if (entries.length !== 1 || entries[0].path !== 'ethornell-web.zip' || entries[0].size !== archiveSize) {
+    fail('expected one pinned ethornell-web.zip in the upstream artifact');
+  }
+  return fileBytes(wrapper, entries[0]);
+}
+
+function extractRelease(zip, destination) {
   if (zip.length !== archiveSize || sha256(zip) !== archiveHash) {
     fail('downloaded archive length or SHA-256 does not match the pinned release');
   }
@@ -115,13 +132,8 @@ function extractRelease(archive, destination) {
   }
 
   for (const entry of files) {
-    const { path, method, compressedSize, size, localOffset } = entry;
-    if (zip.readUInt32LE(localOffset) !== 0x04034b50) fail(`invalid local header: ${path}`);
-    const localNameSize = zip.readUInt16LE(localOffset + 26);
-    const localExtraSize = zip.readUInt16LE(localOffset + 28);
-    const start = localOffset + 30 + localNameSize + localExtraSize;
-    const compressed = zip.subarray(start, start + compressedSize);
-    const bytes = method === 8 ? inflateRawSync(compressed) : compressed;
+    const { path, size } = entry;
+    const bytes = fileBytes(zip, entry);
     const expectedFile = expectedAssets[path];
     if (
       !expectedFile ||
@@ -195,12 +207,9 @@ if (existsSync(installed)) {
   process.exit(0);
 }
 
-const temporary = mkdtempSync(join(tmpdir(), 'online-gal-ethornell-'));
-const archive = suppliedArchive ?? join(temporary, 'ethornell-web.zip');
 const stage = mkdtempSync(join(dirname(installed), `${version}-stage-`));
 try {
-  if (!suppliedArchive) download(archive, releaseUrl);
-  extractRelease(archive, stage);
+  extractRelease(suppliedArchive ? readFileSync(suppliedArchive) : upstreamArchive(), stage);
   renameSync(stage, installed);
   console.log(
     `Installed Ethornell Web ${version} from ${sourceCommit} at ${installed}`,
@@ -208,6 +217,4 @@ try {
 } catch (error) {
   rmSync(stage, { recursive: true, force: true });
   throw error;
-} finally {
-  if (!suppliedArchive) rmSync(temporary, { recursive: true, force: true });
 }

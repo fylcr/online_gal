@@ -5,8 +5,10 @@ import { fileURLToPath } from 'node:url';
 
 export const version = 'pre-release';
 export const sourceCommit = '28c5294b80d554e6c7e6d49f6d16d9994b6bc66d';
-export const releaseUrl =
-  'https://api.github.com/repos/xmoezzz/ethornell-rs/releases/assets/918825412';
+// The rolling pre-release replaced asset 918825412. This is the original
+// release job's wrapper, containing the exact same pinned ethornell-web.zip.
+export const artifactApi = 'repos/xmoezzz/ethornell-rs/actions/artifacts/17498185318/zip';
+export const artifactHash = '04f69a20711a1ce72bc6c3c129b7128df650126faf63faa3219c93db3db685e6';
 export const archiveSize = 7_681_104;
 export const archiveHash =
   '9f19090cb81304b0e63eab590f9fbf17cec98fe496df90be0fd1948e03202cab';
