@@ -21,5 +21,6 @@
 - [x] 3.3b 发布前检查发现，r1/r2 虽含引擎文件，但 Alpha 的游戏库未注册 B294。修复注册并加入覆盖全部六个 provider 及 `artemis.data` 的回归测试，CI 预检改用完整包构建以包含 ONS 宿主。两版候选均未部署为主站。
 - [x] 3.3c 从 `228d163` 通过[预检](https://github.com/fylcr/online_gal/actions/runs/52342907507)及[发行校验](https://github.com/fylcr/online_gal/actions/runs/52343088716)。回读 `manager-v0.0.7-alpha-r3` 的两包及两份元数据，核对四项 GitHub 摘要，六套引擎和诊断包与 r1 一致。锁定管理器 `0.1.0+d354bb98be38`，站点版本 `v0.0.7alpha`。
 - [x] 3.3d 本机 307 项便携测试和 17 项频道及签名回归通过。无签名 Pages 构建从 GitHub 获取 r3，19 项 B294 文件与本机源码重建一致。Edge 分别从 Alpha 构建与回读的管理器导入合成目录，识别为 Artemis B294，进入 running（640×360、2 次读取共 73 字节），退出后 iframe 移除，无页面错误。
-- [ ] 3.4 合入 main，检查 Pages 实际部署、签名和版本。
-- [ ] 3.5 证据记录后清理本次隔离工作树及其中的下载、构建、脚本和日志，保留用户原包、游戏夹具和其他工作树。
+- [x] 3.4 [PR #2](https://github.com/fylcr/online_gal/pull/2) 合入 `main`，标签 `v0.0.7alpha` 和[生产部署](https://52f102da.online-gal.pages.dev/) 均指向 `e7ed695`。GitHub 构建、频道检查和 Pages 通过。主站与部署地址均显示 `v0.0.7alpha`，管理器及诊断插件在两个地址均验签通过。主站的 19 项 B294 文件全部匹配锁定摘要。
+- [x] 3.4a Edge 在[主站](https://onlinegal.de5.net/)通过游戏库导入合成目录，识别为 Artemis B294。Service Worker 返回 5 个运行文件，进入 running（640×360、2 次读取共 73 字节）；游戏库刷新与离线刷新均通过，无页面错误。不替代 2.5 的真实游戏验收。
+- [x] 3.5 清理本次 `.test/release-b294-007/` 隔离工作树，包括 `.test/007/` 下的下载、合成测试脚本与日志、`.ref/cf/` 参考副本、依赖及构建缓存。保留用户原包、共享游戏夹具、其他工作树及本地未提交工作。
