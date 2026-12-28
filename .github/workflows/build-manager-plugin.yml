@@ -28,7 +28,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: npm run check
-      - run: pnpm exec tsc -b tsconfig.packages.json
+      # The registry test imports all providers, including the ONS host copied after tsc.
+      - run: pnpm run build:packages
       - run: >-
           node --test test/plugin-system-diagnostics.test.mjs
           test/plugin-system-manager-artifact.test.mjs test/plugin-system-microca.test.mjs
