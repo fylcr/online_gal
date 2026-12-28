@@ -18,5 +18,8 @@
 - [x] 3.2 用 Emscripten 6.0.9 / CMake 4.4.4 / Ninja 从仓库源码重建，5 个运行文件和 14 个许可与锁匹配；WASM 9,614,211 字节。Alpha 六套引擎构建、类型检查、17 项针对性测试及源码门禁通过。
 - [x] 3.3 从 `e59fafe` 发布 `engine-artemis-b294-r1`，下载解包与本机源码构建逐文件一致。管理器预检 [52340482285](https://github.com/fylcr/online_gal/actions/runs/52340482285) 与预发布 [52340673702](https://github.com/fylcr/online_gal/actions/runs/52340673702) 通过。回读 `manager-v0.0.7-alpha-r1` 的两包和两份元数据，匹配 GitHub SHA-256 与源码提交，更新锁；原五套引擎、诊断插件内容未变。
 - [x] 3.3a 本机便携测试 305 项、来源检查回归 87 项、频道和签名回归 17 项通过。锁定 Pages 构建（本机无签名）通过频道检查，管理器 `0.1.0+085c1d4a3a29` 共 868 个文件；B294 19 项全部延迟加载，逐项与源码构建字节相同，无旧 Artemis 文件。
-- [ ] 3.4 核验锁定站点，合入 main，检查 Pages 实际部署、签名和版本。
+- [x] 3.3b 发布前检查发现，r1/r2 虽含引擎文件，但 Alpha 的游戏库未注册 B294。修复注册并加入覆盖全部六个 provider 及 `artemis.data` 的回归测试，CI 预检改用完整包构建以包含 ONS 宿主。两版候选均未部署为主站。
+- [x] 3.3c 从 `228d163` 通过[预检](https://github.com/fylcr/online_gal/actions/runs/52342907507)及[发行校验](https://github.com/fylcr/online_gal/actions/runs/52343088716)。回读 `manager-v0.0.7-alpha-r3` 的两包及两份元数据，核对四项 GitHub 摘要，六套引擎和诊断包与 r1 一致。锁定管理器 `0.1.0+d354bb98be38`，站点版本 `v0.0.7alpha`。
+- [x] 3.3d 本机 307 项便携测试和 17 项频道及签名回归通过。无签名 Pages 构建从 GitHub 获取 r3，19 项 B294 文件与本机源码重建一致。Edge 分别从 Alpha 构建与回读的管理器导入合成目录，识别为 Artemis B294，进入 running（640×360、2 次读取共 73 字节），退出后 iframe 移除，无页面错误。
+- [ ] 3.4 合入 main，检查 Pages 实际部署、签名和版本。
 - [ ] 3.5 证据记录后清理本次隔离工作树及其中的下载、构建、脚本和日志，保留用户原包、游戏夹具和其他工作树。
