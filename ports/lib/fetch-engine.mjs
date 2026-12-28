@@ -61,12 +61,7 @@ const ENGINES = {
     dest: 'dist/krkr',
     fromSource: 'bash .github/scripts/build-krkr.sh',
   },
-  // `artemis` used to be here, pointing at the `web-android` build that task-12 retired. Keeping it
-  // would have advertised an engine this tool can only fail on: with the entry gone from
-  // `engine-artifacts.json`, `fetch-engine.mjs artemis` reached the manifest and exited 4 ("no
-  // usable entry"). Dropping the entry too makes the failure honest and immediate -- it is now a
-  // usage error naming the two engines that exist, exit 1. Artemis' wasm comes from
-  // `build-wasm-artemis-bridge.yml` instead, which is a rebase of upstream, not a fetch.
+  // B294 uses its own pinned standalone installer (ports/artemis/install.mjs).
 };
 
 const DEFAULT_MANIFEST = 'ports/lib/engine-artifacts.json';

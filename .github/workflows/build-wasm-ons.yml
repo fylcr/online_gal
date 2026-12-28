@@ -1,5 +1,5 @@
-# ONS web engine wasm. One engine per workflow so that a push touching ONS does not queue the
-# KiriKiri or Artemis builds, and so a failure names the engine it belongs to.
+# ONS web engine wasm. One engine per workflow so that a push touching ONS does not queue a
+# KiriKiri build, and so a failure names the engine it belongs to.
 #
 # The `paths:` list is a cheap negative filter, not the authorization. An expensive native/WASM
 # build and its GitHub Release share one condition: the exact `github.event.before..after` range
@@ -77,8 +77,7 @@ jobs:
       # `pnpm add https://github.com/fylcr/online_gal/releases/download/<tag>/online-gal-engine-core-onscripter-yuri-<version>.tgz`
       # and gets a runtime that needs no Emscripten SDK and no wasm build of its own. Each engine
       # sets its own `package-dir`, so packaging is opt-in per engine and an engine with none
-      # still builds and publishes exactly as before. `krkr` and the Artemis bridge are wired the
-      # same way; see `package-dir` in each of those workflows for what is specific to them.
+      # still builds and publishes exactly as before. See `package-dir` in the KRKR workflow.
       package-dir: packages/engine/core/onscripter-yuri
       # ONScripter is the one engine whose runtime reads its engine files out of the package:
       # `dist/wasm-runtime.js` resolves them as `new URL('../assets/', import.meta.url)` — that

@@ -1,19 +1,19 @@
 ## Why
 
-B294 的独立宿主和已有的 Artemis compat worker 使用不同 ABI。直接替换 WASM 会把不配套的加载器和引擎放在一起，也会把仅供本地研发的材料带到站点。需要让开发者在真实游戏库和会话中测试 B294，而不改变用户的默认运行时。
+B294 的独立宿主与历史 Artemis 构建不共用 ABI。提供者已同意公开其处理的源码并指定它为唯一版本。将本机验证过的接入提升至 v0.0.7alpha，避免历史 SDK、旧 worker 或不配套的加载器混入发布。
 
 ## What Changes
 
-- 单独允许显式启用的 B294 本机实验；不恢复 Artemis 常规适配，不扩大 Alpha、Beta 或 Pages 发布范围。
-- 直接从研发 ZIP 校验并提供五个配套文件。沿用 `artemis` 标识，连接平台的目录、区间读取、游戏内存档与会话生命周期。
-- 全量资料、分析工具和许可在独立的私有 Git 仓库留档，主项目不提交原始研发包、游戏、SDK 或外部二进制。
+- 以提供的 B294 C++ 源码构建唯一的 standalone 运行时。移除 compat、SDK 桥、旧 workflow、复制脚本与配置回退。
+- Alpha 固定引擎发行包、逐文件摘要及第三方声明。本机开发使用同样的安装目录。Beta 仍限 ONS/KiriKiri。
+- 使用既有游戏库、只读 VFS、可写存档和会话接口。研发包及附属工具单独归档，不随主站分发。
 
 ## Capabilities
 
 ### New Capabilities
 
-- `artemis-b294-local`：本机开发模式的资源门禁和 Artemis 独立运行时。
+- `artemis-b294-local`：B294 的独立宿主、本机开发与 Alpha 发布门禁。
 
 ## Impact
 
-修改应用的开发入口、Artemis provider 和相关测试，沿用 VFS 与存档接口。无新依赖、服务端 API、Service Worker 路由或引擎发布流程。
+涉及 ports、Artemis provider、应用构建、Alpha 管理器及频道锁；不新增后端、插件路由或前端框架。旧构建配置不再生效。

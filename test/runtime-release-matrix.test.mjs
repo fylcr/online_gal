@@ -119,7 +119,7 @@ test('release matrix reports every approved 0/1 row', () => {
     assert.equal(drift.includes('gh workflow run'), false);
     row('drift no dispatch', 0, 0);
     const packages = readFileSync(join(ROOT, '.github/workflows/build-packages.yml'), 'utf8');
-    assert.match(packages, /g\+\+ libz-dev/);
+    assert.doesNotMatch(packages, /g\+\+ libz-dev|build-artemis-(compat|bridge)/);
     assert.match(packages, /inputs\.publish == true/);
     row('packages push release', 0, 0);
 

@@ -9,9 +9,11 @@
     "node": ">=22.12.0"
   },
   "scripts": {
+    "build:artemis": "node ports/artemis/build.mjs",
+    "fetch:artemis": "node ports/artemis/install.mjs",
     "fetch:ethornell": "node ports/ethornell/install.mjs",
     "fetch:catsystem2": "node ports/catsystem2/install.mjs",
-    "build:packages": "tsc -b tsconfig.packages.json && node packages/engine/core/onscripter-yuri/scripts/copy-runtime-assets.mjs && node packages/engine/core/artemis-compat/scripts/copy-compat-worker.mjs",
+    "build:packages": "tsc -b tsconfig.packages.json && node packages/engine/core/onscripter-yuri/scripts/copy-runtime-assets.mjs",
     "build:cf": "pnpm --filter @online-gal/cf-browser run fetch-upstream && pnpm --filter @online-gal/cf-browser run build",
     "build": "npm run build:packages && npm run build:cf && pnpm --filter @online-gal/app build",
     "build:alpha": "node apps/app/scripts/build-alpha.mjs",

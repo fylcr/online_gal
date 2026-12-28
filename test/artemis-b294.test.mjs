@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { installed, verify } from '../ports/artemis/release.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
@@ -84,16 +86,16 @@ test('B294 dev gate is closed by default, on public hosts, and for build/preview
   plugin.configureServer({ middlewares: { use: () => assert.fail('must not register middleware') } });
 });
 
-const archive = process.env.ONLINE_GAL_ARTEMIS_B294_ZIP;
-test('the pinned B294 archive serves exactly the local standalone assets', { skip: !archive }, async () => {
-  const plugin = artemisB294Dev(archive);
+test('verified B294 installation serves only standalone assets and notices', { skip: !existsSync(installed) }, async () => {
+  await verify();
+  const plugin = artemisB294Dev();
   assert.equal((await plugin.config({ server: { host: true } }, { command: 'serve' })).define, undefined);
   const config = await plugin.config({ server: { host: '127.0.0.1' } }, { command: 'serve' });
   assert.equal(config.define?.__ARTEMIS_B294_AVAILABLE__, 'true');
   let handle;
   plugin.configureServer({ middlewares: { use: fn => { handle = fn; } } });
   function request(file, method = 'GET', remoteAddress = '127.0.0.1') {
-    const req = { url: '/engines/artemis-b294/' + file, method, socket: { remoteAddress } };
+    const req = { url: '/engines/artemis/' + file, method, socket: { remoteAddress } };
     const result = {};
     handle(req, {
       writeHead(code, headers) { Object.assign(result, { code, headers }); return this; },
@@ -115,10 +117,11 @@ test('the pinned B294 archive serves exactly the local standalone assets', { ski
   }
 });
 
-test('only opt-in B294 recognises the extra artemis.data marker; no browser means unavailable', async () => {
+test('B294 recognises the extra artemis.data marker; no browser means unavailable', async () => {
   const name = artemisProvider.displayName;
-  assert.equal(artemisProvider.accepts.includes('artemis.data'), false);
+  assert.throws(() => artemisProvider.create({}, {}), /未包含/);
   configureArtemisB294(true);
+  assert.equal(artemisProvider.create({}, { gameConfig: { wasmUrl: 'legacy' } }).constructor.name, 'B294Runtime');
   try {
     assert.equal(artemisProvider.availability, 'unavailable');
     assert.equal(artemisProvider.accepts.includes('artemis.data'), true);

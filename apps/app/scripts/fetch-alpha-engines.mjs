@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { runtimeAssets, version as ethornellVersion } from '../../../ports/ethornell/release.mjs';
 import { fileURLToPath } from 'node:url';
 import { installed, version } from '../../../ports/catsystem2/release.mjs';
+import { installed as artemisInstalled } from '../../../ports/artemis/release.mjs';
 import { installed as renpyInstalled } from '../../../ports/renpy/release.mjs';
 import { ALPHA_MANIFEST, alphaInputs, assertAlphaStaging } from '../../../ports/lib/alpha-build.mjs';
 
@@ -21,13 +22,13 @@ if (reusable) {
 async function fetchIntoStaging() {
   await mkdir(dist, { recursive: true });
   const staging = await mkdtemp(join(dist, 'alpha-engines-'));
-  // Only migrate an exact, verified pre-Ren'Py staging tree.
-  const previous = inputs.filter(({ id }) => id !== 'renpy');
+  // Only migrate an exact, verified pre-B294 staging tree.
+  const previous = inputs.filter(({ id }) => id !== 'artemis');
   const migrate = await assertAlphaStaging(dest, previous).then(() => true, () => false);
   try {
     for (const { key, id } of inputs) {
       const target = join(staging, id);
-      if (migrate && id !== 'renpy') {
+      if (migrate && id !== 'artemis') {
         await cp(join(dest, id), target, { recursive: true });
       } else if (id === 'ethornell') {
         for (const [path, data] of runtimeAssets()) {
@@ -37,6 +38,9 @@ async function fetchIntoStaging() {
         }
       } else if (id === 'catsystem2') {
         await cp(installed, join(target, version), { recursive: true });
+      } else if (id === 'artemis') {
+        execFileSync(process.execPath, ['ports/artemis/install.mjs'], { cwd: root, stdio: 'inherit' });
+        await cp(artemisInstalled, target, { recursive: true });
       } else if (id === 'renpy') {
         execFileSync(process.execPath, ['ports/renpy/install.mjs'], { cwd: root, stdio: 'inherit' });
         await cp(renpyInstalled, target, { recursive: true });

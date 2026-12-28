@@ -1,7 +1,7 @@
 import type { RuntimeHost, RuntimeInstance, SaveState } from '@online-gal/engine-api';
 import { b294SaveBridge, mountB294 } from './files.js';
 
-const PAGE = '/engines/artemis-b294/index.html';
+const PAGE = '/engines/artemis/index.html';
 const NO_SLOTS = 'Artemis B294 只支持游戏内存档，不支持平台快照。';
 
 type Player = Window & typeof globalThis & {

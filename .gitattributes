@@ -26,12 +26,8 @@ ports/ethornell/NotoSansJP-OFL.txt -text whitespace=-blank-at-eol
 packages/vfs/vendor/protected-7z/licenses/*.txt -text whitespace=-blank-at-eol,-blank-at-eof,cr-at-eol
 packages/vfs/vendor/unrar/licenses/*.txt -text whitespace=-blank-at-eol,-blank-at-eof,cr-at-eol
 
-# The vendored official SDK is committed byte-for-byte, because the recipes under
-# `ports/artemis/reverse/` assert byte-identity and export-surface equality against
-# exactly these files.  `Copyright.txt` in that tree is CRLF, so the blanket
-# `text=auto eol=lf` above would rewrite it on commit and break the identity the
-# recipes check.  Nothing in this subtree is ours to normalise.
-ports/artemis/vendor/** -text -diff
+# B294 builds copy web files and notices verbatim. Preserve the supplied source bytes.
+ports/artemis/b294/** -text whitespace=-blank-at-eol,-blank-at-eof,cr-at-eol
 
 # The ONS engine files committed under `packages/engine/core/onscripter-yuri/assets/` are build
 # artefacts, not sources, and their exact bytes are pinned by sha256 in

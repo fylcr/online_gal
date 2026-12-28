@@ -45,7 +45,7 @@ jobs:
           const lock = JSON.parse(readFileSync(process.env.ONLINE_GAL_ALPHA_LOCK));
           const manager = r.channels.alpha.plugins['online-gal.manager'];
           assert(!r.plugins['online-gal.manager']);
-          assert.equal(r.channels.alpha.label, 'v0.0.6alpha');
+          assert.equal(r.channels.alpha.label, 'v0.0.7alpha');
           assert.equal(manager.digest, lock.manifestSha256);
           const root = 'dist/site/registry/' + manager.path;
           const home = readFileSync(root + 'index.html', 'utf8');
@@ -61,6 +61,11 @@ jobs:
           assert.equal(readFileSync(bgi + 'NotoSansJP-Variable.ttf').length, 9589900);
           assert.match(readFileSync(bgi + 'NotoSansJP-OFL.txt', 'utf8'), /SIL OPEN FONT LICENSE/);
           assert.equal(readFileSync(bgi + 'pkg/ethornell_web_bg.wasm').length, 24123776);
+          const artemis = lock.engines.find(({ id }) => id === 'artemis');
+          assert.equal(artemis.releaseTag, 'engine-artemis-b294-r1');
+          for (const file of artemis.files) {
+            assert.equal(readFileSync(root + 'engines/artemis/' + file.name).length, file.size);
+          }
           const renpy = lock.engines.find(({ id }) => id === 'renpy');
           assert.equal(renpy.releaseTag, '8.6.2');
           for (const file of renpy.files) {

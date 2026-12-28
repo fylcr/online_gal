@@ -205,18 +205,36 @@ test('caller workflows narrow paths and do not publish from a pull request', () 
   assert.match(ons, /github\.event_name == 'push' \|\|/);
   assert.doesNotMatch(ons, /version: 0\.7\.7beta/);
   assert.doesNotMatch(krkr, /version: kirikiroid2-web-20260920/);
-  assert.match(read('.github/workflows/build-wasm-artemis-compat.yml'), /publish: false/);
-  const bridge = read('.github/workflows/build-wasm-artemis-bridge.yml');
-  assert.match(bridge, /inputs\.publish \|\| vars\.ARTEMIS_PUBLISH_ARTIFACTS == 'true'/);
   assert.doesNotMatch(read('.github/workflows/check-upstream-drift.yml'), /gh workflow run/);
 });
 
-test('packages workflow still builds on push and keeps the native probes', () => {
-  const source = read('.github/workflows/build-packages.yml');
+test('packages workflow still builds on push and runs portable checks before packaging', () => {
+  const source = code('.github/workflows/build-packages.yml');
   assert.match(source, /github\.event_name == 'workflow_dispatch' && inputs\.publish == true/);
-  assert.match(source, /sudo apt-get install -y g\+\+ libz-dev/);
-  assert.match(source, /pnpm run test:portable/);
+  assert.match(source, /pnpm run build:packages[\s\S]*pnpm run test:portable[\s\S]*- name: Pack the packages/);
   assert.doesNotMatch(code('.github/workflows/build-wasm-ons.yml'), /pull_request:[\s\S]*ports\/ons\/build/);
+});
+
+test('B294 changes trigger package checks on push and PR without requesting an ONS or KRKR release', () => {
+  const source = code('.github/workflows/build-packages.yml');
+  const push = source.match(/^  push:\n([\s\S]*?)^  pull_request:/m)[1];
+  const pr = source.match(/^  pull_request:\n([\s\S]*?)^  workflow_dispatch:/m)[1];
+  const inputs = [
+    'ports/artemis/b294/**',
+    'ports/artemis/build.mjs',
+    'ports/artemis/install.mjs',
+    'ports/artemis/release.mjs',
+    'apps/app/scripts/artemis-b294.mjs',
+  ];
+  for (const path of inputs) {
+    assert.ok(push.includes(`- '${path}'`), `push: ${path}`);
+    assert.ok(pr.includes(`- '${path}'`), `pull_request: ${path}`);
+  }
+  const runtime = 'packages/engine/core/artemis-compat';
+  assert.match(source, /PACKAGE_DIRS: .*\bpackages\/engine\/core\/artemis-compat\b/);
+  const paths = inputs.map((path) => path.replace('**', 'CMakeLists.txt'));
+  const { ons, krkr } = classifyPaths([...paths, `${runtime}/src/index.ts`]);
+  assert.deepEqual({ ons, krkr }, { ons: 0, krkr: 0 });
 });
 
 test('historical catalog pins are unchanged', () => {

@@ -8,13 +8,11 @@
 | --- | --- | --- | --- |
 | ONScripter | 事件 shim、构建配方、worker harness | 固定 commit 的 OnscripterYuri 检出 | [`ons/README.md`](ons/README.md) |
 | KiriKiri | VLFS 字节源补丁、vcpkg overlays、构建配方 | 固定 commit 的 kirikiroid2-web 检出 | [`krkr/README.md`](krkr/README.md) |
-| Artemis | 手写 C++ 产品、函数台账、wasm2c 拼接器 | 官方 asyncify wasm + 手写产品；仍保留未替换生成体 | [`artemis/README.md`](artemis/README.md) |
+| Artemis | B294 独立播放器及发布脚本 | 同仓库 C++17 源码和锁定依赖 | [构建说明](artemis/README.md) |
 
 ONS / KiriKiri 的浏览器宿主分别在
 [`engine/core/onscripter-yuri`](../packages/engine/core/onscripter-yuri/) 和 [`engine/core/kirikiroid2-web`](../packages/engine/core/kirikiroid2-web/)（解释器回退分别在 [`engine/interpreter/onscripter`](../packages/engine/interpreter/onscripter/) 与 [`engine/interpreter/kirikiri-kag3`](../packages/engine/interpreter/kirikiri-kag3/)）。
-Artemis 的目标只有 **asyncify 手写引擎 + 独立现代宿主**，宿主源码在
-[`engine/core/artemis-compat/src/host/`](../packages/engine/core/artemis-compat/src/host/)；
-当前 public provider 尚不能启动游戏，官方胶水部署仅作诊断，不是另一条出货路线。
+Artemis 的 [B294 宿主](../packages/engine/core/artemis-compat/src/b294/) 接入现有 VFS 和游戏内存档。
 
 ## 主构建入口
 
@@ -22,7 +20,7 @@ Artemis 的目标只有 **asyncify 手写引擎 + 独立现代宿主**，宿主�
 | --- | --- | --- | --- |
 | ONS | [`build-ons.sh`](../.github/scripts/build-ons.sh) | [`build-wasm-ons.yml`](../.github/workflows/build-wasm-ons.yml) | `dist/ons/` 的引擎资产 + engine-core-onscripter-yuri tarball |
 | KiriKiri | [`build-krkr.sh`](../.github/scripts/build-krkr.sh) | [`build-wasm-krkr.yml`](../.github/workflows/build-wasm-krkr.yml) | `dist/krkr/` 的页面资产 + 独立 engine-core-kirikiroid2-web tarball |
-| Artemis | [`build-artemis-bridge.sh`](../.github/scripts/build-artemis-bridge.sh) | [`build-wasm-artemis-bridge.yml`](../.github/workflows/build-wasm-artemis-bridge.yml) | asyncify `bridge.wasm` + engine-core-artemis-compat tarball；可用性未验收 |
+| Artemis | [源码重建](artemis/build.mjs) | [Alpha 管理器](../.github/workflows/build-manager-plugin.yml) 安装锁定发行包 | `engines/artemis/`，真实游戏待验收 |
 
 共享流程见 [`build-wasm-reusable.yml`](../.github/workflows/build-wasm-reusable.yml)，
 private 包的依赖闭包与许可装配见 [`make-package.mjs`](../.github/scripts/make-package.mjs)。
@@ -43,18 +41,12 @@ workflow 的默认 commit 也须同步维护。当前 Emscripten 为 **6.0.9**�
 | OnscripterYuri `master` | `08f744b31cc1907b66a15f0402e62321a131ed81` | `.ref/onscripter-yuri` |
 | kirikiroid2-web `web` | `13dda190f8370d02b6cf59286a088529b355658c` | `.ref/kirikiroid2-web`；初始化 submodules |
 | vcpkg | `b1e15efef6758eaa0beb0a8732cfa66f6a68a81d` | KiriKiri 依赖；完整历史 |
-| artemis-compat | `9f622629f595db85e6f76c45c06edde29d7d9961` | 只读结构/命名参考，不是当前桥接 CI 编译的上游源码 |
-| WABT | `02418f72a70466b45805891843f114c7f602eb34` | 从官方 Artemis asyncify wasm 重建转译输入 |
 
 `.ref/`、`.test/`、编译输出、下载工具链、分段重写工作台与游戏/存档只留本机。
 例外必须明确：
 
 - [`engine/core/onscripter-yuri/assets/`](../packages/engine/core/onscripter-yuri/assets/) 已跟踪三个引擎资产，更新需单独验收。
-- [`artemis/vendor/artemis-sdk/`](artemis/vendor/artemis-sdk/) 已跟踪官方 SDK 参考文件，
-  **其再分发授权尚未核实，不由根 GPL 声明覆盖**。
-
-早期 `krkr/krkrsdl2/`、ONS scaffolding、Artemis sync 和官方胶水路线保留作历史诊断，
-本次不搬动、不删除，也不提升为当前支持路线。
+- VFS 解码器仅允许已锁定的四个 WASM 文件。Artemis 不使用 SDK 或外部引擎二进制。
 
 ## 源码与许可检查
 
@@ -64,5 +56,5 @@ workflow 的默认 commit 也须同步维护。当前 Emscripten 为 **6.0.9**�
 
 检查不自动暂存，不构建 wasm，不运行游戏，也不判定再分发授权。
 项目自有代码为 GPL-3.0-or-later；上游源码和二进制须保留各自版权/许可并履行对应源码义务。
-Artemis SDK 与其行为重表达产品的边界需要单独核实，详见
+第三方许可详见
 [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)。
