@@ -30,6 +30,15 @@
 包保持 private / GPL-3.0-or-later，不发布 npm。**目录完整、构建成功、合成测试通过、真实游戏可用和再分发授权是不同结论。**
 下文保留历史实现和测量；当前 Artemis 状态以上述边界及其导航为准。
 
+**Artemis B294 本地实验入口**（不进入 Alpha、Beta 或 Pages）：有权使用研发包时，将原始 `Artemis-B294.zip` 放在仓库根目录，不要放入 `public/`。安装锁定依赖后，在仓库根目录用 Git Bash 启动：
+
+```bash
+npm run build:packages
+ONLINE_GAL_ARTEMIS_B294_ZIP=Artemis-B294.zip pnpm --filter @online-gal/app exec astro dev --host 127.0.0.1
+```
+
+用桌面 Chrome / Edge 打开终端显示的本机地址，在游戏库选择**游戏目录**，不是引擎 ZIP。目录可含 PF8 格式的 `root.pfs`（及 `root.pfs.NNN`）、单独的 `artemis.data`，或散装 `system.ini` 与脚本。仅支持游戏内存档，不支持平台快照。去掉环境变量并重启即可恢复默认引擎。详见 [B294 设计与验证边界](openspec/changes/add-artemis-b294-local/design.md)。
+
 参考并移植了两套移动端模拟器的架构思想：
 
 | 参考项目 | 借鉴内容 |

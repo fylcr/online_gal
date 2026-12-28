@@ -11,6 +11,7 @@ import { defineConfig } from 'astro/config';
 import svelte from '@astrojs/svelte';
 import tailwindcss from '@tailwindcss/vite';
 
+import { artemisB294Dev } from './scripts/artemis-b294.mjs';
 import { archiveNoticesIntegration } from './scripts/archive-notices.mjs';
 import {
   artemisAssetPlugin,
@@ -252,6 +253,6 @@ export default defineConfig({
         },
       },
     },
-    plugins: [tailwindcss(), docsIndex, ...(alpha ? [] : [kirikiriBuild(), artemisAssetPlugin(ARTEMIS)])],
+    plugins: [tailwindcss(), docsIndex, artemisB294Dev(), ...(alpha ? [] : [kirikiriBuild(), artemisAssetPlugin(ARTEMIS)])],
   },
 });

@@ -10,7 +10,7 @@ import { Platform, checkBrowserSupport, type BrowserSupport } from '@online-gal/
 import { DEFAULT_SETTINGS, ArchivePermissionError, DirectoryPermissionError, launchSession, unsupportedReason, type Session } from '@online-gal/core';
 import type { AppSettings, GameRecord, SaveSlotRecord } from '@online-gal/core';
 import { configureKirikiriWasm } from '@online-gal/engine-core-kirikiroid2-web';
-import { configureArtemisCompat } from '@online-gal/engine-core-artemis-compat';
+import { configureArtemisB294, configureArtemisCompat } from '@online-gal/engine-core-artemis-compat';
 import { configureEthornell, validateEthornellPatch, type EthornellPatch } from '@online-gal/engine-core-ethornell-web';
 import { configureCatSystem2 } from '@online-gal/engine-core-catsystem2-web';
 import { beginEngineDiagnostics, recordManagerReady } from './diagnostics';
@@ -48,10 +48,14 @@ const KIRIKIRI_PAGE_URL = '/krkr2-web/index.html';
  * bundler blob, nothing that moves the bytes into the bundle or out of version control.
  */
 declare const __ARTEMIS_ASSETS_AVAILABLE__: boolean;
+declare const __ARTEMIS_B294_AVAILABLE__: boolean;
 
 const ARTEMIS_COMPAT_BASE = '/engines/artemis-compat/';
 
-if (__ARTEMIS_ASSETS_AVAILABLE__) {
+const b294 = import.meta.env.DEV && typeof __ARTEMIS_B294_AVAILABLE__ !== 'undefined' && __ARTEMIS_B294_AVAILABLE__;
+if (b294) {
+  configureArtemisB294(true);
+} else if (__ARTEMIS_ASSETS_AVAILABLE__) {
   configureArtemisCompat({
     engineBase: ARTEMIS_COMPAT_BASE,
     workerUrl: `${ARTEMIS_COMPAT_BASE}compat-worker.js`,
@@ -183,7 +187,7 @@ export function playBlockReason(record: Pick<GameRecord, 'config' | 'detection'>
   }
   const provider = getPlatform().registry.get(runtimeId);
   if (!provider || provider.availability === 'unavailable' ||
-      (!record.config.forcedRuntimeId && record.detection.availability === 'unavailable')) {
+      (!record.config.forcedRuntimeId && record.detection.availability === 'unavailable' && !(b294 && runtimeId === 'artemis'))) {
     return alphaEngines && !alphaEngines.includes(runtimeId) ? '此引擎未包含在 Alpha 中' : '本测试版不支持';
   }
   return unsupportedReason(runtimeId);

@@ -19,6 +19,7 @@ import {
 import { artemisProbeResult } from './probe.js';
 import { hasArtemisCompatEngine } from './configure.js';
 import { CompatArtemisRuntime } from './compat/runtime.js';
+import { B294Runtime } from './b294/runtime.js';
 import {
   ARTEMIS_BROWSER_SNAPSHOT_VERSION,
   ArtemisBrowserIdb,
@@ -1592,24 +1593,32 @@ export class ArtemisRuntime implements RuntimeInstance {
   }
 }
 
+let b294 = false;
+
+/** Opt in only after the development host has verified the complete standalone set. */
+export function configureArtemisB294(enabled: boolean): void {
+  b294 = enabled;
+}
+
 /**
  * ArtemisEngine provider.
  *
  * Priority 85 places it below Siglus and ONScripter (90) and above the web runtimes: an Artemis
  * directory that also ships an `index.html` should resolve to Artemis, while a directory carrying
  * both Artemis and Siglus markers resolves by score first.
- *
- * The description states what this runtime *is* — an independently hosted asyncify bridge, not an
- * SDK page, an iframe, or an `eval`ed glue script — and says nothing about having been tested
- * against a particular title.
  */
 export const artemisProvider: RuntimeProvider = {
   runtimeId: 'artemis',
-  displayName: 'ArtemisEngine',
+  get displayName() { return b294 ? 'Artemis B294' : 'ArtemisEngine'; },
   priority: 85,
-  description:
-    'ArtemisEngine：compat 源码构建（classic worker + wasm，主线程 tick 驱动 artc_web_frame）运行时；默认可运行与否取决于是否已通过 configureArtemisCompat() 指定引擎，游戏自带 wasm 时回落到 legacy asyncify 桥接诊断路径。引擎与具体作品的兼容性未经测试。',
-  accepts: ['root.pfs', 'system.ini', 'boot.ini', 'system/first.iet', '.pfs', '.iet'],
+  get description() {
+    if (b294) return 'Artemis B294 本地实验版：使用独立宿主分段读取游戏，仅支持游戏内存档。';
+    return 'ArtemisEngine：compat 源码构建（classic worker + wasm，主线程 tick 驱动 artc_web_frame）运行时；默认可运行与否取决于是否已通过 configureArtemisCompat() 指定引擎，游戏自带 wasm 时回落到 legacy asyncify 桥接诊断路径。引擎与具体作品的兼容性未经测试。';
+  },
+  get accepts() {
+    return b294 ? ['root.pfs', 'artemis.data', 'system.ini', 'system/first.iet', '.pfs']
+      : ['root.pfs', 'system.ini', 'boot.ini', 'system/first.iet', '.pfs', '.iet'];
+  },
   containers: ['pfs'],
   optionKeys: [
     OPTION_SCRIPT_ENCODING,
@@ -1624,16 +1633,25 @@ export const artemisProvider: RuntimeProvider = {
   // is named, **and** the page can actually serve the three things the transport needs. A
   // SharedArrayBuffer that cannot be shared means no blocking read, so no pack, so no game.
   get availability(): RuntimeProvider['availability'] {
+    if (b294) {
+      return typeof document !== 'undefined' && typeof WebAssembly === 'object' &&
+        typeof WebGL2RenderingContext === 'function' ? 'runnable' : 'unavailable';
+    }
     if (!hasArtemisCompatEngine()) return 'unavailable';
     return compatBrowserReady() ? 'runnable' : 'unavailable';
   },
 
   async probe(game: ProbeContext): Promise<ProbeResult | null> {
-    return artemisProbeResult(game);
+    if (b294 && await game.has('artemis.data').catch(() => false) && !await game.has('root.pfs').catch(() => false)) {
+      return { runtimeId: 'artemis', displayName: this.displayName, score: 70, confidence: 'medium',
+        evidence: [{ path: 'artemis.data', weight: 70, detail: 'Artemis B294 package' }] };
+    }
+    const result = await artemisProbeResult(game);
+    return b294 && result ? { ...result, displayName: this.displayName } : result;
   },
 
   /**
-   * A compat session, unless the game explicitly asked for the legacy bridge.
+   * A compat session (B294 standalone in opt-in development) unless explicitly overridden.
    *
    * The legacy `ArtemisRuntime` is still what runs when `gameConfig.wasm` / `wasmUrl` names a bridge.
    * That is deliberately the *only* way to reach it now: the compat engine is the default because it
@@ -1641,7 +1659,8 @@ export const artemisProvider: RuntimeProvider = {
    * against it — not a silent fallback behind it.
    */
   create(host: RuntimeHost, options: RuntimeOptions): RuntimeInstance {
-    return legacyBridgeRequested(options) ? new ArtemisRuntime(host, options) : new CompatArtemisRuntime(host, options);
+    if (legacyBridgeRequested(options)) return new ArtemisRuntime(host, options);
+    return b294 ? new B294Runtime(host) : new CompatArtemisRuntime(host, options);
   },
 };
 

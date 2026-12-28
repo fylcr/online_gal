@@ -102,6 +102,7 @@ on:
       # Deliberately not `apps/**`: no app file is in the tarball closure this job packs.
       - 'apps/app/astro.config.mjs'
       - 'apps/app/scripts/artemis-assets.mjs'
+      - 'apps/app/scripts/artemis-b294.mjs'
   pull_request:
     paths:
       - '.github/workflows/build-packages.yml'
@@ -128,6 +129,7 @@ on:
       - 'ports/artemis/compat-web/make-source-bundle.mjs'
       - 'apps/app/astro.config.mjs'
       - 'apps/app/scripts/artemis-assets.mjs'
+      - 'apps/app/scripts/artemis-b294.mjs'
   workflow_dispatch:
     inputs:
       # `default: false` because a dispatch is also what someone does to look at a run. A default
