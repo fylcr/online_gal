@@ -33,6 +33,7 @@ export const BUILTIN_PROVIDERS: readonly RuntimeProvider[] = alphaEngines ? [
   kirikiriWasmProvider,
   onscripterWasmProvider,
   renpyWebProvider,
+  artemisProvider,
 ].filter(({ runtimeId }) => alphaEngines.includes(runtimeId)) : [
   kirikiriWasmProvider,
   // The real engine sits ahead of the interpreter because both recognise the same

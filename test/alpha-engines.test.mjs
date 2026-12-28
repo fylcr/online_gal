@@ -88,6 +88,20 @@ test('Alpha verifies the original KRKR release separately from the shipped VFS a
   assert.deepEqual(await alphaInputs(root, { ...options, staging: true }), staged);
 });
 
+test('Alpha registers every shipped engine in the game library, and no others', async () => {
+  const ids = Object.keys(ALPHA_ENGINES);
+  globalThis.__ALPHA_ENGINE_IDS__ = ids;
+  try {
+    const { BUILTIN_PROVIDERS } = await import('../packages/core/dist/platform.js?alpha');
+    assert.deepEqual(BUILTIN_PROVIDERS.map(provider => provider.runtimeId).sort(), ids.slice().sort());
+    const artemis = BUILTIN_PROVIDERS.find(provider => provider.runtimeId === 'artemis');
+    const match = await artemis.probe({ has: async path => path === 'artemis.data' });
+    assert.equal(match?.runtimeId, 'artemis');
+  } finally {
+    delete globalThis.__ALPHA_ENGINE_IDS__;
+  }
+});
+
 test('Alpha accepts exactly the six pinned runtime file sets', async (t) => {
   const { root, catSystem2Files } = await fixture(t);
   const inputs = await alphaInputs(root, { catSystem2Files, ethornellFiles });
