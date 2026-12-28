@@ -5,7 +5,7 @@ schema: spec-driven
 context: |
   项目：online_gal，浏览器端多引擎视觉小说（galgame）模拟器。把真实引擎编译成 WebAssembly 在浏览器里运行。
   许可 GPL-3.0-or-later，仓库 private，包均为 private、不发布 npm。部署在 Cloudflare Pages：https://onlinegal.de5.net/（自定义域名，2026-11-23 起；旧地址 onlinegal.cc.cd 只做 301 跳转到这里；Pages 默认地址为 onlinegal.pages.dev）
-  当前范围：维护 ONScripter 与 KiriKiri；CatSystem2 仅作为 `add-catsystem2-web` change 中 `v0.0.2alpha` 的实验性 Alpha provider。Beta 仍严格限于 ONS/KiriKiri；Artemis、Siglus、Tyrano、web 代码保留但暂停适配，不要改动。
+  当前范围：维护 ONScripter 与 KiriKiri；CatSystem2 仅作为 `add-catsystem2-web` change 中 `v0.0.2alpha` 的实验性 Alpha provider。Beta 仍严格限于 ONS/KiriKiri；Artemis 仅按 add-artemis-b294-local 接入 v0.0.7alpha，唯一来源是提供者授权开源的 B294 独立源码。Siglus、Tyrano、web 代码保留但暂停适配，不要改动。
   主线 change：first-public-beta-ons-kirikiri（首个公开测试版）、redesign-frontend（前端重构）。
   VFS 流式随机解压见 `add-vfs-streaming-archive-decompression`，覆盖 ZIP/Zip64、7z、RAR4/RAR5 的浏览器只读归档挂载、成员流和解压后区间读取。
   其他进行中的 change：

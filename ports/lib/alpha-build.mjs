@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile, readdir, lstat } from 'node:fs/promises';
 import { join } from 'node:path';
+import * as artemis from '../artemis/release.mjs';
 import { manifestName, readRelease, version } from '../catsystem2/release.mjs';
 
 import { bundledAssets, expectedAssets, runtimeInventory, sourceCommit, version as ethornellVersion } from '../ethornell/release.mjs';
@@ -13,8 +14,8 @@ import {
   version as renpyVersion,
 } from '../renpy/release.mjs';
 
-export const ALPHA_DISPLAY = 'v0.0.6alpha';
-export const ALPHA_VERSION = '0.0.6-alpha';
+export const ALPHA_DISPLAY = 'v0.0.7alpha';
+export const ALPHA_VERSION = '0.0.7-alpha';
 export const ALPHA_MANIFEST = 'ports/lib/engine-artifacts.json';
 export const ALPHA_ENGINES = Object.freeze({
   'ethornell': {
@@ -25,6 +26,7 @@ export const ALPHA_ENGINES = Object.freeze({
   'onscripter-wasm': { key: 'ons', upstream: 'YuriSizuku/OnscripterYuri', files: ['onsyuri.js', 'onsyuri.wasm', 'onsyuri.html'] },
   'krkr2-wasm': { key: 'krkr', upstream: 'krkrsdl3/krkrsdl3_build', files: ['index.html', 'index.js', 'index.wasm', 'index.data', 'onlinegal-storage.js', 'LICENSE'] },
   'renpy': { key: 'renpy', upstream: 'renpy/renpy', files: Object.keys(renpyExpectedAssets) },
+  'artemis': { key: 'artemis', upstream: 'fylcr/online_gal', files: artemis.files.map(file => file.name) },
 });
 
 // The upstream KRKR release is immutable. The manager ships its own VFS
@@ -57,6 +59,15 @@ export async function alphaInputs(root, { catSystem2Files, ethornellFiles, stagi
         releaseTag: version,
         upstream: 'https://github.com/retrom-project/catsystem2-web @ e7e02a95a630cb47a3ff76e79060b3304b88a004',
         files: expected,
+      });
+      continue;
+    }
+    if (id === 'artemis') {
+      results.push({
+        id, key, repository: artemis.repository, releaseTag: artemis.releaseTag,
+        sourceUrl: artemis.repository + '/tree/' + artemis.releaseTag + '/ports/artemis/b294',
+        upstream: artemis.archiveUrl + ' @ SHA-256 ' + artemis.archiveHash,
+        files: artemis.files,
       });
       continue;
     }

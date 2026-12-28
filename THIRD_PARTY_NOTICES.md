@@ -167,52 +167,15 @@ into a GPL-3.0-or-later project permissible.
 
 ---
 
-## artemis-compat — the shipping build source (GPL-3.0)
+## Artemis B294 — standalone WebAssembly player
 
-**Upstream:** <https://github.com/Weiss-UltimateSavior/artemis-compat> — **GPL-3.0**
-pin `9f622629f595db85e6f76c45c06edde29d7d9961`. It is a literal in
-[`build-wasm-artemis-compat.yml`](.github/workflows/build-wasm-artemis-compat.yml)
-(`upstream-commit`, no dispatch override) and is re-asserted at run time against
-`ARTC_PIN` by [`build-artemis-compat.sh`](.github/scripts/build-artemis-compat.sh); the
-same value is the default in [`compat-web/build.sh`](ports/artemis/compat-web/build.sh).
-
-**What the artifacts are made of.** `artemis-compat.js` / `artemis-compat.wasm` are
-**compiled from that upstream source**, not from the official SDK. Because GPL-3.0
-owes the recipient the corresponding source, `artemis-compat-source.tar.gz` (+ its
-`.sha256`) ships beside the artifact: the pinned `git archive`, this repository's
-patches (`compat-web/patches/`) and overlays (`compat-web/overlay/`), the build recipe
-(`build.sh` and `RUN-BUILD.sh`), `upstream-root.diff`, and a `NOTICE` listing what was
-added relative to upstream.
-
-**Licence files, not restatements.** The artifact's `LICENSE` is **upstream's own
-GPL-3.0 text**, carried as a file. It is not this repository's licence declaration, it
-does not widen or narrow this repository's **GPL-3.0-or-later** grant for
-project-authored code, and it grants nothing for the official SDK.
-
-**Local code inside that build.** The upstream pin ships only `src/host/mac_main.mm`
-and native CMake targets, so the Web host (`overlay/host/web_main.cpp`), the Web CMake
-target (`overlay/cmake/web.cmake`), the audio seam
-(`overlay/audio/audio_web.{cpp,h}`, `overlay/audio/audio_validation.h`), the `ReadAt`
-patch and the numeric patch (`0001-pf8-readat-host-source.patch`,
-`0002-numeric-strto.patch`) are project-authored and GPL-3.0-or-later like the rest of
-this repository.
-
-**Third-party code vendored inside the upstream tree.** Lua 5.1 sits at
-`third_party/lua-5.1.5/` — `third_party/lua51/` is only the CMake target name and does
-not exist upstream — and its MIT `COPYRIGHT` is copied into the bundle as a file.
-stb (MIT / public-domain dual) is vendored upstream under `src/third_party/` and its
-terms travel with those files. zlib and the other SDK ports come from the Emscripten
-SDK and are not in that archive.
-
-**Naming reference, unchanged.** The project's hand-written products under
-`ports/artemis/src/` also use this project as a naming and structural reference
-(see below); `REWRITE.md` records the intended house style, not proof of conformance.
-
-**Still not granted.** Nothing in this section re-issues a redistribution permission for
-official Artemis SDK bytes or for products derived from them. That boundary is recorded
-in its own section below and is unresolved.
-
----
+The contributor authorized publication of the [B294 source](ports/artemis/b294/) under
+the project license. [Build instructions](ports/artemis/README.md) and the
+[dependency inventory](ports/artemis/b294/THIRD_PARTY.md) accompany the source.
+The Alpha runtime includes the 14 notice files under `engines/artemis/licenses/`,
+covering the bundled libraries and Emscripten runtime. Retain those notices.
+No official Artemis SDK, original loader or upstream compat build is included.
+Authorization for this source does not extend to the official SDK or to games.
 
 ## garbro — NScripter archive format reference
 
@@ -279,85 +242,6 @@ against a real shipping artefact instead of a hand-written fixture.
 | --- | --- | --- |
 | [Tyranor-Next](https://github.com/Weiss-UltimateSavior/Tyranor-Next) | **GPL-2.0-or-later** | Engine marker names and file-layout facts only — no code is copied. Its `GPL-2.0-or-later` grant is compatible with this repository's GPL-3.0-or-later, so folding it in is permissible; the engine fingerprint table (`root.pfs`, `startup.tjs`, `nscript.dat`, `tyrano/`, `js/rmmz_core.js` …) is what is actually used, and the scored probe over it is an independent TypeScript implementation. |
 | [siglus_rs](https://github.com/xmoezzz/siglus_rs) | MPL-2.0 | Not included. Referenced for the Siglus capability list; MPL-2.0 §3.3 would permit combination if it is ever ported, subject to retaining its notices. |
-
----
-
-## Artemis Engine SDK — retained reference inputs, redistribution unresolved
-
-**Files:** `ports/artemis/vendor/artemis-sdk/` (9 files, 24 MB)
-
-| File | Bytes |
-| --- | --- |
-| `Copyright.txt` | 20,717 |
-| `WebAssembly/artemis.{html,js,wasm}` | 3,912 / 264,298 / 2,682,787 |
-| `WebAssembly/asyncify/artemis.{html,js,wasm}` | 3,912 / 276,695 / 5,998,665 |
-| `Android/arm64-v8a/libartemis.so` | 8,149,024 |
-| `Android/armeabi-v7a/libartemis.so` | 7,395,052 |
-
-**Upstream:** the official Artemis Engine SDK, by Mikage. The retained
-[`Copyright.txt`](ports/artemis/vendor/artemis-sdk/Copyright.txt) begins with:
-
-> Artemis Engine — Copyright (C)2009 Daiju Hanaoka (Mikage) All rights reserved.
-
-The remainder includes bundled-library notices. Those grants are **not a grant to
-redistribute Artemis itself**. This file does not establish the earlier claims of
-commercial fees or a particular permission procedure; those claims are withdrawn.
-No verified Artemis redistribution grant is recorded here. The root GPL declaration
-cannot supply that missing permission, and retaining these bytes is not approval to publish them.
-
-**Current use:** the asyncify wasm is the tracked input to
-[`build-artemis-bridge.sh`](.github/scripts/build-artemis-bridge.sh), which regenerates
-wasm2c source and combines it with handwritten products. That bridge workflow has lost
-its `push` / `pull_request` triggers and is **manual-dispatch, diagnostic only** — the
-shipping route is the compat build recorded above. Official HTML / minified JS
-and Android binaries remain reference or historical diagnostic material, **not the
-shipping browser host**. This organization pass preserves their bytes and notices;
-it does not remove them, claim authorization, or release an SDK-derived artifact.
-
-Shipping the compat GPL source **does not re-issue** any permission for these SDK bytes
-or for products derived from them; the risk recorded in this section is unchanged.
-
-Historical decisions remain in [`artemis-web-port.md`](docs/artemis-web-port.md) §15,
-but that history is not evidence of an applicable grant. Before redistribution,
-review the SDK input, remaining generated bodies and resulting products together
-and establish the necessary rights or replace the affected material. Removing only
-the vendor directory does not by itself resolve provenance in already derived outputs.
-
----
-
-## Artemis Engine — `ports/artemis/src/` (rewritten from the official decompile)
-
-**Files:** [`ports/artemis/src/`](ports/artemis/src/) — the current worktree ledger
-maps **340 functions to 340 C++ product files** in `namespace artc`. Four new products
-are not yet in the index; this count is not a claim about the committed snapshot.
-The rules and ledger are [`REWRITE.md`](ports/artemis/REWRITE.md) and
-[`rewrite-names.tsv`](ports/artemis/rewrite-names.tsv).
-
-**Provenance:** the products re-express behaviour checked against the official SDK's
-wasm2c output in `.ref/artemis-official/`. They are not a build of the complete
-artemis-compat upstream source tree. That project supplies naming and structural
-reference; it does not grant rights to the official SDK or settle the provenance
-of this rewrite. Existing source-range annotations and historical records are preserved.
-
-The asyncify bridge still contains **unreplaced SDK-generated bodies** alongside
-these products. Renaming functions or writing new C++ does not establish that all
-resulting code is independently redistributable. Conversely, this notice does not
-make a categorical legal finding that every product has identical licensing status:
-that boundary requires separate review of the actual material and applicable rights.
-The project's GPL declaration cannot substitute for missing third-party permission.
-
-[`REWRITE.md`](ports/artemis/REWRITE.md) records the rewriting policy, not proof of
-completed compliance. Generated-like labels, numeric pool references and style debt
-remain; the full handwritten cold-game gate and modern-host public session are not
-accepted. The earlier claims of a fully replaced goto/address graph, passed full-tree
-style gate and complete engine semantics are withdrawn.
-
-Recipes under [`ports/artemis/reverse/`](ports/artemis/reverse/) and historical
-[`artemis-web-port.md`](docs/artemis-web-port.md) §16 explain the diagnostic work.
-Synthetic or generated-body success does not establish game usability or a
-redistribution grant. This organization pass changes navigation and upload checks,
-not the engine, third-party copyright text, or authorization status.
-
 
 ---
 

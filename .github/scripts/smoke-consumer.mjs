@@ -42,7 +42,7 @@
  *   5. every vendored package (14 of them) resolves *and* imports, from inside the archive
  *   6. none of those 14 resolves from the consumer's top level -- the executable proof that the
  *      vendored tree is the only tree, and that dropping `dependencies` is not a latent break
- *   7. `engine-core-artemis-compat`'s `dist/host/{boot,eh,runtime,asyncify,fd,bridge}.js` deep-import
+ *   7. the vendored Artemis package exposes the B294 runtime, provider and file helpers
  *   8. the repository did not change during any of it
  *
  * WHY IT NEEDS NO NETWORK
@@ -100,7 +100,7 @@ const EXPECTED = {
   engineProviders: 11,
   enginePackages: 11,
 };
-const ARTEMIS_HOST_MODULES = ['boot', 'eh', 'runtime', 'asyncify', 'fd', 'bridge'];
+const ARTEMIS_PACKAGE = 'engine-core-artemis-compat';
 
 function fail(code, message) {
   process.stderr.write(`smoke-consumer: ${message}\n`);
@@ -419,6 +419,8 @@ const vendored = existsSync(vendoredRoot)
 check('the archive vendors the whole closure', vendored.length === EXPECTED.vendoredPackageCount,
   vendored, `${EXPECTED.vendoredPackageCount} packages`);
 
+check('the archive vendors the Artemis package', vendored.includes(ARTEMIS_PACKAGE), vendored, ARTEMIS_PACKAGE);
+
 const vendoredDetails = [];
 for (const name of vendored) {
   const specifier = `@online-gal/${name}`;
@@ -432,6 +434,13 @@ for (const name of vendored) {
     within ? relative(enginesDir, realpathSyncSafe(path)) : path, 'a path under the package');
   const loaded = await attempt(`${specifier} imports from inside the archive`, 'a module object', async () => {
     const module = await importFile(path);
+    if (name === ARTEMIS_PACKAGE) {
+      const id = module.artemisProvider?.runtimeId;
+      check(`${specifier} exports the Artemis provider`, id === 'artemis', id, 'artemis');
+      for (const key of ['configureArtemisB294', 'B294Runtime', 'probeArtemis', 'readPfsTable', 'sha1']) {
+        check(`${specifier} exports ${key}`, typeof module[key] === 'function', typeof module[key], 'function');
+      }
+    }
     return Object.keys(module).length;
   }, (count) => `${count} exports`);
   if (loaded.ok) {
@@ -451,19 +460,6 @@ for (const name of vendored) {
   }
   check(`the consumer top level cannot resolve ${specifier}`, code === 'MODULE_NOT_FOUND',
     resolved ? `resolved to ${resolved}` : code, 'MODULE_NOT_FOUND');
-}
-
-const artemisDir = join(vendoredRoot, 'engine-core-artemis-compat');
-for (const moduleName of ARTEMIS_HOST_MODULES) {
-  const file = join(artemisDir, 'dist', 'host', `${moduleName}.js`);
-  if (!existsSync(file)) {
-    check(`engine-core-artemis-compat dist/host/${moduleName}.js ships in the archive`, false,
-      'missing from the archive', 'a file');
-    continue;
-  }
-  const exports_ = await attempt(`engine-core-artemis-compat dist/host/${moduleName}.js deep-imports`, 'a module object',
-    async () => Object.keys(await importFile(file)).length, (count) => `${count} exports`);
-  if (exports_.ok) process.stdout.write(`## smoke-consumer: host/${moduleName}.js ${exports_.value} exports\n`);
 }
 
 /* ------------------------------------------------------------------ verdict */

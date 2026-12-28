@@ -11,12 +11,8 @@ import { defineConfig } from 'astro/config';
 import svelte from '@astrojs/svelte';
 import tailwindcss from '@tailwindcss/vite';
 
+import { artemisB294Dev } from './scripts/artemis-b294.mjs';
 import { archiveNoticesIntegration } from './scripts/archive-notices.mjs';
-import {
-  artemisAssetPlugin,
-  artemisAssetsIntegration,
-  inspectArtemisAssets,
-} from './scripts/artemis-assets.mjs';
 
 /**
  * The launcher is a fully client-side application: every engine runs in the
@@ -155,15 +151,6 @@ function kirikiriBuild() {
   };
 }
 
-/* ------------------------------------------------------------------ */
-/* The Artemis compat WebAssembly build                                */
-/* ------------------------------------------------------------------ */
-//
-// `artemis-assets.mjs` is the single gate over `dist/artemis-compat/`. Its snapshot is taken once,
-// here, and the *same* object feeds the compile-time flag, the dev middleware and the production
-// copy below — three readers of one fact, so a build cannot advertise an engine it did not ship, or
-// ship bytes it withdrew. A withdrawn engine is a log line, not a failed build: the other engines
-// are unaffected, and a stub would turn "not built here" into a hang in the browser.
 const alpha = process.env.ONLINE_GAL_BUILD_PROFILE === 'alpha';
 // The ONS Worker uses importScripts for Emscripten, so keep it a classic same-origin script.
 const onsWorkerFile = resolve(REPO_ROOT, 'packages/engine/core/onscripter-yuri/src/wasm/ons-worker.js');
@@ -197,20 +184,13 @@ const alphaAssets = {
     },
   },
 };
-const ARTEMIS = alpha ? { available: false, reason: 'Alpha build' } : inspectArtemisAssets();
-if (!ARTEMIS.available) {
-  console.warn(`[artemis] withdrawn, the rest of the app builds unchanged: ${ARTEMIS.reason}`);
-} else {
-  // ponytail: one warn line. This gate matches a manifest to the bytes beside it; it is not a release.
-  console.warn('[artemis] candidate static gate, not a released body');
-}
 
 export default defineConfig({
   output: 'static',
   // The engine page was folded into settings; keep old links working.
   redirects: { '/engines': '/settings/engines' },
   // Alpha checks the final tree after the worker and archive notices have been copied.
-  integrations: [svelte(), onsWorker, archiveNoticesIntegration(), alpha ? alphaAssets : artemisAssetsIntegration(ARTEMIS)],
+  integrations: [svelte(), onsWorker, archiveNoticesIntegration(), ...(alpha ? [alphaAssets] : [])],
   server: {
     host: '127.0.0.1',
     port: 4321,
@@ -219,7 +199,6 @@ export default defineConfig({
   vite: {
     // A compile-time boolean: the page either publishes a working engine URL or never mentions one.
     define: {
-      __ARTEMIS_ASSETS_AVAILABLE__: JSON.stringify(ARTEMIS.available),
       __ALPHA_ENGINE_IDS__: JSON.stringify(alpha ? Object.keys(ALPHA_ENGINES) : null),
       'import.meta.env.ONLINE_GAL_ALPHA_DISPLAY': JSON.stringify(alpha ? ALPHA_DISPLAY : ''),
     },
@@ -252,6 +231,6 @@ export default defineConfig({
         },
       },
     },
-    plugins: [tailwindcss(), docsIndex, ...(alpha ? [] : [kirikiriBuild(), artemisAssetPlugin(ARTEMIS)])],
+    plugins: [tailwindcss(), docsIndex, artemisB294Dev(), ...(alpha ? [] : [kirikiriBuild()])],
   },
 });

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Artemis C++ WebGL 宿主</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #101216;
+      color: #e8eaf0;
+      font: 14px/1.5 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+    }
+    #app { max-width: 1400px; margin: 0 auto; padding: 16px; }
+    h1 { margin: 0 0 8px; font-size: 20px; font-weight: 600; }
+    #status { color: #9fb3d1; margin-bottom: 10px; }
+    #error {
+      margin: 10px 0;
+      padding: 10px 12px;
+      border: 1px solid #ff6b6b;
+      border-radius: 6px;
+      background: #3a1518;
+      color: #ffd7d7;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    #controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin: 12px 0;
+    }
+    button, .file-label {
+      appearance: none;
+      border: 1px solid #3b4a63;
+      border-radius: 6px;
+      background: #1c2533;
+      color: #e8eaf0;
+      padding: 8px 12px;
+      font: inherit;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled), .file-label:hover { background: #263349; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .file-label { position: relative; overflow: hidden; }
+    .file-label input {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+    #stage {
+      display: flex;
+      justify-content: center;
+      background: #000;
+      border: 1px solid #2a3342;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    #canvas {
+      display: block;
+      width: 100%;
+      max-width: 1280px;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      outline: none;
+    }
+    #stage:fullscreen { border: 0; border-radius: 0; }
+    #stage:fullscreen #canvas { max-width: none; height: 100%; }
+    .hint { color: #8b97ab; font-size: 12px; margin: 10px 0 0; }
+    #diag {
+      margin-top: 12px;
+      padding: 10px;
+      max-height: 240px;
+      overflow: auto;
+      border: 1px solid #2a3342;
+      border-radius: 6px;
+      background: #0b0e13;
+      color: #a8e6a3;
+      font: 12px/1.4 ui-monospace, Consolas, monospace;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header>
+      <h1>Artemis C++ WebGL 宿主</h1>
+      <div id="status" role="status">请选择资源后点击开始</div>
+    </header>
+    <div id="error" role="alert" hidden></div>
+    <div id="controls">
+      <button id="start-remote" type="button">点击开始（服务器 /artemis.data）</button>
+      <label class="file-label">选择本地目录
+        <input id="local-dir" type="file" webkitdirectory directory multiple>
+      </label>
+      <button id="start-local" type="button" disabled>点击开始（本地目录）</button>
+      <button id="fullscreen" type="button">全屏</button>
+    </div>
+    <div id="stage">
+      <canvas id="canvas" width="1280" height="720" tabindex="0"></canvas>
+    </div>
+    <p class="hint">本地文件只读、按需读取，不上传；不会覆盖、删除或写入用户文件或存档。</p>
+    <pre id="diag" hidden></pre>
+  </div>
+  <script src="files.js"></script>
+  <script src="host.js"></script>
+</body>
+</html>

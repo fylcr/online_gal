@@ -1,3 +1,6 @@
+# Private Artemis development archive (never publish with the app)
+/Artemis-B294.zip
+
 # Dependencies
 node_modules/
 
@@ -71,31 +74,11 @@ ports/**/*.o
 # of derived archives, and only ever exists on a build machine.
 .vcpkg-binary-cache/
 
-# Retained asset exception: `ports/artemis/vendor/` contains official SDK inputs.
-# Preserve existing files during source organization; this exception is NOT a
-# redistribution grant. Artemis's own copyright reserves all rights, and the
-# SDK/derived-product boundary needs separate review (THIRD_PARTY_NOTICES.md).
-# CI still uses the asyncify binary as wasm2c input. Official glue is diagnostic,
-# not the shipping host; generated build output remains ignored elsewhere.
-!ports/artemis/vendor/**
-
-# Downloaded third-party toolchains. These are fetched, not authored: wabt is the
-# wasm disassembler/transpiler and Zig supplies the AArch64 cross-linker that the
-# `so` half of `ports/artemis/reverse/rebuild.sh` needs. Both are pinned by the
-# `fetch-*.sh` scripts next to the recipes that use them, so committing a copy
-# would only add ~570 MB of binaries that the fetchers restore exactly.
-ports/artemis/build/wabt/
-ports/artemis/reverse/build/
-
-# Intermediates from the same recipes: the .wat/.c dumps are derivative works of
-# the proprietary SDK, hundreds of MB of them, and `rebuild.sh` regenerates each
-# from the vendored binaries in minutes.
-ports/artemis/reverse/out/
-
-# Scratch space for the hand-rewrite pass: a product is written here, checked
-# against the generated body it replaces, and only then moved into
-# `ports/artemis/src/`, which is where the tracked copy lives.
-ports/artemis/rewrite-staging/
+# Never reintroduce SDK inputs or the retired build trees.
+/ports/artemis/vendor/
+/ports/artemis/out/
+/ports/artemis/build/
+/ports/artemis/reverse/
 
 # Python tooling bytecode. The deploy/analysis recipes are tracked; the caches
 # their interpreter drops beside them are not.
@@ -118,9 +101,3 @@ MEMD.md
 # Local Cloudflare tooling cache: wrangler state, bundles and logs from `npm run dev`
 # and `npm run configure:pages` runs. Regenerated on demand, never part of the source.
 /.wrangler/
-
-# Build output of the clean-base Artemis port (`ports/artemis/compat-web-clean`):
-# nested upstream clones, wasm/static archives, tarballs and packaged sites.
-# Regenerate with `build.sh`; only the source overlays are tracked.
-/ports/artemis/compat-web-clean/out/
-/ports/artemis/compat-web-clean/dist/

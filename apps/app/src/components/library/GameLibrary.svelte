@@ -284,7 +284,8 @@
     {:else}
       <p class="mt-2 text-base-content/70">选择游戏根目录，或直接导入 ZIP、7z、RAR 压缩包。若入口不在当前目录，会在单一文件夹链中最多下钻 5 层，并在未识别时扫描一层子目录；找到多个游戏会分别添加。</p>
       {#if import.meta.env.ONLINE_GAL_ALPHA_DISPLAY}
-        <p class="mt-2 text-sm text-base-content/70">支持 ONScripter、KiriKiri，以及实验性的 CatSystem2、Ethornell / BGI 和 Ren’Py。CatSystem2 请选择包含游戏程序与 .int 文件的完整安装目录；BGI 请选择含 system.arc 的根目录，无需另选字体。</p>
+        <p class="mt-2 text-sm text-base-content/70">支持 ONScripter、KiriKiri，以及实验性的 CatSystem2、Ethornell / BGI、Ren’Py 和 Artemis B294。CatSystem2 请选择包含游戏程序与 .int 文件的完整安装目录；BGI 请选择含 system.arc 的根目录，无需另选字体。</p>
+        <p class="mt-2 text-sm text-base-content/70">Artemis B294 请选择含 root.pfs、artemis.data 或 system.ini 和脚本的游戏目录。仅支持游戏内存档，不支持平台快照。</p>
         <p class="mt-2 text-sm text-base-content/70">Ren’Py 请选择含 game、renpy 和启动器的完整目录，不用解包 .rpa。仅打开可信游戏；退出前请导出存档，本版不会自动保留。</p>
       {/if}
       <p class="mt-2 text-sm text-base-content/70">本地压缩包按需读取，不复制原包。使用「本地分卷」时，请一次选齐全部分卷。请保留原文件；浏览器无法保留授权时，启动游戏需重选原包。固实包跳读可能较慢，建议优先使用 ZIP。浏览器不支持目录授权时，文件夹中的文件仍会保存到本站。</p>
