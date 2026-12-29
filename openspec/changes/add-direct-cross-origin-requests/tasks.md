@@ -19,5 +19,7 @@
 
 ## 5. v0.0.8alpha 主站发布
 
-- [ ] 5.1 在主线 Alpha 打开 KRKR 按需启动入口，提供无需 Service Worker 的脚本安装路径，更新指南和版本，验证新的管理器发行包。
+- [x] 5.1 在主线 Alpha 打开 KRKR 按需启动入口，提供无需 Service Worker 的脚本安装路径，更新指南和版本，验证新的管理器发行包。
+  - `7b04d26` 通过[预检](https://github.com/fylcr/online_gal/actions/runs/52564944936)和[发行校验](https://github.com/fylcr/online_gal/actions/runs/52565266726)。回读 `manager-v0.0.8-alpha-r1`，两包及两份元数据均匹配 GitHub 摘要。管理器 `0.1.0+d3fd283ba141` 含 VFS 面板、安装脚本及指南；六套引擎清单和诊断插件与 v0.0.7alpha r3 一致。类型检查、脚本与字节源测试、35 项引擎/ZIP/制品等测试和 17 项频道/签名测试通过。
+  - 在 Edge 回归时发现 Swup 导航遗留的旧 VFS 面板会截获再次连接，改为换页后通知断开连接的 Astro 岛卸载。修复提交 `2d8180a` 通过[预检](https://github.com/fylcr/online_gal/actions/runs/52566627862)和[发行校验](https://github.com/fylcr/online_gal/actions/runs/52566799195)。采用 `manager-v0.0.8-alpha-r2`（`0.1.0+e0fa19b6c7d2`）替代 r1；四项制品回读校验通过，引擎与诊断插件未变。
 - [ ] 5.2 锁定已校验的管理器制品，推送主站并核对生产频道、安装脚本和入口。
