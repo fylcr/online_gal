@@ -14,6 +14,11 @@
       "development": "./src/index.ts",
       "default": "./dist/index.js"
     },
+    "./fuckcors": {
+      "types": "./src/fuckcors.ts",
+      "development": "./src/fuckcors.ts",
+      "default": "./dist/fuckcors.js"
+    },
     "./archives": {
       "types": "./src/archives/index.ts",
       "development": "./src/archives/index.ts",

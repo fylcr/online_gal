@@ -17,6 +17,8 @@ export interface ZipOpenOptions extends ArchiveReadOptions {
   /** Per-reader concurrency for unencrypted STORED ranges (1–16, default 16). */
   readonly maxParallelReads?: number;
   readonly password?: string;
+  /** Reject entries that would require decoding to reach a distant byte. */
+  readonly storedOnly?: boolean;
   /** Ordered sizes of native split ZIP disks (.z01, ..., .zip) in the concatenated source. */
   readonly diskSizes?: readonly number[];
   /** Check the first encrypted file before returning the index to standalone game detection. */
@@ -134,6 +136,10 @@ export class ZipArchiveReader extends BaseArchiveReader {
         }
         entries.push({ path, size: entry.uncompressedSize, isDirectory: entry.directory });
         if (!entry.directory) {
+          if (options.storedOnly && (entry.encrypted || entry.compressionMethod !== 0 ||
+              entry.compressedSize !== entry.uncompressedSize)) {
+            throw new Error('仅支持未加密、未压缩（STORE）的 ZIP。');
+          }
           records.set(path, entry);
           if (entry.encrypted) encrypted ??= entry;
         }

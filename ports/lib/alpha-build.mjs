@@ -14,8 +14,8 @@ import {
   version as renpyVersion,
 } from '../renpy/release.mjs';
 
-export const ALPHA_DISPLAY = 'v0.0.7alpha';
-export const ALPHA_VERSION = '0.0.7-alpha';
+export const ALPHA_DISPLAY = 'v0.0.8alpha';
+export const ALPHA_VERSION = '0.0.8-alpha';
 export const ALPHA_MANIFEST = 'ports/lib/engine-artifacts.json';
 export const ALPHA_ENGINES = Object.freeze({
   'ethornell': {
