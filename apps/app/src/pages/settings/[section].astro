@@ -1,6 +1,7 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import AccountPanel from '../../components/account/AccountPanel.svelte';
+import VfsPanel from '../../components/settings/VfsPanel.svelte';
 import { SETTINGS_SECTIONS, type SettingsSection } from '../../lib/settings-sections';
 
 export function getStaticPaths() {
@@ -27,6 +28,8 @@ const { section } = Astro.props;
     {
       section.id === 'account' ? (
         <AccountPanel client:load />
+      ) : section.id === 'vfs' ? (
+        <VfsPanel client:load />
       ) : (
         <div class="rounded-2xl bg-base-200 px-6 py-5">
           <p class="text-sm text-base-content/50">待填充</p>

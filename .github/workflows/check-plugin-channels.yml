@@ -45,7 +45,7 @@ jobs:
           const lock = JSON.parse(readFileSync(process.env.ONLINE_GAL_ALPHA_LOCK));
           const manager = r.channels.alpha.plugins['online-gal.manager'];
           assert(!r.plugins['online-gal.manager']);
-          assert.equal(r.channels.alpha.label, 'v0.0.7alpha');
+          assert.equal(r.channels.alpha.label, 'v0.0.8alpha');
           assert.equal(manager.digest, lock.manifestSha256);
           const root = 'dist/site/registry/' + manager.path;
           const home = readFileSync(root + 'index.html', 'utf8');
@@ -54,6 +54,11 @@ jobs:
           assert(readFileSync(root + 'library/index.html', 'utf8').includes('游戏库'));
           assert(readFileSync(root + 'docs/index.html', 'utf8').includes('进入文档'));
           const guide = readFileSync(root + 'docs/guide/index.html', 'utf8');
+          const installer = readFileSync(root + 'vfs-fuckcors.user.js');
+          assert.deepEqual(readFileSync('dist/site/vfs-fuckcors.user.js'), installer);
+          assert.deepEqual(installer, readFileSync('apps/app/public/vfs-fuckcors.user.js'));
+          assert(readFileSync(root + 'settings/vfs/index.html', 'utf8').includes('/vfs-fuckcors.user.js'));
+          assert(guide.includes('id="vfs-fuckcors"'));
           assert(guide.includes('使用指南') && guide.includes('Artemis B294') && guide.includes('root.pfs'));
           assert(readFileSync(root + 'engines/catsystem2/v0.11.0/src/engine.mjs', 'utf8').length > 0);
           const bgi = root + 'engines/ethornell/pre-release/';

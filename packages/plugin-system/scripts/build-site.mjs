@@ -179,7 +179,7 @@ async function publishOfficialPlugin(packed, out, signing) {
   ];
 }
 
-async function packAlpha(lockPath, staging, out, signing) {
+async function packAlpha(lockPath, staging, out, signing, alphaOnly) {
   const lock = await readJson(lockPath);
   const isHash = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
   if (!lock.releaseTag?.startsWith('manager-v' + ALPHA_VERSION + '-') ||
@@ -213,6 +213,11 @@ async function packAlpha(lockPath, staging, out, signing) {
   const bundle = signing.token ? BUNDLE_FILE : undefined;
   const diagnostics = await stageDiagnosticsArtifact(diagnosticsArchive, join(staging, 'alpha-diagnostics'), bundle);
   if (diagnostics.digest !== lock.diagnostics.manifestSha256) throw new Error('the Alpha diagnostics manifest does not match the lock');
+  // Script managers fetch the install URL outside the page's service worker.
+  // On an Alpha-only site the root contains just the bootstrap HTML.
+  const script = 'vfs-fuckcors.user.js';
+  const installer = manager.entries.get(script);
+  if (alphaOnly && installer) await writeFile(join(out, script), installer);
   return { label: ALPHA_DISPLAY, plugins: Object.fromEntries([
     await publishOfficialPlugin(await stageManager(manager, join(staging, 'alpha-manager'), bundle), out, signing),
     await publishOfficialPlugin(diagnostics, out, signing),
@@ -374,7 +379,7 @@ async function buildSite(args, out, dir, packed, signing, diagnostics, staging, 
     plugins[id] = entry;
   }
   const channels = {};
-  if (alphaLock) channels.alpha = await packAlpha(resolve(repoRoot, alphaLock), staging, out, signing);
+  if (alphaLock) channels.alpha = await packAlpha(resolve(repoRoot, alphaLock), staging, out, signing, !packed && !betaLock);
   if (betaLock) channels.beta = await packBeta(resolve(repoRoot, betaLock), staging, out, signing);
   const registry = parseRegistry({ format: 1, plugins, ...(alphaLock || betaLock ? { channels } : {}) });
   await writeFile(join(out, 'registry/index.json'), `${JSON.stringify(registry, null, 1)}\n`);

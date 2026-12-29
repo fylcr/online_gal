@@ -198,6 +198,12 @@ export function startSwup(): void {
   swup.hooks.on('visit:end', () => {
     document.documentElement.removeAttribute('data-static-title');
   });
+  // Disconnected Astro islands wait for this event before destroying Svelte
+  // components. Swup replaces Astro's router, so signal the completed swap here
+  // too, releasing resources such as the VFS object session and player.
+  swup.hooks.on('content:replace', () => {
+    document.dispatchEvent(new Event('astro:after-swap'));
+  });
   // Re-sync after the swap (covers redirects and aborted visits).
   swup.hooks.on('page:view', () => markCurrentNav());
   window.__swup = swup;

@@ -2,7 +2,9 @@
 
 一个**运行在浏览器中**的多引擎视觉小说平台。导入本地游戏文件夹或压缩包，平台识别引擎并选择运行时；是否能启动取决于该运行时及引擎资产是否可用。游戏文件不上传，存档写入浏览器本地数据库。
 
-**v0.0.7alpha** 新增 [Artemis B294](ports/artemis/README.md) 实验性支持。打开[主页](https://onlinegal.de5.net/)，在[游戏库](https://onlinegal.de5.net/library)选择本地游戏目录。操作说明见[使用指南](https://onlinegal.de5.net/docs/guide/)。
+**v0.0.8alpha** 新增 [设置 → VFS](https://onlinegal.de5.net/settings/vfs/)。安装可选的 [vfs-fuckcors 脚本](https://onlinegal.de5.net/vfs-fuckcors.user.js) 后，可直接按区间读取 S3 对象，或按需启动未压缩 ZIP 中的 KRKR 游戏。无需配置桶的 CORS 或搭建代理。
+
+打开[主页](https://onlinegal.de5.net/)，在[游戏库](https://onlinegal.de5.net/library)选择本地游戏目录。操作说明见[使用指南](https://onlinegal.de5.net/docs/guide/)。
 
 可在「添加游戏 → 本地压缩包」中选择单卷 ZIP、7z 或 RAR。若压缩包顶层只有一个文件夹且没有其他文件，会自动将该文件夹作为游戏根目录（只展开一层）；否则以压缩包顶层为根目录。从本地文件按需读取，不复制原包到站点存储，也不预先展开全包。请保留原文件。支持文件授权的浏览器会保存只读句柄，授权过期可重新授权；其他浏览器在启动时需重选原包。旧版已保存的压缩包仍可读取；重新添加同名、同引擎的压缩包可替换旧副本并保留游戏记录和存档。要求直接访问文件的引擎（如 BGI、Ren'Py 桌面版），请先解压并选择「本地文件夹」。
 
