@@ -23,4 +23,8 @@
   - `7b04d26` 通过[预检](https://github.com/fylcr/online_gal/actions/runs/52564944936)和[发行校验](https://github.com/fylcr/online_gal/actions/runs/52565266726)。回读 `manager-v0.0.8-alpha-r1`，两包及两份元数据均匹配 GitHub 摘要。管理器 `0.1.0+d3fd283ba141` 含 VFS 面板、安装脚本及指南；六套引擎清单和诊断插件与 v0.0.7alpha r3 一致。类型检查、脚本与字节源测试、35 项引擎/ZIP/制品等测试和 17 项频道/签名测试通过。
   - 在 Edge 回归时发现 Swup 导航遗留的旧 VFS 面板会截获再次连接，改为换页后通知断开连接的 Astro 岛卸载。修复提交 `2d8180a` 通过[预检](https://github.com/fylcr/online_gal/actions/runs/52566627862)和[发行校验](https://github.com/fylcr/online_gal/actions/runs/52566799195)。候选包 `manager-v0.0.8-alpha-r2`（`0.1.0+e0fa19b6c7d2`）替代 r1；四项制品回读校验通过，引擎与诊断插件未变。
   - 发行前清除指南多余文本。`ab951eb` 通过[预检](https://github.com/fylcr/online_gal/actions/runs/52567975819)和[发行校验](https://github.com/fylcr/online_gal/actions/runs/52568160189)。最终锁定 `manager-v0.0.8-alpha-r3`（`0.1.0+53164448176f`）；两包及元数据回读匹配，管理器相对 r2 仅文档和清单变化。
-- [ ] 5.2 锁定已校验的管理器制品，推送主站并核对生产频道、安装脚本和入口。
+- [x] 5.2 锁定已校验的管理器制品，推送主站并核对生产频道、安装脚本和入口。
+  - [PR #3](https://github.com/fylcr/online_gal/pull/3) 合入 `main`。标签 `v0.0.8alpha` 和 [Pages 生产部署](https://342c6db1.online-gal.pages.dev/)（`342c6db1-6586-4915-976e-2173b759ba0a`）均指向 `1caf9af`。主线及标签的包构建和频道检查均通过。管理器归档 `online-gal.manager-0.1.0_53164448176f.tar.gz` 的 SHA-256 为 `c7219e1e9fec9c4862447e4416dc004d6f5280b4f25f3b016d57db0aacbde8d7`，源码、清单摘要与六套引擎固定在 `packages/plugin-system/alpha-channel.lock.json`。
+  - [主站](https://onlinegal.de5.net/)和部署地址均返回 `v0.0.8alpha`，管理器与诊断插件验签通过，根路径 `/vfs-fuckcors.user.js` 与发行脚本一致。核对了 `/settings/vfs/`、KRKR ZIP 启动入口和引擎存储适配器。Edge 159 通过生产 Service Worker 加载 VFS，验证无脚本提示、隔离环境下模拟 GM 的授权、分段下载、EOF、出错、取消和换页重连。未用生产站启动真实游戏，仍由用户验收。
+  - 部署切换时 LAX 节点缓存了插件包内 `c655f90d714e429c/vfs-fuckcors.user.js` 的 HTML 回退页，单 URL 清理请求返回 401。按内核已有的 `?sha256=…` 重试路径取回正确字节且通过校验，未放宽完整性检查；根路径安装链接不受影响。
+  - 收尾清理范围仅限本次 `.test/vfs-fuckcors/` 的脚本、日志和静态站副本，以及隔离工作树 `.test/release-008/`（含 `.test/008/` 发行包副本、测试、构建和依赖）。保留共享游戏夹具、其他工作树和原工作区未提交改动。
