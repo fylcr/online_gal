@@ -215,9 +215,15 @@ async function packAlpha(lockPath, staging, out, signing, alphaOnly) {
   if (diagnostics.digest !== lock.diagnostics.manifestSha256) throw new Error('the Alpha diagnostics manifest does not match the lock');
   // Script managers fetch the install URL outside the page's service worker.
   // On an Alpha-only site the root contains just the bootstrap HTML.
-  const script = 'vfs-fuckcors.user.js';
-  const installer = manager.entries.get(script);
-  if (alphaOnly && installer) await writeFile(join(out, script), installer);
+  if (alphaOnly) {
+    const script = 'onlinegal-script.user.js';
+    const legacy = 'vfs-fuckcors.user.js';
+    const installer = manager.entries.get(script);
+    if (installer) await writeFile(join(out, script), installer);
+    // Preserve the original install URL, including when rolling back the manager.
+    const alias = installer ?? manager.entries.get(legacy);
+    if (alias) await writeFile(join(out, legacy), alias);
+  }
   return { label: ALPHA_DISPLAY, plugins: Object.fromEntries([
     await publishOfficialPlugin(await stageManager(manager, join(staging, 'alpha-manager'), bundle), out, signing),
     await publishOfficialPlugin(diagnostics, out, signing),

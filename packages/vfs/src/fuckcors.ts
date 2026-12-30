@@ -1,7 +1,7 @@
 import type { ByteSource } from './archives/byte-source.js';
 
-/** Optional, single-object transport. Its peer is apps/app/public/vfs-fuckcors.user.js. */
-const CHANNEL = 'online-gal:vfs-fuckcors:1';
+/** Optional, single-object transport. Its peer is apps/app/public/onlinegal-script.user.js. */
+const CHANNEL = 'onlinegal-script:vfs:1';
 const CHUNK_BYTES = 1024 * 1024;
 const MAX_PENDING_READS = 16;
 export const MAX_S3_READ_BYTES = 32 * CHUNK_BYTES;
@@ -27,10 +27,11 @@ async function reply(port: MessagePort, timeout: number, signal?: AbortSignal): 
     return await new Promise<unknown>((resolve, reject) => {
       abort = () => reject(signal?.reason);
       signal?.addEventListener('abort', abort, { once: true });
-      timer = setTimeout(() => reject(new Error('vfs-fuckcors 无响应，请检查脚本后重新连接。')), timeout);
-      port.onmessageerror = () => reject(new Error('无法接收 vfs-fuckcors 数据。'));
+      timer = setTimeout(() => reject(new Error('onlinegal-script 无响应，请检查脚本后重新连接。')), timeout);
+      port.onmessageerror = () => reject(new Error('无法接收 onlinegal-script 数据。'));
       port.onmessage = ({ data }) => {
-        if (typeof data?.error === 'string') reject(new Error(data.error));
+        if (data?.cancelled === true) reject(new DOMException('已取消连接。', 'AbortError'));
+        else if (typeof data?.error === 'string') reject(new Error(data.error));
         else resolve(data);
       };
     });
@@ -58,7 +59,7 @@ export async function detectVfsFuckcors(): Promise<boolean> {
 /** Call from a user gesture. Only the userscript sees the public or presigned GET URL. */
 export async function openS3Object(signal?: AbortSignal): Promise<S3ByteSource> {
   signal?.throwIfAborted();
-  if (!(await detectVfsFuckcors())) throw new Error('未检测到 vfs-fuckcors，请安装并刷新页面。');
+  if (!(await detectVfsFuckcors())) throw new Error('未检测到 onlinegal-script，请安装并刷新页面。');
   signal?.throwIfAborted();
   const port = start('open');
   const lifetime = new AbortController();

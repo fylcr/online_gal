@@ -1,29 +1,36 @@
 // ==UserScript==
-// @name         online_gal · vfs-fuckcors
+// @name         onlinegal-script
 // @namespace    https://onlinegal.de5.net/
-// @version      1.1.0
-// @description  为 online_gal VFS 按需读取你选择的 S3 对象，不使用代理。
+// @version      1.2.0
+// @description  Online Gal 站点脚本，支持 VFS 直连你选择的 S3 对象。
 // @license      GPL-3.0-or-later
-// @match        http://*/*
-// @match        https://*/*
+// @match        https://onlinegal.de5.net/*
+// @match        https://online-gal.pages.dev/*
+// @match        http://localhost/*
+// @match        http://127.0.0.1/*
 // @noframes
 // @run-at       document-start
 // @inject-into  content
 // @sandbox      DOM
 // @grant        GM_xmlhttpRequest
-// @connect      s3.amazonaws.com
-// @connect      r2.cloudflarestorage.com
-// @connect      dl.imoe.uk
+// @connect      *
 // ==/UserScript==
 
 (() => {
   'use strict';
 
   const host = document.defaultView;
-  if (!host || host !== host.top || !/^https?:\/\//.test(location.origin) || typeof GM_xmlhttpRequest !== 'function') return;
+  const official = location.origin === 'https://onlinegal.de5.net' || location.origin === 'https://online-gal.pages.dev';
+  const local = location.protocol === 'http:' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+  if (!host || host !== host.top || !(official || local)) return;
 
+  if (typeof GM_xmlhttpRequest === 'function') installVfs(host);
+})();
+
+function installVfs(host) {
+  'use strict';
   // Protocol peer: @online-gal/vfs/fuckcors. Never accept a URL, headers or credentials from the page.
-  const channel = 'online-gal:vfs-fuckcors:1';
+  const channel = 'onlinegal-script:vfs:1';
   const chunkSize = 1024 * 1024;
   const timeout = 30_000;
   const rangeError = '对象未返回正确的字节区间，请检查 Range 支持和链接。';
@@ -152,8 +159,8 @@
       return reply({ error: '请点击连接按钮选择对象。' });
     }
     if (active) return reply({ error: '请先关闭已有连接。' });
-    const input = host.prompt(`vfs-fuckcors · 允许 ${location.origin} 读取此对象的全部内容。\n仅在信任此网站时粘贴 HTTPS 对象地址或预签名 GET 链接（不要输入密钥）：`)?.trim();
-    if (!input) return reply({ error: '已取消连接。' });
+    const input = host.prompt(`onlinegal-script · 允许 ${location.origin} 读取此对象的全部内容。\n仅在信任此网站时粘贴 HTTPS 对象地址或预签名 GET 链接（不要输入密钥）：`)?.trim();
+    if (!input) return reply({ cancelled: true });
     let url;
     try {
       url = new URL(input);
@@ -164,4 +171,4 @@
     // Never rebuild searchParams: query encoding and ordering may be signed.
     connect(port, url.href);
   });
-})();
+}

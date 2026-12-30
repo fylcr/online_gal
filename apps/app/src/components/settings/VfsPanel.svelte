@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import OnlinegalScriptHint from '../OnlinegalScriptHint.svelte';
   import { detectVfsFuckcors, MAX_S3_READ_BYTES, openS3Object, type S3ByteSource } from '@online-gal/vfs/fuckcors';
 
   declare const __ALPHA_ENGINE_IDS__: readonly string[] | null;
@@ -17,6 +18,7 @@
   let reading = $state(false);
   let message = $state('');
   let error = $state('');
+  let connectionFailed = $state(false);
 
   function disconnect() {
     session?.abort();
@@ -24,6 +26,7 @@
     source = undefined;
     playing = false;
     reading = false;
+    connectionFailed = false;
     message = error = '';
   }
 
@@ -44,6 +47,7 @@
   async function connect() {
     const controller = new AbortController();
     session = controller;
+    connectionFailed = false;
     message = '等待选择对象和验证首字节…';
     error = '';
     try {
@@ -56,7 +60,10 @@
       length = Math.min(65536, size);
       message = size ? '' : '这是一个空对象。';
     } catch (reason) {
-      if (!controller.signal.aborted) fail(reason);
+      if (controller.signal.aborted) return;
+      if (reason instanceof DOMException && reason.name === 'AbortError') return disconnect();
+      fail(reason);
+      connectionFailed = true;
     }
   }
 
@@ -100,7 +107,7 @@
 <div class="space-y-5">
   <section class="rounded-2xl bg-base-200 px-6 py-5">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h2 class="font-bold">vfs-fuckcors</h2>
+      <h2 class="font-bold">onlinegal-script</h2>
       <span class="text-sm" role="status">
         {available === undefined ? '正在检测脚本…' : available ? '脚本已就绪' : '未检测到脚本'}
       </span>
@@ -109,8 +116,8 @@
       使用 ScriptCat（脚本猫）或油猴安装脚本，允许在当前网站运行后刷新本页。浏览器直连对象存储，无需配置 CORS 或代理。
     </p>
     <div class="mt-4 flex flex-wrap items-center gap-4">
-      <a class="btn btn-sm" href="/vfs-fuckcors.user.js" target="_blank" rel="noopener noreferrer" data-no-swup>安装 vfs-fuckcors</a>
-      <a class="link text-sm" href="/docs/guide/#vfs-fuckcors" data-no-swup>使用说明</a>
+      <a class="btn btn-sm" href="/onlinegal-script.user.js" target="_blank" rel="noopener noreferrer" data-no-swup>安装 onlinegal-script</a>
+      <a class="link text-sm" href="/docs/guide/#onlinegal-script" data-no-swup>使用说明</a>
     </div>
   </section>
 
@@ -149,6 +156,7 @@
     </form>
     {#if message}<p class="mt-3 text-sm" role="status">{message}</p>{/if}
     {#if error}<p class="mt-3 text-sm text-error" role="alert">{error}</p>{/if}
+    {#if connectionFailed}<OnlinegalScriptHint inVfs />{/if}
     {#if pageUrl}
       <div class="mt-4" hidden={!playing} bind:this={player}></div>
     {/if}

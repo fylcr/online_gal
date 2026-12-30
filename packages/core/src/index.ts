@@ -1,4 +1,5 @@
 export * from './types.js';
+export { ArchiveConnectionError } from './archive-url.js';
 export * from './capabilities.js';
 export * from './db.js';
 export * from './library.js';

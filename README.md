@@ -2,7 +2,7 @@
 
 一个**运行在浏览器中**的多引擎视觉小说平台。导入本地游戏文件夹或压缩包，平台识别引擎并选择运行时；是否能启动取决于该运行时及引擎资产是否可用。游戏文件不上传，存档写入浏览器本地数据库。
 
-**v0.0.8alpha** 新增 [设置 → VFS](https://onlinegal.de5.net/settings/vfs/)。安装可选的 [vfs-fuckcors 脚本](https://onlinegal.de5.net/vfs-fuckcors.user.js) 后，可直接按区间读取 S3 对象，或按需启动未压缩 ZIP 中的 KRKR 游戏。无需配置桶的 CORS 或搭建代理。
+**v0.0.8alpha** 新增 [设置 → VFS](https://onlinegal.de5.net/settings/vfs/)。安装本站统一的 [onlinegal-script](https://onlinegal.de5.net/onlinegal-script.user.js) 后，可直接按区间读取任意存储域名的 S3 对象，或按需启动未压缩 ZIP 中的 KRKR 游戏。无需配置桶的 CORS 或搭建代理。升级时请停用旧版 `vfs-fuckcors` 并刷新页面。
 
 打开[主页](https://onlinegal.de5.net/)，在[游戏库](https://onlinegal.de5.net/library)选择本地游戏目录。操作说明见[使用指南](https://onlinegal.de5.net/docs/guide/)。
 

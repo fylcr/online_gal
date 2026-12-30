@@ -17,6 +17,7 @@ import { beginEngineDiagnostics, recordManagerReady } from './diagnostics';
 
 export type { AppSettings, GameRecord, SaveSlotRecord, BrowserSupport, Session };
 export { ArchivePermissionError, DirectoryPermissionError };
+export { ArchiveConnectionError } from '@online-gal/core';
 
 /**
  * Where this deployment serves the KiriKiri WebAssembly build.

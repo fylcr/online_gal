@@ -2,15 +2,17 @@
   import { onMount, tick } from 'svelte';
   import { openRequestedImport } from '../../lib/home-onboarding';
   import GameCard from './GameCard.svelte';
+  import OnlinegalScriptHint from '../OnlinegalScriptHint.svelte';
   import EthornellPatchDialog from './EthornellPatchDialog.svelte';
   import { FLOATING_MENU_CLASSES } from '../../lib/floating-menu';
   import { emitManagerDiagnostic } from '../../lib/manager-diagnostics';
-  import { getPlatform, hasArchiveHandles, isArchivePasswordError, isEthornell, pickGameArchive, pickGameDirectory, playBlockReason, type GameRecord } from '../../lib/platform';
+  import { ArchiveConnectionError, getPlatform, hasArchiveHandles, isArchivePasswordError, isEthornell, pickGameArchive, pickGameDirectory, playBlockReason, type GameRecord } from '../../lib/platform';
 
   let games = $state<readonly GameRecord[] | null>(null);
   let loadError = $state('');
   let notice = $state('');
   let importError = $state('');
+  let linkFailure = $state<'notice' | 'dialog'>();
   let importing = $state(false);
   let archiveUrl = $state('');
   let archivePassword = $state('');
@@ -62,6 +64,7 @@
     if (importing) return;
     notice = '';
     importError = '';
+    linkFailure = undefined;
     importing = true;
     try {
       const platform = getPlatform();
@@ -117,7 +120,11 @@
           if (retryGame) importDialog.showModal();
         }
         const message = archivePassword && String(error).includes(archivePassword) ? '请检查压缩包和密码后重试。' : String(error);
-        if (retryId && !retryGame) notice = `重新识别失败：${message}`;
+        const outsideDialog = retryId && !retryGame;
+        if (kind === 'link' && error instanceof ArchiveConnectionError) {
+          linkFailure = outsideDialog ? 'notice' : 'dialog';
+        }
+        if (outsideDialog) notice = `重新识别失败：${message}`;
         else importError = `${retryId ? '重新识别' : '导入'}失败：${message}`;
       }
     } finally {
@@ -177,6 +184,7 @@
     patchGame = null;
     if (game && saved) {
       const name = game.title || game.name;
+      linkFailure = undefined;
       notice = count ? `已为「${name}」保存 ${count} 个补丁，下次启动生效。` : `已移除「${name}」的手动补丁。`;
       await reload();
     }
@@ -199,6 +207,7 @@
     deleteError = '';
     try {
       await getPlatform().library.remove(game.id);
+      linkFailure = undefined;
       await reload();
       notice = `已从游戏库删除「${game.title || game.name}」。`;
       await tick();
@@ -230,6 +239,7 @@
 
 <section bind:this={librarySection} aria-label="本地游戏" tabindex="-1" class="@container">
   <div role="status">{#if notice}<p class="alert alert-info mb-4">{notice}</p>{/if}</div>
+  {#if linkFailure === 'notice'}<OnlinegalScriptHint />{/if}
   {#if loadError}
     <p role="alert" class="alert alert-error mb-4">{loadError}</p>
     <button class="btn" type="button" onclick={reload}>重试</button>
@@ -317,7 +327,10 @@
         </p>
       </form>
     {/if}
-    {#if importError}<p role="alert" class="alert alert-error mt-4">{importError}</p>{/if}
+    {#if importError}
+      <p role="alert" class="alert alert-error mt-4">{importError}</p>
+      {#if linkFailure === 'dialog'}<OnlinegalScriptHint />{/if}
+    {/if}
     <div class="modal-action flex-wrap gap-y-2">
       <form method="dialog"><button class="btn" disabled={importing}>关闭</button></form>
       {#if !retryGame || retryGame.source.archive?.parts?.length}
