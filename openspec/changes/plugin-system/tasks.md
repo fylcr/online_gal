@@ -143,3 +143,4 @@
 
 - [x] 13.1 在 `apps/docs/plugins/` 说明安装、频道更新与恢复、静态包示例、包格式、管理接口与消息、规则层、诊断插件和发布验收。区分 SW 的文件分发与宿主显式加载，不把规则层权限描述成网页沙箱。
 - [x] 13.2 用文档原样例打包 `demo.hello`（一个 `index.html`），执行 `PluginHost` 通知示例得到 `info 已就绪`。校验 JSON 示例；频道、在线更新、管理器制品、micro-CA 等 29 项回归通过。
+- [x] 13.3 从 `0c0f56e3adaee7b22a16ff1eb01f4b5898f0b686` [构建并发布](https://github.com/fylcr/online_gal/actions/runs/53316863058) `manager-v0.0.8-alpha-r5`。回读四个发布附件并逐项核对摘要；管理器 `0.1.0+946e3e6fa4cd` 的 930 个文件包含全部八页插件文档。按站点构建方式展开 CatSystem2 清单后核对六套引擎，诊断插件和引擎固定值均未改变。只更新 `packages/plugin-system/alpha-channel.lock.json` 的管理器来源和摘要，维持 `v0.0.8alpha`。
