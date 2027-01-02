@@ -13,7 +13,7 @@ const cache = values.cache ? resolve(values.cache) : join(out, 'downloads');
 await prepareOutput();
 const work = await mkdtemp(join(out, 'build-'));
 try {
-  const src = join(port, 'b294');
+  const src = join(port, 'source');
   const deps = join(work, 'deps');
   const wasm = join(work, 'wasm');
   const stage = join(work, 'standalone');
@@ -26,7 +26,7 @@ try {
   await mkdir(join(stage, 'licenses'), { recursive: true });
   for (const { name } of files) await cp(join(wasm, name), join(stage, name));
   await publish(stage);
-  console.log('Verified Artemis B294 standalone build');
+  console.log('Verified Artemis standalone build');
 } finally {
   await rm(work, { recursive: true, force: true });
 }

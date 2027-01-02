@@ -9,7 +9,7 @@
 | --- | --- | --- | --- |
 | ONScripter | [`ports/ons/`](../ports/ons/README.md) 的事件 shim、配方及 harness；[`engine-core-onscripter-yuri`](../packages/engine/core/onscripter-yuri/) 的浏览器适配 | 固定 commit 的 OnscripterYuri C++ 检出 | [`build-ons.sh`](../.github/scripts/build-ons.sh) |
 | KiriKiri | [`ports/krkr/`](../ports/krkr/README.md) 的 VLFS 接缝、vcpkg overlays、配方；[`engine-core-kirikiroid2-web`](../packages/engine/core/kirikiroid2-web/) 的 iframe 接线及 [`engine-interpreter-kirikiri-kag3`](../packages/engine/interpreter/kirikiri-kag3/) 解释器回退 | 固定 commit 的 kirikiroid2-web C++ 检出及 submodules | [`build-krkr.sh`](../.github/scripts/build-krkr.sh) |
-| Artemis | [B294 源码](../ports/artemis/b294/) 和 [宿主](../packages/engine/core/artemis-compat/src/b294/) | 仅 B294 standalone；锁定第三方依赖 | [构建和发行包安装](../ports/artemis/README.md) |
+| Artemis | [源码](../ports/artemis/source/) 和 [宿主](../packages/engine/core/artemis-compat/src/standalone/) | 仅 standalone；锁定第三方依赖 | [构建和发行包安装](../ports/artemis/README.md) |
 
 固定版本见 [`upstream-pins.json`](../.github/upstream-pins.json)，实际 workflow 的默认值也要同步维护。
 该表只负责 ONS/KiriKiri；Artemis 由同仓库源码标签及独立清单锁定。

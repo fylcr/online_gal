@@ -167,11 +167,11 @@ into a GPL-3.0-or-later project permissible.
 
 ---
 
-## Artemis B294 — standalone WebAssembly player
+## artemis — standalone WebAssembly player
 
-The contributor authorized publication of the [B294 source](ports/artemis/b294/) under
+The contributor authorized publication of the [standalone player source](ports/artemis/source/) under
 the project license. [Build instructions](ports/artemis/README.md) and the
-[dependency inventory](ports/artemis/b294/THIRD_PARTY.md) accompany the source.
+[dependency inventory](ports/artemis/source/THIRD_PARTY.md) accompany the source.
 The Alpha runtime includes the 14 notice files under `engines/artemis/licenses/`,
 covering the bundled libraries and Emscripten runtime. Retain those notices.
 No official Artemis SDK, original loader or upstream compat build is included.

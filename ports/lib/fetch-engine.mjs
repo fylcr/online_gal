@@ -61,7 +61,7 @@ const ENGINES = {
     dest: 'dist/krkr',
     fromSource: 'bash .github/scripts/build-krkr.sh',
   },
-  // B294 uses its own pinned standalone installer (ports/artemis/install.mjs).
+  // Artemis uses its own pinned standalone installer (ports/artemis/install.mjs).
 };
 
 const DEFAULT_MANIFEST = 'ports/lib/engine-artifacts.json';

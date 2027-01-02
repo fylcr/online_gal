@@ -74,7 +74,7 @@ export const RUNTIME_LABELS: Readonly<Record<string, string>> = {
   tyrano: 'TyranoBuilder',
   web: 'HTML5 / Web',
   siglus: 'SiglusEngine',
-  artemis: 'Artemis',
+  artemis: 'artemis',
   renpy: "Ren'Py",
   // The WebAssembly engine builds are their own runtime ids — a different execution
   // strategy for the same games — so each needs a label. Without one the library and

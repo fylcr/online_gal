@@ -6,23 +6,23 @@ import { fileURLToPath } from 'node:url';
 export const port = fileURLToPath(new URL('.', import.meta.url));
 export const out = join(port, 'out');
 export const installed = join(out, 'standalone');
-export const releaseTag = 'engine-artemis-b294-r1';
+export const releaseTag = 'engine-artemis-r1';
 export const repository = 'https://github.com/fylcr/online_gal';
-export const archiveHash = '5475ffa867e6b150a1d959e23d8f94a45093b98c1678b611e448a9fdc0b4ddc3';
-export const archive = 'artemis-b294.tar.gz';
+export const archiveHash = '47afd30e115838f8e1309f2404cd880d206818b39c3c47b96c01b28d3d75dd69';
+export const archive = 'artemis.tar.gz';
 export const archiveUrl = repository + '/releases/download/' + releaseTag + '/' + archive;
 export const sha256 = data => createHash('sha256').update(data).digest('hex');
 
 // The app accepts only this source build, not a manifest from the downloaded archive.
 export const files = [
-  { name: 'artemis.js', size: 371055, sha256: '8ed8d25aaeb0ed083954ddb6972890e0db9a5551855fabdfc1f330cb46790b4f' },
-  { name: 'artemis.wasm', size: 9614211, sha256: '2e5af88453020baa0588d6e245534bb12efe69e92e2dbc09c91c4e7bce33aa40' },
+  { name: 'artemis.js', size: 374205, sha256: '3cc8c65f527d96bb5620c5bfbaf0f3dc663a8671cc6ff07c9f0f1e643a0ccb6a' },
+  { name: 'artemis.wasm', size: 9931834, sha256: '5aa169f1a5d56df48cfc4913d681728b57addf5c821d0032cbd280b4e629a95e' },
   { name: 'files.js', size: 6036, sha256: '6b6ee2acdf6b35ef5be88ab7a790bdbda4caefeff199c17b183349d0ad527c25' },
   { name: 'host.js', size: 8345, sha256: '22c07a85a4ff0f54fbdaadaf36738414ff12a7d16c0b4cb9c623cc622b985276' },
   { name: 'index.html', size: 3461, sha256: '101b17ca5ae21f3b1c6051b53c3647119bd00e3d11c6f95557de04abc531e71d' },
   { name: 'licenses/FreeType-FTL.txt', size: 6743, sha256: '5a5ee54c5001bbad1cdc1a57cc3dd4c42199b2da09d39c7ee41fab002d02967f' },
   { name: 'licenses/IJG-README.txt', size: 18719, sha256: '7c25493a9f64fed34d01445467341bda77bc1cdbeccbe33558659ef173fb9ff2' },
-  { name: 'licenses/THIRD_PARTY.md', size: 15808, sha256: '0ee99812a5cd3b250c3e3bd67dbc5d835bf0602f0f4da663b6b27c487b0cf58b' },
+  { name: 'licenses/THIRD_PARTY.md', size: 16229, sha256: '2dcdb1ec9f9fce372a383b4d54eb19642151ddbfed4530b36a6e280b13c59bde' },
   { name: 'licenses/compiler-rt.txt', size: 16708, sha256: '1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d' },
   { name: 'licenses/emscripten.txt', size: 5093, sha256: '620a78084fc7ca97c0b5dea9abf891f3ffcadfdbf305276f099c9c4e12fc1d86' },
   { name: 'licenses/libcxx.txt', size: 16703, sha256: '539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b' },
@@ -53,11 +53,11 @@ export async function verify(directory = installed) {
     if (name === 'licenses' && stat.isDirectory()) continue;
     const item = expected.get(name);
     if (!stat.isFile() || !item || stat.size !== item.size || sha256(await readFile(path)) !== item.sha256) {
-      throw new Error('Unexpected or modified B294 file: ' + name);
+      throw new Error('Unexpected or modified Artemis file: ' + name);
     }
     expected.delete(name);
   }
-  if (expected.size) throw new Error('Missing B294 files: ' + [...expected.keys()].join(', '));
+  if (expected.size) throw new Error('Missing Artemis files: ' + [...expected.keys()].join(', '));
 }
 
 export async function publish(directory) {

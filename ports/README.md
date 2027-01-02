@@ -8,11 +8,11 @@
 | --- | --- | --- | --- |
 | ONScripter | 事件 shim、构建配方、worker harness | 固定 commit 的 OnscripterYuri 检出 | [`ons/README.md`](ons/README.md) |
 | KiriKiri | VLFS 字节源补丁、vcpkg overlays、构建配方 | 固定 commit 的 kirikiroid2-web 检出 | [`krkr/README.md`](krkr/README.md) |
-| Artemis | B294 独立播放器及发布脚本 | 同仓库 C++17 源码和锁定依赖 | [构建说明](artemis/README.md) |
+| Artemis | 独立播放器及发布脚本 | 同仓库 C++17 源码和锁定依赖 | [构建说明](artemis/README.md) |
 
 ONS / KiriKiri 的浏览器宿主分别在
 [`engine/core/onscripter-yuri`](../packages/engine/core/onscripter-yuri/) 和 [`engine/core/kirikiroid2-web`](../packages/engine/core/kirikiroid2-web/)（解释器回退分别在 [`engine/interpreter/onscripter`](../packages/engine/interpreter/onscripter/) 与 [`engine/interpreter/kirikiri-kag3`](../packages/engine/interpreter/kirikiri-kag3/)）。
-Artemis 的 [B294 宿主](../packages/engine/core/artemis-compat/src/b294/) 接入现有 VFS 和游戏内存档。
+Artemis 的 [宿主](../packages/engine/core/artemis-compat/src/standalone/) 接入现有 VFS 和游戏内存档。
 
 ## 主构建入口
 
