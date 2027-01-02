@@ -72,8 +72,8 @@ node packages/plugin-system/scripts/pack-plugin.mjs .test/hello/site --manifest 
 ## 3. 用公开标签安装
 
 1. 在你自己的独立公开仓库中提交 `site/` **里面的文件**。标签根目录能直接读到 `plugin.json`，不能多套一层 `site/`。只发布准备公开的内容。
-2. 为这个提交创建并推送 `v1.0.0` 标签。不需要上传 ZIP 附件。建议用独立的测试站点或浏览器配置文件验证。
-3. 在<a href="/__kernel/" target="_blank" rel="noopener">插件系统</a>填入 `github:你的用户名/仓库名@v1.0.0`（用实际的 GitHub 用户名和仓库名替换中文），点击 **安装**。
+2. 为这个提交创建并推送 `release-001` 标签。不需要上传 ZIP 附件。建议用独立的测试站点或浏览器配置文件验证。
+3. 在<a href="/__kernel/" target="_blank" rel="noopener">插件系统</a>填入 <code>github:你的用户名/仓库名<span>@</span>release-001</code>（用实际的 GitHub 用户名和仓库名替换中文），点击 **安装**。
 4. 在同一站点打开 `/__plugins/demo.hello/`。预期显示「插件已打开」和 `已安装 demo.hello 1.0.0`。若页面能打开但显示预览提示，先确认当前页面受本站 Service Worker 控制。
 5. 关闭示例页，回到控制页卸载 `demo.hello`，再次访问应返回 404。无需重置整个站点。
 

@@ -171,7 +171,7 @@ if (available) {
 | 显式 `stable` | `channelPinned: true`。仍更新正式版，不转到预览版。 |
 | 显式 `alpha` 或 `beta` | `channelPinned: true`。固定当前制品，跳过更新。缓存修复也不能换成不同摘要的预览包。 |
 | 其他官方插件省略 `channel` | 通常使用正式版。兼容例外：默认管理器已激活且处于 Alpha 时，安装 `online-gal.diagnostics` 会选并固定 Alpha。 |
-| GitHub 标签 | 不参与官方更新。例如请求体 `{"source":"github:alice/reader@v1.0.0"}` 中的仓库和标签仅为格式示例。 |
+| GitHub 标签 | 不参与官方更新。例如请求体 <code>{"source":"github:alice/reader<span>@</span>release-001"}</code> 中的仓库和标签仅为格式示例。 |
 
 **证明与安装失败**：启用来源证明时，官方包要通过验证。信任记录不可达且无可用缓存时，正式版可在受限模式下装为 `unverified`，GitHub 安装被拒绝。生产预览版必须验证为 `verified`。记录冲突或证明无效不会当成网络不可达处理。当前内核不验证 GitHub 来源的可选证明，也不会将其提升为官方包。
 

@@ -10,17 +10,17 @@
 git add -- index.html plugin.json mf-manifest.json
 git commit -m "Release demo.hello 1.0.0"
 git push origin HEAD
-git tag v1.0.0
-git push origin refs/tags/v1.0.0
+git tag release-001
+git push origin refs/tags/release-001
 ```
 
 用实际的所有者和仓库名替换 `owner/repo`，确认不登录也能读取：
 
 ```text
-https://raw.githubusercontent.com/owner/repo/refs/tags/v1.0.0/plugin.json
+https://raw.githubusercontent.com/owner/repo/refs/tags/release-001/plugin.json
 ```
 
-给用户的安装来源是 **`github:owner/repo@v1.0.0`**。内核访问这个标签下的原始文件，不读取分支、Release 附件、子目录或 npm 包。标签只用 ASCII 字母、数字和 `._+-`，长度 1–128，不允许单独的 `.`、`..` 或含 `/` 的标签。GitHub 本身也必须接受该名称。
+给用户的安装来源是 **<code>github:owner/repo<span>@</span>release-001</code>**。内核访问这个标签下的原始文件，不读取分支、Release 附件、子目录或 npm 包。标签只用 ASCII 字母、数字和 `._+-`，长度 1–128，不允许单独的 `.`、`..` 或含 `/` 的标签。GitHub 本身也必须接受该名称。
 
 升级时保留 `id`、仓库和旧标签，修改 `manifest.version`，重建清单并推送新标签。清单的 `version` 与标签是两个字段；建议保持一一对应。**不要移动旧标签**，否则已安装版本可能在首次请求延迟文件时读到不同的字节。用户手动安装新来源后，在[控制页](./usage.md)核对版本，分别打开入口和至少一个延迟文件。回退则重新安装原标签。
 
