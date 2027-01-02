@@ -40,6 +40,8 @@
 - [x] 3.12 新手指引与常规主页的页眉、浏览器标签统一为「主页」，新手首屏改为 `Online Gal`，文档站不变。
   - [源码检查](https://github.com/fylcr/online_gal/actions/runs/51932145088)和[管理器 r4](https://github.com/fylcr/online_gal/actions/runs/51932275442)对应 `c19515e`。本地 Edge 验证首次访问、添加窗口返回、刷新、离线与强制刷新；正式制品的五组引擎锁及诊断插件未变。
 
+- [x] 3.13 补齐玩家指南、引擎专题与 `/docs/plugins/` 独立侧栏，保留 Alpha 现有的 artemis 和 VFS 锚点。Alpha 文档构建通过，Edge 验证首页在 320、390、420、768 和 1440 px 无横向溢出，插件文档入口与八个页面可打开。
+
 ## 4. 游戏库
 
 - [ ] 4.1 拆分 `Library.svelte` 为 `src/components/library/` 下的小组件（导入区、工具栏、卡片、详情、提示）。验证：单文件约 300 行以内；`astro check` 0 error。

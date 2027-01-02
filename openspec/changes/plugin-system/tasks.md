@@ -138,3 +138,9 @@
 - 引导部署 `e39dbf3e-05b3-40d6-a501-094c77e43e6a` 与签名部署 `1708f20c-3c38-4c9f-b562-f6bdb00379bf` 均对应 `7b64c7956e3c0059216c5cfaac058f6213166301`。引导部署发布未签名的管理器并启用 `/__ca/issue`，匿名请求返回 `401 unauthorized` 和 `Cache-Control: no-store`。签名部署从 `https://1708f20c.online-gal-task106-probe.pages.dev` 校验 registry、envelope、manifest 与 bundle。验签前后稳定入口的部署标识均与专属地址一致。管理器为 `online-gal.manager` `0.1.0+96619e1d4822`，manifest SHA-256 为 `c5f56527a1b85730ed75b223931651321b82d34282f3c8fc775ce2fdadd826f3`。
 - 坏锁提交 `51e6d5e67a38d587531af816b9daa9fecf372d2a` 对应部署 `eb49d0d8-6616-4917-a6bd-4da6e2c0abe3`。构建日志确认 Release 缺少指定资产，稳定入口继续服务 `1708f20c`。`25550a986e40ce6ba55124f6ef68b4659649dc38` 恢复相同锁文件，部署 `8bfc4530-7eb8-4d06-a1d9-b8b583be893a` 构建与签名成功。稳定入口传播完成后，从 `https://8bfc4530.online-gal-task106-probe.pages.dev` 复验包与 CA 承诺，验签前后稳定入口均指向恢复部署。构建日志中的归档 SHA-256 与锁文件一致，恢复后的 manifest SHA-256 与签名部署一致。
 - 本地 Chromium 首访验收覆盖 `/` 和 `/settings/`，正常样本 10/10 次先 FCP 再注册 Service Worker，延迟或阻断 SW 和注册表的样本 8/8 次仍完成 FCP。线上签名与恢复部署的 `/settings/` 深链经 Edge 验收均返回 HTTP 200，保持跨源隔离，正常刷新和离线刷新均由 Service Worker 响应。完整浏览器 S13 交接、DNSSEC 与 DoH 实测由 `site-setup` 9.5 在隔离自定义域完成。
+
+## 13. 插件使用与开发文档
+
+- [x] 13.1 在 `apps/docs/plugins/` 说明安装、频道更新与恢复、静态包示例、包格式、管理接口与消息、规则层、诊断插件和发布验收。区分 SW 的文件分发与宿主显式加载，不把规则层权限描述成网页沙箱。
+- [x] 13.2 用文档原样例打包 `demo.hello`（一个 `index.html`），执行 `PluginHost` 通知示例得到 `info 已就绪`。校验 JSON 示例；频道、在线更新、管理器制品、micro-CA 等 29 项回归通过。
+- [x] 13.3 从 `0c0f56e3adaee7b22a16ff1eb01f4b5898f0b686` [构建并发布](https://github.com/fylcr/online_gal/actions/runs/53316863058) `manager-v0.0.8-alpha-r5`。回读四个发布附件并逐项核对摘要；管理器 `0.1.0+946e3e6fa4cd` 的 930 个文件包含全部八页插件文档。按站点构建方式展开 CatSystem2 清单后核对六套引擎，诊断插件和引擎固定值均未改变。只更新 `packages/plugin-system/alpha-channel.lock.json` 的管理器来源和摘要，维持 `v0.0.8alpha`。
