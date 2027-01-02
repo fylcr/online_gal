@@ -75,6 +75,9 @@ a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 @media (min-width: 1345px) {
   .docs-home { --nav-edge: calc((var(--gutter) - var(--logo-size)) / 2); --title-gap: calc((100cqw / 12 - var(--logo-size)) / 2); }
 }
+@media (max-width: 400px) {
+  .site-brand-name { display: none; }
+}
 @media (max-width: 359px) {
   .site-nav-links { font-size: 0.75rem; }
   .site-brand-name { font-size: 1rem; }

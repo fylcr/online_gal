@@ -16,6 +16,7 @@ const { theme, page, frontmatter } = useData();
         </a>
         <div class="site-nav-links">
           <a :href="withBase('/guide/')">使用指南</a>
+          <a :href="withBase('/plugins/')">插件系统</a>
           <a href="/" target="_self">返回主站</a>
         </div>
       </div>
