@@ -1,12 +1,15 @@
+<script module lang="ts">
+  declare const __ALPHA_ENGINE_IDS__: readonly string[] | null;
+</script>
+
 <script lang="ts">
   import { onMount } from 'svelte';
   import { detectVfsFuckcors, MAX_S3_READ_BYTES, openS3Object, type S3ByteSource } from '@online-gal/vfs/fuckcors';
 
-  declare const __ALPHA_ENGINE_IDS__: readonly string[] | null;
   const pageUrl = __ALPHA_ENGINE_IDS__?.includes('krkr2-wasm')
     ? '/engines/krkr2-wasm/index.html'
     : import.meta.env.DEV ? '/krkr2-web/index.html?siblings=1' : null;
-  let player: HTMLDivElement;
+  let player = $state<HTMLDivElement>();
   let playing = $state(false);
   let available = $state<boolean>();
   let source = $state.raw<S3ByteSource>();
@@ -61,7 +64,7 @@
   }
 
   async function play() {
-    if (!pageUrl || !session || !source || reading || playing) return;
+    if (!pageUrl || !player || !session || !source || reading || playing) return;
     const { signal } = session;
     const object = source;
     playing = true;

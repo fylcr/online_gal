@@ -19,7 +19,21 @@
   let archivePassword = $state('');
   let archiveInput = $state<HTMLInputElement>();
   let recovering = $state(false);
-  let session: Session | null = null;
+  let session = $state.raw<Session | null>(null);
+  let showDiagnostics = $state(false);
+  let diagnostics = $state('');
+
+  $effect(() => {
+    const active = session;
+    if (!active || !showDiagnostics) return;
+    const refresh = () => {
+      const { runtimeId, surface, elapsedMs } = active.describe();
+      diagnostics = `${runtimeId} · ${surface} · ${Math.floor(Number(elapsedMs) / 1000)} s`;
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 1000);
+    return () => window.clearInterval(timer);
+  });
   let disposed = false;
 
   onMount(() => {
@@ -92,6 +106,8 @@
       return;
     }
     try {
+      showDiagnostics = (await getPlatform().loadSettings()).showDiagnostics;
+      if (disposed) return;
       const instance = await startGame(game, canvas, archivePassword || undefined);
       archivePassword = '';
       if (disposed) {
@@ -261,6 +277,9 @@
           style:width="min(100dvw, {100 * aspect}dvh)" class:invisible={!playing}></canvas>
       </div>
     {/key}
+    {#if playing && showDiagnostics}
+      <div class="pointer-events-none absolute bottom-2 left-2 z-10 rounded bg-black/70 px-2 py-1 font-mono text-xs">{diagnostics}</div>
+    {/if}
     {#if !playing}
       <div class="absolute inset-0 grid place-items-center overflow-y-auto p-4 text-center">
         {#if error || needsPassword}
