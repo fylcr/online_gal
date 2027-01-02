@@ -215,16 +215,16 @@ test('packages workflow still builds on push and runs portable checks before pac
   assert.doesNotMatch(code('.github/workflows/build-wasm-ons.yml'), /pull_request:[\s\S]*ports\/ons\/build/);
 });
 
-test('B294 changes trigger package checks on push and PR without requesting an ONS or KRKR release', () => {
+test('Artemis changes trigger package checks on push and PR without requesting an ONS or KRKR release', () => {
   const source = code('.github/workflows/build-packages.yml');
   const push = source.match(/^  push:\n([\s\S]*?)^  pull_request:/m)[1];
   const pr = source.match(/^  pull_request:\n([\s\S]*?)^  workflow_dispatch:/m)[1];
   const inputs = [
-    'ports/artemis/b294/**',
+    'ports/artemis/source/**',
     'ports/artemis/build.mjs',
     'ports/artemis/install.mjs',
     'ports/artemis/release.mjs',
-    'apps/app/scripts/artemis-b294.mjs',
+    'apps/app/scripts/artemis.mjs',
   ];
   for (const path of inputs) {
     assert.ok(push.includes(`- '${path}'`), `push: ${path}`);

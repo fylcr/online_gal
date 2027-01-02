@@ -26,8 +26,8 @@ ports/ethornell/NotoSansJP-OFL.txt -text whitespace=-blank-at-eol
 packages/vfs/vendor/protected-7z/licenses/*.txt -text whitespace=-blank-at-eol,-blank-at-eof,cr-at-eol
 packages/vfs/vendor/unrar/licenses/*.txt -text whitespace=-blank-at-eol,-blank-at-eof,cr-at-eol
 
-# B294 builds copy web files and notices verbatim. Preserve the supplied source bytes.
-ports/artemis/b294/** -text whitespace=-blank-at-eol,-blank-at-eof,cr-at-eol
+# Artemis builds copy web files and notices verbatim. Preserve the supplied source bytes.
+ports/artemis/source/** -text whitespace=-blank-at-eol,-blank-at-eof,cr-at-eol
 
 # The ONS engine files committed under `packages/engine/core/onscripter-yuri/assets/` are build
 # artefacts, not sources, and their exact bytes are pinned by sha256 in

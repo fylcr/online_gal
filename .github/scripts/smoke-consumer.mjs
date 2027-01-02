@@ -42,7 +42,7 @@
  *   5. every vendored package (14 of them) resolves *and* imports, from inside the archive
  *   6. none of those 14 resolves from the consumer's top level -- the executable proof that the
  *      vendored tree is the only tree, and that dropping `dependencies` is not a latent break
- *   7. the vendored Artemis package exposes the B294 runtime, provider and file helpers
+ *   7. the vendored Artemis package exposes the Artemis runtime, provider and file helpers
  *   8. the repository did not change during any of it
  *
  * WHY IT NEEDS NO NETWORK
@@ -437,7 +437,7 @@ for (const name of vendored) {
     if (name === ARTEMIS_PACKAGE) {
       const id = module.artemisProvider?.runtimeId;
       check(`${specifier} exports the Artemis provider`, id === 'artemis', id, 'artemis');
-      for (const key of ['configureArtemisB294', 'B294Runtime', 'probeArtemis', 'readPfsTable', 'sha1']) {
+      for (const key of ['configureArtemis', 'ArtemisRuntime', 'probeArtemis', 'readPfsTable', 'sha1']) {
         check(`${specifier} exports ${key}`, typeof module[key] === 'function', typeof module[key], 'function');
       }
     }

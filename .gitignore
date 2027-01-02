@@ -1,5 +1,5 @@
 # Private Artemis development archive (never publish with the app)
-/Artemis-B294.zip
+/Artemis-*.zip
 
 # Dependencies
 node_modules/

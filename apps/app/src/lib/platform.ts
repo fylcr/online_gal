@@ -10,7 +10,7 @@ import { Platform, checkBrowserSupport, type BrowserSupport } from '@online-gal/
 import { DEFAULT_SETTINGS, ArchivePermissionError, DirectoryPermissionError, launchSession, unsupportedReason, type Session } from '@online-gal/core';
 import type { AppSettings, GameRecord, SaveSlotRecord } from '@online-gal/core';
 import { configureKirikiriWasm } from '@online-gal/engine-core-kirikiroid2-web';
-import { configureArtemisB294 } from '@online-gal/engine-core-artemis-compat';
+import { configureArtemis } from '@online-gal/engine-core-artemis-compat';
 import { configureEthornell, validateEthornellPatch, type EthornellPatch } from '@online-gal/engine-core-ethornell-web';
 import { configureCatSystem2 } from '@online-gal/engine-core-catsystem2-web';
 import { beginEngineDiagnostics, recordManagerReady } from './diagnostics';
@@ -33,12 +33,12 @@ export { ArchivePermissionError, DirectoryPermissionError };
  */
 const KIRIKIRI_PAGE_URL = '/krkr2-web/index.html';
 
-declare const __ARTEMIS_B294_AVAILABLE__: boolean;
+declare const __ARTEMIS_AVAILABLE__: boolean;
 declare const __ALPHA_ENGINE_IDS__: readonly string[] | null;
 const alphaEngines = __ALPHA_ENGINE_IDS__;
-const b294 = alphaEngines?.includes('artemis') ||
-  (import.meta.env.DEV && typeof __ARTEMIS_B294_AVAILABLE__ !== 'undefined' && __ARTEMIS_B294_AVAILABLE__);
-configureArtemisB294(b294);
+const artemisEnabled = alphaEngines?.includes('artemis') ||
+  (import.meta.env.DEV && typeof __ARTEMIS_AVAILABLE__ !== 'undefined' && __ARTEMIS_AVAILABLE__);
+configureArtemis(artemisEnabled);
 
 const engineMount = (id: string) => '/engines/' + id + '/';
 if (alphaEngines?.includes('krkr2-wasm')) {
@@ -163,7 +163,7 @@ export function playBlockReason(record: Pick<GameRecord, 'config' | 'detection'>
   }
   const provider = getPlatform().registry.get(runtimeId);
   if (!provider || provider.availability === 'unavailable' ||
-      (!record.config.forcedRuntimeId && record.detection.availability === 'unavailable' && !(b294 && runtimeId === 'artemis'))) {
+      (!record.config.forcedRuntimeId && record.detection.availability === 'unavailable' && !(artemisEnabled && runtimeId === 'artemis'))) {
     return alphaEngines && !alphaEngines.includes(runtimeId) ? '此引擎未包含在 Alpha 中' : '本测试版不支持';
   }
   return unsupportedReason(runtimeId);

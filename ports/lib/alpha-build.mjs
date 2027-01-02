@@ -65,7 +65,7 @@ export async function alphaInputs(root, { catSystem2Files, ethornellFiles, stagi
     if (id === 'artemis') {
       results.push({
         id, key, repository: artemis.repository, releaseTag: artemis.releaseTag,
-        sourceUrl: artemis.repository + '/tree/' + artemis.releaseTag + '/ports/artemis/b294',
+        sourceUrl: artemis.repository + '/tree/' + artemis.releaseTag + '/ports/artemis/source',
         upstream: artemis.archiveUrl + ' @ SHA-256 ' + artemis.archiveHash,
         files: artemis.files,
       });

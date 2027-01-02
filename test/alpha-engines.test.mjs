@@ -97,6 +97,7 @@ test('Alpha registers every shipped engine in the game library, and no others', 
     const artemis = BUILTIN_PROVIDERS.find(provider => provider.runtimeId === 'artemis');
     const match = await artemis.probe({ has: async path => path === 'artemis.data' });
     assert.equal(match?.runtimeId, 'artemis');
+    assert.equal(match?.displayName, 'artemis');
   } finally {
     delete globalThis.__ALPHA_ENGINE_IDS__;
   }
@@ -106,12 +107,12 @@ test('Alpha accepts exactly the six pinned runtime file sets', async (t) => {
   const { root, catSystem2Files } = await fixture(t);
   const inputs = await alphaInputs(root, { catSystem2Files, ethornellFiles });
   assert.deepEqual(inputs.map(({ id }) => id), ['ethornell', 'catsystem2', 'onscripter-wasm', 'krkr2-wasm', 'renpy', 'artemis']);
-  const b294 = inputs.find(({ id }) => id === 'artemis');
-  assert.equal(b294.releaseTag, 'engine-artemis-b294-r1');
-  assert.equal(b294.files.length, 19);
-  assert.ok(b294.files.some(file => file.name === 'licenses/THIRD_PARTY.md'));
-  assert.equal(b294.files.find(file => file.name === 'artemis.wasm').sha256,
-    '2e5af88453020baa0588d6e245534bb12efe69e92e2dbc09c91c4e7bce33aa40');
+  const artemis = inputs.find(({ id }) => id === 'artemis');
+  assert.equal(artemis.releaseTag, 'engine-artemis-r1');
+  assert.equal(artemis.files.length, 19);
+  assert.ok(artemis.files.some(file => file.name === 'licenses/THIRD_PARTY.md'));
+  assert.equal(artemis.files.find(file => file.name === 'artemis.wasm').sha256,
+    '5aa169f1a5d56df48cfc4913d681728b57addf5c821d0032cbd280b4e629a95e');
   const renpy = inputs.find(({ id }) => id === 'renpy');
   assert.equal(renpy.releaseTag, '8.6.2');
   assert.equal(renpy.repository, 'https://github.com/renpy/renpy');

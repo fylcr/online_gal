@@ -5,7 +5,7 @@ import { archive, archiveHash, archiveUrl, out, prepareOutput, publish, sha256, 
 
 await prepareOutput();
 if (await verify().then(() => true, () => false)) {
-  console.log('Reusing verified Artemis B294 standalone');
+  console.log('Reusing verified Artemis standalone');
 } else {
   const work = await mkdtemp(join(out, 'install-'));
   try {
@@ -14,7 +14,7 @@ if (await verify().then(() => true, () => false)) {
     await mkdir(stage);
     execFileSync('curl', ['--proto', '=https', '-fsSL', '--retry', '3', '--max-time', '180',
       '-o', path, archiveUrl], { stdio: 'inherit' });
-    if (sha256(await readFile(path)) !== archiveHash) throw new Error('Invalid B294 release digest');
+    if (sha256(await readFile(path)) !== archiveHash) throw new Error('Invalid Artemis release digest');
     // The digest covers the complete tar, including all member paths and types.
     execFileSync('tar', ['-xzf', archive, '-C', 'standalone'], { cwd: work, stdio: 'inherit' });
     await publish(stage);

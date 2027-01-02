@@ -376,7 +376,7 @@ export async function artemisProbeResult(
 
   return {
     runtimeId: 'artemis',
-    displayName: 'Artemis B294',
+    displayName: 'artemis',
     score,
     confidence,
     ...(startup ? { startup } : {}),

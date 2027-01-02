@@ -10,7 +10,7 @@ import test from 'node:test';
 import { inspectSources, SOURCE_ENTRIES, uploadProblem } from '../scripts/check-sources.mjs';
 
 const CHECKER = fileURLToPath(new URL('../scripts/check-sources.mjs', import.meta.url));
-const B294 = 'ports/artemis/b294/';
+const ARTEMIS_SOURCE = 'ports/artemis/source/';
 const env = { ...process.env };
 for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY',
   'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT']) delete env[key];
@@ -43,7 +43,7 @@ function fixture(t) {
   const git = (...args) => command('git', args, { cwd: root });
   git('init', '--quiet');
   for (const file of SOURCE_ENTRIES) put(file);
-  put(B294 + 'CMakeLists.txt', 'player(artemis)\n');
+  put(ARTEMIS_SOURCE + 'CMakeLists.txt', 'player(artemis)\n');
   put('.gitignore', '.ref/\n.test/\n.au3/\nnode_modules/\nout/\n');
   put('package.json', JSON.stringify({ scripts: {
     'check:sources': 'node scripts/check-sources.mjs',
@@ -71,7 +71,7 @@ function fixture(t) {
 const forbidden = [
   '.ref/engine/source.cpp', '.test/game/system.ini', 'node_modules/module/index.js',
   'dist/krkr/index.js', 'ports/ons/out/engine.js', 'ports/krkr/build-final/index.js',
-  'ports/artemis/b294/tools/__pycache__/audit.pyc', '.vcpkg-binary-cache/archive.txt',
+  'ports/artemis/source/tools/__pycache__/audit.pyc', '.vcpkg-binary-cache/archive.txt',
   '.au3/note.md', '.audit2/report.md', '.audit_f3633/result.txt', '.work_f3785/part.cpp',
   '01,W01p', '02,W02p', '03,W03p',
   'ports/artemis/compat-web/build.sh', 'ports/artemis/reverse/build-bridge-route.sh',
@@ -84,9 +84,9 @@ const forbidden = [
   'ports/artemis/vendor/artemis-sdk/WebAssembly/asyncify/artemis.wasm',
   'ports/artemis/vendor/artemis-sdk/Android/arm64-v8a/libartemis.so',
   'ports/artemis/vendor/artemis-sdk/Android/armeabi-v7a/libartemis.so',
-  'ports/artemis/b294/vendor/artemis-sdk/README.md', 'ports/artemis/b294/sdk/include/header.h',
-  'ports/artemis/b294/src/host/path-string.h', 'ports/artemis/b294/web/artemis.js',
-  'ports/artemis/b294/web/artemis.wasm', 'ports/artemis/b294/download/libogg.tar.xz',
+  'ports/artemis/source/vendor/artemis-sdk/README.md', 'ports/artemis/source/sdk/include/header.h',
+  'ports/artemis/source/src/host/path-string.h', 'ports/artemis/source/web/artemis.js',
+  'ports/artemis/source/web/artemis.wasm', 'ports/artemis/source/download/libogg.tar.xz',
   'ports/artemis/out/standalone/host.js', 'game/artemis.data', 'game/root.pfs', 'game/root.pfs.001',
   'game/data.XP3', 'game/arc.nsa', 'game/arc.ns2', 'game/arc.sar', 'game/data.rpa',
   'engine.wasm', 'engine.wat', 'engine.o', 'engine.obj', 'engine.so', 'engine.dll',
@@ -100,8 +100,8 @@ for (const file of forbidden) {
 const allowed = [
   'ports/ons/build/run-web-build-shimmed.sh', 'ports/krkr/kirikiroid2/overlay-ports/gettext/portfile.cmake',
   'ports/artemis/README.md', 'ports/artemis/build.mjs', 'ports/artemis/install.mjs', 'ports/artemis/release.mjs',
-  'ports/artemis/b294/CMakeLists.txt', 'ports/artemis/b294/tools/dependencies.mjs',
-  'ports/artemis/b294/src/host/runtime.cpp', 'ports/artemis/b294/web/host.js', 'ports/artemis/b294/THIRD_PARTY.md',
+  'ports/artemis/source/CMakeLists.txt', 'ports/artemis/source/tools/dependencies.mjs',
+  'ports/artemis/source/src/host/runtime.cpp', 'ports/artemis/source/web/host.js', 'ports/artemis/source/THIRD_PARTY.md',
   'test/check-sources.test.mjs', 'docs/source-layout.md',
   'packages/engine/core/onscripter-yuri/assets/onsyuri.wasm',
 ];
@@ -130,7 +130,7 @@ test('clean fixtures pass worktree and staged checks without changing the index'
   for (const staged of [false, true]) {
     const result = f.check({ staged });
     assert.deepEqual(result.errors, []);
-    assert.equal(result.b294Files, SOURCE_ENTRIES.filter((file) => file.startsWith(B294)).length);
+    assert.equal(result.artemisFiles, SOURCE_ENTRIES.filter((file) => file.startsWith(ARTEMIS_SOURCE)).length);
     assert.deepEqual(result.pending, []);
     assert.ok(result.warnings.some((warning) => warning.includes('redistribution review')));
   }
@@ -144,15 +144,16 @@ test('untracked required navigation passes worktree with a warning but fails ind
   assert.ok(f.check().pending.includes('docs/source-layout.md'));
   assert.ok(f.check({ staged: true }).errors.some((error) => error.includes('docs/source-layout.md: missing')));
 });
-test('the index requires the B294 recipes, native modules, standalone host and runtime sources', (t) => {
+test('the index requires the Artemis recipes, native modules, standalone host and runtime sources', (t) => {
   const f = fixture(t);
   const inputs = [
     'ports/artemis/README.md', 'ports/artemis/build.mjs', 'ports/artemis/install.mjs', 'ports/artemis/release.mjs',
     ...['CMakeLists.txt', 'THIRD_PARTY.md', 'tools/dependencies.mjs', 'src/host/runtime.cpp',
       'src/resources/resources.cpp', 'src/script/script_runner.cpp', 'src/scene/scene.cpp',
+      'src/script/script_frames.cpp', 'cmake/FontRaster.cmake', 'src/scene/font_raster.h',
       'src/media/media.cpp', 'src/emote/psb_container.cpp', 'web/index.html', 'web/files.js',
-      'web/host.js', 'web/http.js'].map((file) => B294 + file),
-    'packages/engine/core/artemis-compat/src/index.ts', 'packages/engine/core/artemis-compat/src/b294/runtime.ts',
+      'web/host.js', 'web/http.js'].map((file) => ARTEMIS_SOURCE + file),
+    'packages/engine/core/artemis-compat/src/index.ts', 'packages/engine/core/artemis-compat/src/standalone/runtime.ts',
   ];
   f.git('rm', '--cached', '--', ...inputs);
   const worktree = f.check();
@@ -161,9 +162,9 @@ test('the index requires the B294 recipes, native modules, standalone host and r
   const { errors } = f.check({ staged: true });
   for (const file of inputs) assert.ok(errors.includes(`${file}: missing from index`), file);
 });
-test('only the standalone B294 target belongs in the selected CMake recipe', (t) => {
+test('only the standalone Artemis target belongs in the selected CMake recipe', (t) => {
   const f = fixture(t);
-  const file = B294 + 'CMakeLists.txt';
+  const file = ARTEMIS_SOURCE + 'CMakeLists.txt';
   f.put(file, '# player(artemis)\n');
   assert.ok(f.check().errors.some((error) => error.startsWith(`${file}:`)));
   f.put(file, 'player(artemis)\nplayer(artemis-wire)\n');
@@ -172,9 +173,9 @@ test('only the standalone B294 target belongs in the selected CMake recipe', (t)
   assert.deepEqual(f.check().errors, []);
   assert.ok(f.check({ staged: true }).errors.some((error) => error.startsWith(`${file}:`)));
 });
-test('additional B294 sources are reported while untracked and checked once tracked', (t) => {
+test('additional Artemis sources are reported while untracked and checked once tracked', (t) => {
   const f = fixture(t);
-  const file = B294 + 'src/scene/extra.cpp';
+  const file = ARTEMIS_SOURCE + 'src/scene/extra.cpp';
   f.put(file);
   assert.deepEqual(f.check().pending, [file]);
   f.git('add', file);
@@ -182,11 +183,11 @@ test('additional B294 sources are reported while untracked and checked once trac
   assert.ok(f.check().errors.includes(`${file}: missing from working tree`));
   assert.deepEqual(f.check({ staged: true }).errors, []);
 });
-test('ignored B294 sources fail even when they were already tracked', (t) => {
+test('ignored Artemis sources fail even when they were already tracked', (t) => {
   const f = fixture(t);
-  const file = B294 + 'src/host/runtime.cpp';
+  const file = ARTEMIS_SOURCE + 'src/host/runtime.cpp';
   f.put('.gitignore', file + '\n');
-  assert.ok(f.check().errors.includes(`${file}: B294 source is ignored`));
+  assert.ok(f.check().errors.includes(`${file}: Artemis source is ignored`));
   assert.deepEqual(f.check({ staged: true }).errors, []);
 });
 test('ignored game workbenches stay local, forced tracked ones fail', (t) => {

@@ -1,11 +1,11 @@
 {
   "format": 1,
   "repository": "fylcr/online_gal",
-  "releaseTag": "manager-v0.0.8-alpha-r3",
-  "asset": "online-gal.manager-0.1.0_53164448176f.tar.gz",
-  "archiveSha256": "c7219e1e9fec9c4862447e4416dc004d6f5280b4f25f3b016d57db0aacbde8d7",
-  "sourceSha": "ab951eb2d606505b29480b8972afbba15002dd99",
-  "manifestSha256": "d7e4f84d155d2b65d9a52b6f5548a48e5879d14bf0e37052a4cc5f802c169fa5",
+  "releaseTag": "manager-v0.0.8-alpha-r4",
+  "asset": "online-gal.manager-0.1.0_5bcdac0c1ef2.tar.gz",
+  "archiveSha256": "ec9dfc675a9a11bc677dd17073635f58f7f771a75243b579adf14635ea6f00c4",
+  "sourceSha": "d8fde9e9f4c2fbde2f9840f257be7dd7b27cec4e",
+  "manifestSha256": "0f9051318df1a2fc360645723e8d912d2b329b14a3b8b2609db9fa8296c14990",
   "diagnostics": {
     "asset": "online-gal.diagnostics-0.0.1-alpha_8d9c3f5be8fd.tar.gz",
     "archiveSha256": "c44108ad080ef9dd11647ebd0ee5a9b58a71288a3d88518a7bbc979316f00f7f",
@@ -187,18 +187,18 @@
     },
     {
       "id": "artemis",
-      "releaseTag": "engine-artemis-b294-r1",
-      "upstream": "https://github.com/fylcr/online_gal/releases/download/engine-artemis-b294-r1/artemis-b294.tar.gz @ SHA-256 5475ffa867e6b150a1d959e23d8f94a45093b98c1678b611e448a9fdc0b4ddc3",
+      "releaseTag": "engine-artemis-r1",
+      "upstream": "https://github.com/fylcr/online_gal/releases/download/engine-artemis-r1/artemis.tar.gz @ SHA-256 47afd30e115838f8e1309f2404cd880d206818b39c3c47b96c01b28d3d75dd69",
       "files": [
         {
           "name": "artemis.js",
-          "size": 371055,
-          "sha256": "8ed8d25aaeb0ed083954ddb6972890e0db9a5551855fabdfc1f330cb46790b4f"
+          "size": 374205,
+          "sha256": "3cc8c65f527d96bb5620c5bfbaf0f3dc663a8671cc6ff07c9f0f1e643a0ccb6a"
         },
         {
           "name": "artemis.wasm",
-          "size": 9614211,
-          "sha256": "2e5af88453020baa0588d6e245534bb12efe69e92e2dbc09c91c4e7bce33aa40"
+          "size": 9931834,
+          "sha256": "5aa169f1a5d56df48cfc4913d681728b57addf5c821d0032cbd280b4e629a95e"
         },
         {
           "name": "files.js",
@@ -227,8 +227,8 @@
         },
         {
           "name": "licenses/THIRD_PARTY.md",
-          "size": 15808,
-          "sha256": "0ee99812a5cd3b250c3e3bd67dbc5d835bf0602f0f4da663b6b27c487b0cf58b"
+          "size": 16229,
+          "sha256": "2dcdb1ec9f9fce372a383b4d54eb19642151ddbfed4530b36a6e280b13c59bde"
         },
         {
           "name": "licenses/compiler-rt.txt",

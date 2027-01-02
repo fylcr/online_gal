@@ -22,7 +22,7 @@ if (reusable) {
 async function fetchIntoStaging() {
   await mkdir(dist, { recursive: true });
   const staging = await mkdtemp(join(dist, 'alpha-engines-'));
-  // Only migrate an exact, verified pre-B294 staging tree.
+  // Only migrate an exact, verified staging tree without Artemis.
   const previous = inputs.filter(({ id }) => id !== 'artemis');
   const migrate = await assertAlphaStaging(dest, previous).then(() => true, () => false);
   try {

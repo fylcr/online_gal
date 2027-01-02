@@ -81,13 +81,13 @@ on:
       - 'scripts/check-layout.mjs'
       - 'scripts/check-sources.mjs'
       - 'package.json'
-      # B294 source and integration inputs for portable checks, not an engine build.
-      - 'ports/artemis/b294/**'
+      # Artemis source and integration inputs for portable checks, not an engine build.
+      - 'ports/artemis/source/**'
       - 'ports/artemis/build.mjs'
       - 'ports/artemis/install.mjs'
       - 'ports/artemis/release.mjs'
       - 'apps/app/astro.config.mjs'
-      - 'apps/app/scripts/artemis-b294.mjs'
+      - 'apps/app/scripts/artemis.mjs'
   pull_request:
     paths:
       - '.github/workflows/build-packages.yml'
@@ -102,12 +102,12 @@ on:
       - 'scripts/check-layout.mjs'
       - 'scripts/check-sources.mjs'
       - 'package.json'
-      - 'ports/artemis/b294/**'
+      - 'ports/artemis/source/**'
       - 'ports/artemis/build.mjs'
       - 'ports/artemis/install.mjs'
       - 'ports/artemis/release.mjs'
       - 'apps/app/astro.config.mjs'
-      - 'apps/app/scripts/artemis-b294.mjs'
+      - 'apps/app/scripts/artemis.mjs'
   workflow_dispatch:
     inputs:
       # `default: false` because a dispatch is also what someone does to look at a run. A default

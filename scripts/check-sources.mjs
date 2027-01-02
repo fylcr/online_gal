@@ -17,7 +17,7 @@ const vfsBlobs = new Map([
   ['packages/vfs/vendor/unrar/unrar.wasm', 'f6b47d69795e48ada97d21031da1494b48267592'],
 ]);
 
-const B294 = 'ports/artemis/b294/';
+const ARTEMIS_SOURCE = 'ports/artemis/source/';
 const ARTEMIS_PORT_FILES = [
   'ports/artemis/README.md', 'ports/artemis/build.mjs',
   'ports/artemis/install.mjs', 'ports/artemis/release.mjs',
@@ -38,25 +38,26 @@ export const SOURCE_ENTRIES = [
   'ports/krkr/kirikiroid2/patch-vlfs-host-source.mjs',
   'ports/krkr/kirikiroid2/overlay-ports/gettext/portfile.cmake',
   'ports/krkr/kirikiroid2/overlay-ports/libexif/portfile.cmake',
-  // The standalone B294 build needs the host sources, not generated JS/WASM.
+  // The standalone Artemis build needs the host sources, not generated JS/WASM.
   // Name an implementation from each module globbed by CMake, even in a fresh index.
   ...ARTEMIS_PORT_FILES,
-  'ports/artemis/b294/CMakeLists.txt', 'ports/artemis/b294/THIRD_PARTY.md',
-  'ports/artemis/b294/cmake/Allocator.cmake', 'ports/artemis/b294/cmake/Dependencies.cmake',
-  'ports/artemis/b294/tools/dependencies.mjs', 'ports/artemis/b294/tools/archive.mjs',
-  'ports/artemis/b294/include/artemis/runtime.hpp', 'ports/artemis/b294/src/host/runtime.cpp',
-  'ports/artemis/b294/src/resources/resources.cpp', 'ports/artemis/b294/src/script/script_runner.cpp',
-  'ports/artemis/b294/src/scene/scene.cpp', 'ports/artemis/b294/src/media/media.cpp',
-  'ports/artemis/b294/src/emote/psb_container.cpp',
-  'ports/artemis/b294/web/index.html', 'ports/artemis/b294/web/host.js',
-  'ports/artemis/b294/web/files.js', 'ports/artemis/b294/web/http.js',
+  'ports/artemis/source/CMakeLists.txt', 'ports/artemis/source/THIRD_PARTY.md',
+  'ports/artemis/source/cmake/Allocator.cmake', 'ports/artemis/source/cmake/Dependencies.cmake',
+  'ports/artemis/source/tools/dependencies.mjs', 'ports/artemis/source/tools/archive.mjs',
+  'ports/artemis/source/include/artemis/runtime.hpp', 'ports/artemis/source/src/host/runtime.cpp',
+  'ports/artemis/source/src/resources/resources.cpp', 'ports/artemis/source/src/script/script_runner.cpp',
+  'ports/artemis/source/src/scene/scene.cpp', 'ports/artemis/source/src/media/media.cpp',
+  'ports/artemis/source/src/emote/psb_container.cpp', 'ports/artemis/source/src/script/script_frames.cpp',
+  'ports/artemis/source/cmake/FontRaster.cmake', 'ports/artemis/source/src/scene/font_raster.h',
+  'ports/artemis/source/web/index.html', 'ports/artemis/source/web/host.js',
+  'ports/artemis/source/web/files.js', 'ports/artemis/source/web/http.js',
   'packages/engine/core/artemis-compat/src/index.ts', 'packages/engine/core/artemis-compat/src/runtime.ts',
   'packages/engine/core/artemis-compat/src/probe.ts', 'packages/engine/core/artemis-compat/src/pfs.ts',
-  'packages/engine/core/artemis-compat/src/sha1.ts', 'packages/engine/core/artemis-compat/src/b294/files.ts',
-  'packages/engine/core/artemis-compat/src/b294/runtime.ts',
+  'packages/engine/core/artemis-compat/src/sha1.ts', 'packages/engine/core/artemis-compat/src/standalone/files.ts',
+  'packages/engine/core/artemis-compat/src/standalone/runtime.ts',
   'packages/engine/core/onscripter-yuri/src/wasm-runtime.ts', 'packages/engine/core/kirikiroid2-web/src/wasm-runtime.ts',
   'packages/engine/core/kirikiroid2-web/src/wasm-config.ts', 'scripts/check-sources.mjs',
-  'test/check-sources.test.mjs', 'test/artemis-b294.test.mjs',
+  'test/check-sources.test.mjs', 'test/artemis.test.mjs',
 ];
 
 export function uploadProblem(file) {
@@ -67,17 +68,17 @@ export function uploadProblem(file) {
       /^(?:01,W01p|02,W02p|03,W03p)$/.test(file)) {
     return 'local rewrite or audit workspace';
   }
-  if (file.startsWith('ports/artemis/') && !file.startsWith(B294) && !ARTEMIS_PORT_FILES.includes(file)) {
-    return 'only the B294 source tree and its build, install and release entry points belong in the Artemis port';
+  if (file.startsWith('ports/artemis/') && !file.startsWith(ARTEMIS_SOURCE) && !ARTEMIS_PORT_FILES.includes(file)) {
+    return 'only the Artemis source tree and its build, install and release entry points belong in the Artemis port';
   }
   if (/^\.github\/(?:scripts\/build-artemis-(?:compat|bridge)\.sh|workflows\/build-wasm-artemis-(?:compat|bridge)\.ya?ml)$/.test(file) ||
       file.startsWith('packages/engine/core/artemis-compat/src/compat/') ||
       file === 'packages/engine/core/artemis-compat/scripts/copy-compat-worker.mjs') {
-    return 'retired Artemis build; use the B294 port';
+    return 'retired Artemis build; use the Artemis port';
   }
   if (/(^|\/)(?:artemis-sdk\/|artemis\.data$)/i.test(file) ||
-      (file.startsWith(B294) && /\/(?:sdk\/|path-string\.h$|artemis\.js$)|\.tar(?:\.xz)?$/i.test(file))) {
-    return 'Artemis SDK, game data or generated output is not a B294 source input';
+      (file.startsWith(ARTEMIS_SOURCE) && /\/(?:sdk\/|path-string\.h$|artemis\.js$)|\.tar(?:\.xz)?$/i.test(file))) {
+    return 'Artemis SDK, game data or generated output is not an Artemis source input';
   }
   if (file === 'packages/engine/core/onscripter-yuri/assets/onsyuri.wasm') return null;
   if (/\.(?:wasm|wat|o|obj|so|dll|exe|zip|7z|tgz|pyc|pfs(?:\.\d+)?|xp3|nsa|ns2|sar|rpa)$/i.test(file) ||
@@ -122,7 +123,7 @@ export function inspectSources(root, { staged = false } = {}) {
     return true;
   };
 
-  // Include the rest of the B294 subtree so newly added CMake inputs are not
+  // Include the rest of the Artemis subtree so newly added CMake inputs are not
   // silently left out of the upload. Only the selected Git view supplies paths.
   const required = new Set(SOURCE_ENTRIES);
   for (const file of candidates) {
@@ -132,28 +133,28 @@ export function inspectSources(root, { staged = false } = {}) {
     }
     const reason = uploadProblem(file);
     if (reason) errors.push(`${file}: ${reason}`);
-    else if (file.startsWith(B294)) required.add(file);
+    else if (file.startsWith(ARTEMIS_SOURCE)) required.add(file);
   }
-  const b294Files = [];
+  const artemisFiles = [];
   for (const file of required) {
-    if (requireFile(file) && file.startsWith(B294)) b294Files.push(file);
+    if (requireFile(file) && file.startsWith(ARTEMIS_SOURCE)) artemisFiles.push(file);
   }
   if (git(['ls-files', '--unmerged', '-z']).length) {
     return { errors: [...errors, 'Git index has unresolved conflicts'], warnings,
-      b294Files: 0, pending: [...pending] };
+      artemisFiles: 0, pending: [...pending] };
   }
 
   if (!staged) {
     // check-ignore returns 1 when nothing matches: that is a successful clean check.
     const ignored = git(['check-ignore', '--no-index', '--stdin', '-z'], {
-      input: [...b294Files, ...ARTEMIS_PORT_FILES].join('\0') + '\0', statuses: [0, 1],
+      input: [...artemisFiles, ...ARTEMIS_PORT_FILES].join('\0') + '\0', statuses: [0, 1],
     });
-    for (const file of ignored.split('\0').filter(Boolean)) errors.push(`${file}: B294 source is ignored`);
+    for (const file of ignored.split('\0').filter(Boolean)) errors.push(`${file}: Artemis source is ignored`);
   }
 
   // The supplied CMake project can also link a separate original-loader image.
   // Check target declarations, not comments or generated files in the build tree.
-  const cmake = B294 + 'CMakeLists.txt';
+  const cmake = ARTEMIS_SOURCE + 'CMakeLists.txt';
   if (hasFile(cmake)) {
     const source = content(cmake);
     if (!/^\s*(?:player|add_executable)\s*\(\s*artemis[\s)]/im.test(source) ||
@@ -206,7 +207,7 @@ export function inspectSources(root, { staged = false } = {}) {
       }
       for (const key of ['artemis-compat', 'artemis-bridge']) {
         if (Object.hasOwn(pins, key) || Object.hasOwn(pins.engines ?? {}, key)) {
-          errors.push(`${pinsFile}: retired ${key} build pin; B294 is built from repository sources`);
+          errors.push(`${pinsFile}: retired ${key} build pin; Artemis is built from repository sources`);
         }
       }
     }
@@ -214,9 +215,9 @@ export function inspectSources(root, { staged = false } = {}) {
 
   if (pending.size) warnings.push(`${pending.size} required files exist but are not in the index:\n` +
     [...pending].map((file) => `  ${file}`).join('\n'));
-  warnings.push('Artemis B294 requires separate redistribution review; ' +
+  warnings.push('Artemis requires separate redistribution review; ' +
     'this guard does not establish licensing or game/package acceptance.');
-  return { errors, warnings, b294Files: b294Files.length, pending: [...pending] };
+  return { errors, warnings, artemisFiles: artemisFiles.length, pending: [...pending] };
 }
 
 function main() {
@@ -233,7 +234,7 @@ function main() {
     for (const warning of result.warnings) console.warn(`source warning: ${warning}`);
     for (const error of result.errors) console.error(`source error: ${error}`);
     console.log(`sources ${result.errors.length ? 'FAILED' : 'ok'} (${staged ? 'index' : 'worktree'}): ` +
-      `${result.b294Files} files in the Artemis B294 source tree`);
+      `${result.artemisFiles} files in the Artemis source tree`);
     if (result.errors.length) process.exitCode = 1;
   } catch (error) {
     console.error(`source check failed: ${error.message}`);
