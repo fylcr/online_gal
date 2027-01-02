@@ -32,4 +32,6 @@
 - [x] 4.3 游戏库、探测、宿主、文档及新存档统一为 `artemis`。旧存档回读、覆盖与删除纳入回归。包构建、项目检查和 114 项定向测试通过。上述验证不替代 2.5。
 - [x] 4.4 源码提交 `d8fde9e` 的[分支预检](https://github.com/fylcr/online_gal/actions/runs/53277209843)和[管理器构建](https://github.com/fylcr/online_gal/actions/runs/53277351053)通过。回读 `manager-v0.0.8-alpha-r4` 两包和两份元数据，核验 GitHub 摘要、清单与源码提交。管理器 `0.1.0+5bcdac0c1ef2` 中 `engine-artemis-r1` 的 19 项均为延迟加载，与本机重建逐字节一致；沿用其他五套引擎和诊断插件。
 - [x] 4.5 锁定管理器的本机 Pages 构建（无签名）与频道断言通过，便携测试 307 项全部通过。Edge 加载 GitHub 管理器并从游戏库导入合成目录，识别为 `artemis`，进入 running，读取 2 次共 73 字节。画布按窗口从 1280×720 调整至 1024×768、640×360，无页面异常。这不是生产部署或真实游戏验收。
-- 清理范围：核验远端提交和 CI 后移除本任务隔离工作树 `.test/artemis-source-sync/`，含其 `.test/sync/` 下的下载、解包、重建对照、合成夹具、脚本及日志和树内构建缓存。共享游戏夹具和其他工作树不在清理范围。
+- [x] 4.6 [PR #4](https://github.com/fylcr/online_gal/pull/4) 合并至 `main`（`57e11101e70292c36897aa69d769bc22836bc68e`），[包构建](https://github.com/fylcr/online_gal/actions/runs/53278536637)和[频道检查](https://github.com/fylcr/online_gal/actions/runs/53278536618)通过。Cloudflare Pages 生产部署 `0109721d-a8de-42e4-9429-e52e9b3505b9` 与[主站部署标记](https://onlinegal.de5.net/.well-known/online-gal-deployment.json)一致。保留 `v0.0.8alpha`，管理器更新至 `0.1.0+5bcdac0c1ef2`。从正式域名回读 19 项 artemis 文件，共 10,435,996 字节，长度和 SHA-256 逐项与锁一致。
+- [x] 4.7 Edge 全新会话通过主站 Service Worker 核验两路 DoH、管理器和诊断插件签名及摘要。游戏库导入合成目录识别为 `artemis`，5 个运行文件由 Service Worker 返回，进入 running（1280×720，2 次读取共 73 字节），无页面异常。未测试真实游戏。
+- [x] 4.8 已移除 `.test/artemis-source-sync/` 的下载、解包、重建对照、合成夹具、脚本、日志与隔离工作树。生产核验仅使用 `.test/artemis-main-verify/`，本记录推送后移除该工作树及其中 `.test/prod/` 的两份核验脚本和合成夹具。保留共享游戏夹具、本地未提交工作及其他工作树。
