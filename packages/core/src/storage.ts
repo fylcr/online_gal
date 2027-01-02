@@ -1,4 +1,4 @@
-import { IndexedDbStore } from '@online-gal/vfs';
+import { IndexedDbStore, normalisePath } from '@online-gal/vfs';
 import { Database, keyPrefixRange, request } from './db.js';
 import {
   DEFAULT_SETTINGS,
@@ -56,10 +56,10 @@ export class SettingsStore {
   }
 
   async save(settings: AppSettings): Promise<void> {
-    this.cache = settings;
     await this.db.transaction([STORE_SETTINGS], 'readwrite', (transaction) =>
       request(transaction.objectStore(STORE_SETTINGS).put(settings, 'app')),
     );
+    this.cache = settings;
   }
 
   async patch(patch: Partial<AppSettings>): Promise<AppSettings> {
@@ -137,12 +137,15 @@ export class SaveStore {
   /** Exports every slot for a game, for backup or device transfer. */
   async exportAll(gameId: string): Promise<string> {
     const slots = await this.list(gameId);
-    const files = await this.fileStore(gameId).list();
-    const fileData: Record<string, string> = {};
     const store = this.fileStore(gameId);
+    const files = await store.list();
+    const fileData: Record<string, string> = Object.create(null);
     for (const path of files) {
       const data = await store.read(path);
       if (data) fileData[path] = bytesToBase64(data);
+    }
+    if (!slots.length && !Object.keys(fileData).length) {
+      throw new Error('没有找到平台存档。请检查游戏内是否提供存档导出功能。');
     }
     return JSON.stringify(
       { format: 'online-gal-save', version: 1, gameId, slots, files: fileData },
@@ -154,23 +157,34 @@ export class SaveStore {
   /** Restores slots produced by `exportAll`, merging rather than wiping. */
   async importAll(gameId: string, json: string): Promise<number> {
     const parsed = JSON.parse(json) as {
-      format?: string;
-      slots?: SaveSlotRecord[];
-      files?: Record<string, string>;
+      format: string;
+      version: number;
+      slots: SaveSlotRecord[];
+      files: Record<string, string>;
     };
-    if (parsed.format !== 'online-gal-save') {
-      throw new Error('this file is not an online-gal save archive');
+    if (parsed?.format !== 'online-gal-save' || parsed.version !== 1 ||
+        !Array.isArray(parsed.slots) || !parsed.files || typeof parsed.files !== 'object' ||
+        Array.isArray(parsed.files)) {
+      throw new Error('请选择由本站导出的平台存档备份。');
     }
+    // Check the whole archive before overwriting any existing data.
+    for (const slot of parsed.slots) {
+      if (!Number.isSafeInteger(slot?.slot) || !Number.isFinite(slot.createdAt) ||
+          typeof slot.caption !== 'string' || !Number.isFinite(slot.playTimeMs) || !('state' in slot)) {
+        throw new Error('存档槽数据无效。');
+      }
+    }
+    const files = Object.entries(parsed.files).map(([path, base64]) => {
+      if (!path || normalisePath(path) !== path || path.includes('\u0000') || typeof base64 !== 'string') {
+        throw new Error('存档文件无效。');
+      }
+      return [path, base64ToBytes(base64)] as const;
+    });
+    if (!files.length && !parsed.slots.length) throw new Error('备份中没有平台存档。');
     const store = this.fileStore(gameId);
-    for (const [path, base64] of Object.entries(parsed.files ?? {})) {
-      await store.write(path, base64ToBytes(base64));
-    }
-    let count = 0;
-    for (const slot of parsed.slots ?? []) {
-      await this.put({ ...slot, gameId });
-      count += 1;
-    }
-    return count;
+    for (const [path, bytes] of files) await store.write(path, bytes);
+    for (const slot of parsed.slots) await this.put({ ...slot, gameId });
+    return parsed.slots.length;
   }
 }
 

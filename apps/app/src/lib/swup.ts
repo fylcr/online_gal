@@ -70,7 +70,7 @@ function headingFor(pathname: string): string | null {
 
 /**
  * Skip the header heading's fade when the visit keeps the same heading (e.g. `/settings` →
- * `/settings/audio`). The flag sits on `<html>` so it survives `#page-title` being replaced;
+ * `/settings/plugins`). The flag sits on `<html>` so it survives `#page-title` being replaced;
  * `global.css` turns the fade off under it.
  */
 function holdUnchangedHeading(pathname: string): void {

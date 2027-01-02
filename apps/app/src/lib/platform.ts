@@ -9,7 +9,7 @@
 import { Platform, checkBrowserSupport, type BrowserSupport } from '@online-gal/core';
 import { DEFAULT_SETTINGS, ArchivePermissionError, DirectoryPermissionError, launchSession, unsupportedReason, type Session } from '@online-gal/core';
 import type { AppSettings, GameRecord, SaveSlotRecord } from '@online-gal/core';
-import { configureKirikiriWasm } from '@online-gal/engine-core-kirikiroid2-web';
+import { configureKirikiriWasm, kirikiriWasmPageUrl } from '@online-gal/engine-core-kirikiroid2-web';
 import { configureArtemis } from '@online-gal/engine-core-artemis-compat';
 import { configureEthornell, validateEthornellPatch, type EthornellPatch } from '@online-gal/engine-core-ethornell-web';
 import { configureCatSystem2 } from '@online-gal/engine-core-catsystem2-web';
@@ -161,12 +161,28 @@ export function playBlockReason(record: Pick<GameRecord, 'config' | 'detection'>
       record.detection.evidence.some(item => item.path === 'renpy/')) {
     return '桌面版 Ren’Py 游戏需要 Alpha 版内置的 Web 引擎';
   }
-  const provider = getPlatform().registry.get(runtimeId);
-  if (!provider || provider.availability === 'unavailable' ||
-      (!record.config.forcedRuntimeId && record.detection.availability === 'unavailable' && !(artemisEnabled && runtimeId === 'artemis'))) {
+  if (!record.config.forcedRuntimeId && record.detection.availability === 'unavailable' && !(artemisEnabled && runtimeId === 'artemis')) {
     return alphaEngines && !alphaEngines.includes(runtimeId) ? '此引擎未包含在 Alpha 中' : '本测试版不支持';
   }
-  return unsupportedReason(runtimeId);
+  return engineBlockReason(runtimeId, browserSupport());
+}
+
+function engineBlockReason(runtimeId: string, support: BrowserSupport): string | null {
+  if (alphaEngines && !alphaEngines.includes(runtimeId)) return '此引擎未包含在 Alpha 中';
+  const provider = getPlatform().registry.get(runtimeId);
+  if (!provider || (provider.availability ?? 'runnable') !== 'runnable') return '本测试版不支持';
+  if (runtimeId === 'krkr2-wasm' && !kirikiriWasmPageUrl()) return '当前构建未提供 KiriKiri WebAssembly 核心。';
+  if (!support.webAssembly && ['krkr2-wasm', 'onscripter-wasm', 'catsystem2', 'ethornell', 'artemis'].includes(runtimeId)) {
+    return '此浏览器不支持 WebAssembly。';
+  }
+  return unsupportedReason(runtimeId, support);
+}
+
+export function engineSupport() {
+  const support = browserSupport();
+  return getPlatform().registry.list().map(({ runtimeId, displayName }) => ({
+    runtimeId, displayName, reason: engineBlockReason(runtimeId, support),
+  }));
 }
 
 export async function startGame(record: GameRecord, canvas: HTMLCanvasElement, password?: string): Promise<Session> {

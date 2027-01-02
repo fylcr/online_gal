@@ -1,0 +1,10 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import VfsPanel from '../../components/settings/VfsPanel.svelte';
+---
+
+<Layout title="S3 区间下载">
+  <section class="mx-auto w-full max-w-2xl">
+    <VfsPanel client:load />
+  </section>
+</Layout>

@@ -431,8 +431,12 @@ try {
     element.getBoundingClientRect().top - document.querySelector('[data-site-header]').getBoundingClientRect().bottom);
   const settingsNav = page.getByRole('navigation', { name: '设置分类' });
   const settingsGap = await gapBelowNavbar(settingsNav);
-  await settingsNav.locator('a[href="/settings/audio"]').click();
-  await page.waitForURL(/\/settings\/audio\/?$/);
+  for (const removed of ['playback', 'audio', 'vfs']) {
+    assert.equal(await settingsNav.locator(`a[href="/settings/${removed}"]`).count(), 0);
+  }
+  await settingsNav.locator('a[href="/settings/plugins"]').click();
+  await page.waitForURL(/\/settings\/plugins\/?$/);
+  await page.getByRole('heading', { name: /插件系统/ }).waitFor();
   const breadcrumbGap = await gapBelowNavbar(page.getByRole('navigation', { name: '面包屑' }));
   assert(settingsGap > 0 && Math.abs(breadcrumbGap - settingsGap) <= 1,
     `breadcrumb gap ${breadcrumbGap}px vs settings index gap ${settingsGap}px`);

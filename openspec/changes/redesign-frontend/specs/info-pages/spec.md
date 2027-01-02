@@ -6,15 +6,25 @@
 
 ## ADDED Requirements
 
-### Requirement: Settings feature parity
-设置页 MUST 保留现有设置项（静音、各类音量、文字速度、显示表面、诊断信息）及其持久化，以及现有的数据管理操作。修改设置 SHALL 立即保存并在下次进入播放器时生效。
+### Requirement: Settings sections and persistence
+设置列表 MUST 提供引擎、数据、插件、账号、高级和文档入口，不再生成播放、音频、VFS 设置子页。高级页 MUST 展示浏览器能力，诊断开关修改后立即保存并在下次启动播放器时生效，不覆盖其他设置。
 
-#### Scenario: Volume persists
-- **WHEN** 用户修改音量后刷新页面
-- **THEN** 设置页显示修改后的值
+#### Scenario: Diagnostics persist
+- **WHEN** 用户打开「显示播放诊断」后刷新高级页
+- **THEN** 开关仍为开启状态，下次启动游戏时显示运行时、画布尺寸和运行时长
+
+#### Scenario: Back up platform saves
+- **WHEN** 用户在「数据」中选择游戏，导出平台存档后重新导入备份
+- **THEN** 页面在导入前提示确认目标游戏和覆盖范围，合并该游戏的平台存档槽及文件，不删除其他存档
+- **AND** 页面说明备份不包含原始游戏或引擎独立存储的数据
+
+#### Scenario: Manage plugins from settings
+- **WHEN** 用户在内核接管的站点打开「设置 → 插件」
+- **THEN** 页面 MUST 通过内核 API 显示已安装插件、来源和官方频道，并提供安装、更新、切换管理器、卸载及确认重置操作
+- **AND** 当前管理器不可直接卸载，独立控制页 `/__kernel/` 不依赖设置页
 
 ### Requirement: Engine support page reflects the build
-引擎/支持说明页 MUST 按当前构建实际注册的 provider 显示每个引擎是否可用，不可用时显示 platform 给出的原因。页面 MUST NOT 把仅识别的引擎描述为可运行。
+「设置 → 引擎」 MUST 按当前构建实际注册的 provider 显示每个引擎是否可用，不可用时显示 platform 给出的原因。页面 MUST NOT 把仅识别的引擎描述为可运行。
 
 #### Scenario: Beta build
 - **WHEN** 在只开放 ONS 与 KiriKiri 的构建中打开该页

@@ -40,7 +40,7 @@ jobs:
           npm run build:pages -- --phase=site
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
-          import { readFileSync } from 'node:fs';
+          import { existsSync, readFileSync } from 'node:fs';
           const r = JSON.parse(readFileSync('dist/site/registry/index.json'));
           const lock = JSON.parse(readFileSync(process.env.ONLINE_GAL_ALPHA_LOCK));
           const manager = r.channels.alpha.plugins['online-gal.manager'];
@@ -57,7 +57,17 @@ jobs:
           const installer = readFileSync(root + 'vfs-fuckcors.user.js');
           assert.deepEqual(readFileSync('dist/site/vfs-fuckcors.user.js'), installer);
           assert.deepEqual(installer, readFileSync('apps/app/public/vfs-fuckcors.user.js'));
-          assert(readFileSync(root + 'settings/vfs/index.html', 'utf8').includes('/vfs-fuckcors.user.js'));
+          assert(readFileSync(root + 'tools/s3/index.html', 'utf8').includes('/vfs-fuckcors.user.js'));
+          const settings = readFileSync(root + 'settings/index.html', 'utf8');
+          assert(settings.includes('aria-label="设置分类"'));
+          for (const id of ['engines', 'data', 'plugins', 'account', 'advanced']) {
+            assert(settings.includes('href="/settings/' + id + '"'));
+            assert(existsSync(root + 'settings/' + id + '/index.html'));
+          }
+          for (const id of ['playback', 'audio', 'vfs']) {
+            assert(!settings.includes('href="/settings/' + id + '"'));
+            assert(!existsSync(root + 'settings/' + id + '/index.html'));
+          }
           assert(guide.includes('id="vfs-fuckcors"'));
           assert(guide.includes('使用指南') && guide.includes('artemis（Alpha 实验功能）') && guide.includes('root.pfs'));
           assert(readFileSync(root + 'engines/catsystem2/v0.11.0/src/engine.mjs', 'utf8').length > 0);
@@ -81,6 +91,5 @@ jobs:
           assert.equal(r.channels.alpha.plugins['online-gal.diagnostics'].digest, lock.diagnostics.manifestSha256);
           assert(!r.channels.beta);
           assert.match(readFileSync('dist/site/index.html', 'utf8'), /正在启动插件系统/);
-          assert(readFileSync('dist/site/registry/' + manager.path + '/settings/index.html', 'utf8').includes('aria-label="设置分类"'));
           assert(!readFileSync('dist/site/registry/' + manager.path + '/index.html', 'utf8').includes('data-game-add'));
           JS
