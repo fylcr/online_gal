@@ -141,6 +141,10 @@
 
 ## 13. 插件使用与开发文档
 
+> 发布检查：管理器的文档也是安装时完整性校验的文件。主域 CDN 会改写看似邮箱的 GitHub 安装来源，不能只检查构建产物和 HTTP 状态。示例用 `release-001`，用独立的 `<span>` 包住 `@`，保留用户复制的原文。发布后从正式域名回读各页，与归档逐字节比较。
+
 - [x] 13.1 在 `apps/docs/plugins/` 说明安装、频道更新与恢复、静态包示例、包格式、管理接口与消息、规则层、诊断插件和发布验收。区分 SW 的文件分发与宿主显式加载，不把规则层权限描述成网页沙箱。
 - [x] 13.2 用文档原样例打包 `demo.hello`（一个 `index.html`），执行 `PluginHost` 通知示例得到 `info 已就绪`。校验 JSON 示例；频道、在线更新、管理器制品、micro-CA 等 29 项回归通过。
 - [x] 13.3 从 `0c0f56e3adaee7b22a16ff1eb01f4b5898f0b686` [构建并发布](https://github.com/fylcr/online_gal/actions/runs/53316863058) `manager-v0.0.8-alpha-r5`。回读四个发布附件并逐项核对摘要；管理器 `0.1.0+946e3e6fa4cd` 的 930 个文件包含全部八页插件文档。按站点构建方式展开 CatSystem2 清单后核对六套引擎，诊断插件和引擎固定值均未改变。只更新 `packages/plugin-system/alpha-channel.lock.json` 的管理器来源和摘要，维持 `v0.0.8alpha`。
+- [x] 13.4 [PR #5](https://github.com/fylcr/online_gal/pull/5) 的生产部署 `b5236881-3afb-41d4-a6bf-69162854d454` 验收未通过：`usage.html`、`api.html`、`release.html` 中的标签示例被邮箱保护改写。已回退到上一份通过验收的部署 `0109721d-a8de-42e4-9429-e52e9b3505b9`，并核对主域标记。保留 r5 供排查，不调整站点保护设置和内核校验策略。
+- [x] 13.5 修正四页示例，Edge 实测渲染文本保留 `@`、请求体仍能解析为 JSON；22 份 HTML 的 643 个内部链接和锚点检查通过。`066c277` 的[分支预检](https://github.com/fylcr/online_gal/actions/runs/53318136885)和 [r6 发布](https://github.com/fylcr/online_gal/actions/runs/53318313755)通过。回读四件附件并核对 GitHub 摘要、来源、清单和全部 930 个管理器文件；扫描所有文档 HTML，未发现邮箱形态的字符串。锁定 `manager-v0.0.8-alpha-r6`（管理器 `0.1.0+b5e6cd6cb140`），诊断插件与六套引擎不变。

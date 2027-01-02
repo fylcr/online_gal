@@ -28,7 +28,7 @@
 | --- | --- |
 | `official:online-gal.manager` | 安装本站默认官方管理器。切回官方版建议直接使用「官方版本」按钮，它会同时激活。 |
 | `official:online-gal.diagnostics` | 安装[诊断插件](./diagnostics.md)。当前官方管理器在 Alpha 时会选取对应 Alpha 包。 |
-| `github:owner/repo@v1.0.0` | 替换为作者实际提供的公开仓库和标签。先核对作者、版本和用途；分支名或单独的 Release 附件不能代替标签目录。 |
+| <code>github:owner/repo<span>@</span>release-001</code> | 替换为作者实际提供的公开仓库和标签。先核对作者、版本和用途；分支名或单独的 Release 附件不能代替标签目录。 |
 
 安装后在列表中核对 ID 和来源。带网页入口的普通插件按作者给出的 `/__plugins/<id>/` 地址打开；没有入口页的插件可能只供其他页面调用。**安装不会自动把普通插件加到游戏库、设置或导航菜单里。**
 
